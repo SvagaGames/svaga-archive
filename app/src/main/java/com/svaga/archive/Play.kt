@@ -264,6 +264,13 @@ fun HomePlayBlock(vm: AppViewModel, nav: Nav) {
             nav.go(Routes.WHEEL)
         }
     }
+    // December and January: the year in review on the home screen
+    if (java.time.LocalDate.now().monthValue in listOf(12, 1)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+            PlayTile("🎆", stringResource(R.string.year_tile), stringResource(R.string.year_tile_sub, defaultSummaryYear()),
+                listOf(Color(0xFF4F7CFF), Color(0xFFFF6EA9)), Modifier.weight(1f)) { nav.go(Routes.YEAR) }
+        }
+    }
     SeasonTile(vm, nav, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
     BingoTile(vm, nav, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
     val an = play.anniv

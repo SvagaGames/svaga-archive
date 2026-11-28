@@ -276,6 +276,8 @@ fun ProfileScreen(vm: AppViewModel, nav: Nav, standalone: Boolean, openLibrary: 
             SettingRow(Icons.Filled.Edit, stringResource(R.string.my_comments_title), value = vm.myComments.size.toString(), onClick = { nav.go(Routes.MY_COMMENTS) })
             Divider1()
             SettingRow(Icons.Filled.Star, stringResource(R.string.stats_title), onClick = { nav.go(Routes.STATS) })
+            Divider1()
+            SettingRow(androidx.compose.material.icons.Icons.Filled.DateRange, stringResource(R.string.year_title), onClick = { nav.go(Routes.YEAR) })
         }
         Spacer(Modifier.height(if (standalone) 24.dp else BottomBarSpace))
     }

@@ -401,6 +401,14 @@ private fun JSONObject.intOrNull(name: String): Int? = if (isNull(name)) null el
 private fun JSONArray.strings(): List<String> =
     (0 until length()).mapNotNull { i -> if (isNull(i)) null else optString(i) }
 
+data class YearGame(val id: Int, val name: String?, val rating: Int?)
+data class YearSummary(
+    val year: Int, val completed: Int, val added: Int, val rated: Int, val dropped: Int, val activeDays: Int,
+    val achievements: Int, val sp: Int, val comments: Int, val months: List<Int>, val bestMonth: Int?,
+    val platforms: List<Pair<String, Int>>, val decade: Int?, val top: List<YearGame>, val first: YearGame?, val last: YearGame?,
+    val games: List<Int>,
+)
+
 private fun JSONArray.ints(): List<Int> = (0 until length()).map { optInt(it) }
 
 private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
@@ -1129,6 +1137,22 @@ class ApiClient(private val store: TokenStore) {
         fun d(k: String) = if (t.isNull(k)) null else t.optDouble(k).takeIf { it > 0 }
         Ttb(d("main"), d("extra"), d("full"))
     }
+    /** "My year in games" summary (completions, platforms, best games, achievements). */
+    suspend fun year(year: Int): YearSummary = io {
+        val o = call("GET", "/v1/me/year?year=$year")
+        fun g(x: JSONObject?) = x?.let { YearGame(it.getInt("id"), it.str("name"), it.intOrNull("rating")) }
+        YearSummary(
+            o.optInt("year"), o.optInt("completed"), o.optInt("added"), o.optInt("rated"), o.optInt("dropped"),
+            o.optInt("activeDays"), o.optInt("achievements"), o.optInt("sp"), o.optInt("comments"),
+            (o.optJSONArray("months") ?: JSONArray()).ints(), o.intOrNull("bestMonth"),
+            (o.optJSONArray("platforms") ?: JSONArray()).objects().map { it.optString("name") to it.optInt("count") },
+            o.intOrNull("decade"),
+            (o.optJSONArray("top") ?: JSONArray()).objects().mapNotNull { g(it) },
+            g(o.optJSONObject("first")), g(o.optJSONObject("last")),
+            (o.optJSONArray("games") ?: JSONArray()).ints(),
+        )
+    }
+
     suspend fun backlogForecast(): Forecast = io {
         val o = call("GET", "/v1/me/backlog-forecast")
         Forecast(o.optInt("games"), o.optInt("known"), o.optInt("hours"))

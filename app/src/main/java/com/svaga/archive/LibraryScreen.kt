@@ -87,6 +87,7 @@ fun LibraryScreen(vm: AppViewModel, nav: Nav, status: String, onStatus: (String)
             SvChip(stringResource(if (vm.gridMode) R.string.view_list else R.string.view_grid), false, { vm.toggleGrid() }, accent = Muted)
         }
         Spacer(Modifier.height(6.dp))
+        if (status == "playing" || status == "all") StaleBanner(vm, nav, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         if (entries.isEmpty()) {
             EmptyState(
                 stringResource(R.string.library_empty_title),

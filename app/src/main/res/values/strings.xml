@@ -918,4 +918,85 @@
     <string name="completed_on_hint">A game can look and play very differently on each platform. Tick every one you finished it on.</string>
     <string name="completed_on_none">Don\'t say</string>
     <string name="completed_on_done">Done</string>
+    <string name="ach2_dreamer_t">Dreamer</string>
+    <string name="ach2_dreamer_d">Put %1$d games on your wishlist</string>
+    <string name="ach2_multiplatform_t">Multiplatform</string>
+    <string name="ach2_multiplatform_d">Complete %1$d games on more than one platform</string>
+    <string name="ach2_witness_t">Witness</string>
+    <string name="ach2_witness_d">Note the platform of %1$d completed games</string>
+    <string name="ach2_sealed_t">Factory sealed</string>
+    <string name="ach2_sealed_d">Own %1$d sealed copies</string>
+    <string name="ach2_bookworm_t">Bookworm</string>
+    <string name="ach2_bookworm_d">Own %1$d copies with the manual</string>
+    <string name="ach2_listfiller_t">List builder</string>
+    <string name="ach2_listfiller_d">Put %1$d games in your lists</string>
+    <string name="ach2_eighties_t">Child of the eighties</string>
+    <string name="ach2_eighties_d">Complete %1$d games released before 1990</string>
+    <string name="ach2_newwave_t">New wave</string>
+    <string name="ach2_newwave_d">Complete %1$d games released in 2015 or later</string>
+    <string name="ach2_rureader_t">In Russian</string>
+    <string name="ach2_rureader_d">Add %1$d games that have a Russian translation</string>
+    <string name="ach2_regular_t">Regular</string>
+    <string name="ach2_regular_d">Visit Archive on %1$d days</string>
+    <string name="ach2_critic_t">Critic</string>
+    <string name="ach2_critic_d">Rate %1$d completed games</string>
+    <string name="ach2_devoted_t">Devoted</string>
+    <string name="ach2_devoted_d">Play %1$d games for 10 hours each</string>
+    <string name="ach2_triple_threat_t">Triple threat</string>
+    <string name="ach2_triple_threat_d">Complete one game on three platforms</string>
+    <string name="ach2_same_day_t">In one sitting</string>
+    <string name="ach2_same_day_d">Add a game and complete it the same day</string>
+    <string name="ach2_region_hunter_t">Region hunter</string>
+    <string name="ach2_region_hunter_d">Own copies from three different regions</string>
+    <string name="ach2_full_list_t">The big list</string>
+    <string name="ach2_full_list_d">Make a public list of 25 games</string>
+    <string name="ach2_polyglot_t">Polyglot</string>
+    <string name="ach2_polyglot_d">Add games translated by three different studios</string>
+    <string name="ach2_chatterbox_t">Chatterbox</string>
+    <string name="ach2_chatterbox_d">Leave 10 comments in one day</string>
+    <string name="year_title">My year in games</string>
+    <string name="year_failed">Could not load the summary. Check the connection and try again.</string>
+    <string name="year_empty">Nothing marked in %1$d yet. Add games and mark the ones you finish — the summary builds itself.</string>
+    <string name="year_hero">Your %1$d</string>
+    <string name="year_completed_label">games completed</string>
+    <string name="year_best_month">Busiest month: %1$s</string>
+    <string name="year_added">added</string>
+    <string name="year_rated">rated</string>
+    <string name="year_days">days in Archive</string>
+    <string name="year_achievements">achievements</string>
+    <string name="year_dropped">dropped</string>
+    <string name="year_by_month">Completed by month</string>
+    <string name="year_platforms">Where I finished games</string>
+    <string name="year_platforms_hint">Mark the platform when you complete a game and you will see what you play on most.</string>
+    <string name="year_top">Best games of the year</string>
+    <string name="year_bookends">First and last</string>
+    <string name="year_first">First completed: %1$s</string>
+    <string name="year_last">Last completed: %1$s</string>
+    <string name="year_decade">Favourite decade: the %1$ds</string>
+    <string name="year_share_title">My %1$d in games</string>
+    <string name="year_share_platform">Mostly on %1$s</string>
+    <string name="year_share_stats">Added %1$d · rated %2$d · achievements %3$d</string>
+    <string name="year_share_text">My %1$d in games: %2$d completed — Svaga Archive</string>
+    <string name="year_tile">Year in review</string>
+    <string name="year_tile_sub">Your %1$d in games</string>
+    <string name="stale_title">Stale games</string>
+    <string name="stale_banner">%1$d in Playing untouched for over a month</string>
+    <string name="stale_hint">You have not been back to these for a while. Move them so Playing shows what you really play.</string>
+    <string name="stale_days">%1$d days unchanged</string>
+    <string name="stale_keep">Still playing</string>
+    <string name="stale_open">Sort out</string>
+    <string-array name="year_months">
+        <item>January</item>
+        <item>February</item>
+        <item>March</item>
+        <item>April</item>
+        <item>May</item>
+        <item>June</item>
+        <item>July</item>
+        <item>August</item>
+        <item>September</item>
+        <item>October</item>
+        <item>November</item>
+        <item>December</item>
+    </string-array>
 </resources>

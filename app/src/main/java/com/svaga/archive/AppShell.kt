@@ -164,6 +164,7 @@ object Routes {
     const val COSMETICS = "cosmetics"
     const val SEASON = "season"
     const val WHEEL = "wheel"
+    const val YEAR = "year"
     const val LISTS = "lists"
     fun list(id: Long) = "list/$id"
     fun userLists(id: String) = "lists/user/$id"
@@ -213,6 +214,7 @@ fun MainNav(vm: AppViewModel) {
         composable(Routes.COSMETICS) { CosmeticsScreen(vm, nav) }
         composable(Routes.SEASON) { SeasonScreen(vm, nav) }
         composable(Routes.WHEEL) { WheelScreen(vm, nav) }
+        composable(Routes.YEAR) { YearScreen(vm, nav) }
         composable(Routes.LISTS) { ListsScreen(vm, nav) }
         composable("list/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { e ->
             ListScreen(vm, nav, e.arguments?.getLong("id") ?: 0L)

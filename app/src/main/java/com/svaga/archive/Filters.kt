@@ -94,6 +94,24 @@ private val ACH_TITLE: Map<String, Int> = mapOf(
     "blackout" to R.string.ach2_blackout_t,
     "seasonpass" to R.string.ach2_seasonpass_t,
     "dressed_up" to R.string.ach2_dressed_up_t,
+    "dreamer" to R.string.ach2_dreamer_t,
+    "multiplatform" to R.string.ach2_multiplatform_t,
+    "witness" to R.string.ach2_witness_t,
+    "sealed" to R.string.ach2_sealed_t,
+    "bookworm" to R.string.ach2_bookworm_t,
+    "listfiller" to R.string.ach2_listfiller_t,
+    "eighties" to R.string.ach2_eighties_t,
+    "newwave" to R.string.ach2_newwave_t,
+    "rureader" to R.string.ach2_rureader_t,
+    "regular" to R.string.ach2_regular_t,
+    "critic" to R.string.ach2_critic_t,
+    "devoted" to R.string.ach2_devoted_t,
+    "triple_threat" to R.string.ach2_triple_threat_t,
+    "same_day" to R.string.ach2_same_day_t,
+    "region_hunter" to R.string.ach2_region_hunter_t,
+    "full_list" to R.string.ach2_full_list_t,
+    "polyglot" to R.string.ach2_polyglot_t,
+    "chatterbox" to R.string.ach2_chatterbox_t,
     "full_house" to R.string.ach2_full_house_t,
     "perfectionist" to R.string.ach2_perfectionist_t,
     "ra_link" to R.string.ach2_ra_link_t,
@@ -154,6 +172,24 @@ private val ACH_DESC: Map<String, Int> = mapOf(
     "blackout" to R.string.ach2_blackout_d,
     "seasonpass" to R.string.ach2_seasonpass_d,
     "dressed_up" to R.string.ach2_dressed_up_d,
+    "dreamer" to R.string.ach2_dreamer_d,
+    "multiplatform" to R.string.ach2_multiplatform_d,
+    "witness" to R.string.ach2_witness_d,
+    "sealed" to R.string.ach2_sealed_d,
+    "bookworm" to R.string.ach2_bookworm_d,
+    "listfiller" to R.string.ach2_listfiller_d,
+    "eighties" to R.string.ach2_eighties_d,
+    "newwave" to R.string.ach2_newwave_d,
+    "rureader" to R.string.ach2_rureader_d,
+    "regular" to R.string.ach2_regular_d,
+    "critic" to R.string.ach2_critic_d,
+    "devoted" to R.string.ach2_devoted_d,
+    "triple_threat" to R.string.ach2_triple_threat_d,
+    "same_day" to R.string.ach2_same_day_d,
+    "region_hunter" to R.string.ach2_region_hunter_d,
+    "full_list" to R.string.ach2_full_list_d,
+    "polyglot" to R.string.ach2_polyglot_d,
+    "chatterbox" to R.string.ach2_chatterbox_d,
     "full_house" to R.string.ach2_full_house_d,
     "perfectionist" to R.string.ach2_perfectionist_d,
     "ra_link" to R.string.ach2_ra_link_d,
@@ -174,7 +210,7 @@ private val LEVEL_NAMES = listOf(
 
 private val TIER_NAMES = listOf(R.string.tier_1, R.string.tier_2, R.string.tier_3, R.string.tier_4, R.string.tier_5)
 
-val ACH_CATEGORIES = listOf("collector", "conqueror", "explorer", "friendship", "social", "popular", "activity", "expert", "player", "planner", "favorite", "quitter", "masterpiece", "harsh", "chronicler", "marathon", "emulator", "shelf", "cib", "oldschool", "archaeologist", "mobile", "archivist", "cartographer", "localizer", "generous", "veteran", "retrohunter", "quizmaster", "curator", "bingo", "decades", "globetrotter", "quizstreak", "sharpshooter", "tastemaker", "speedrunner", "steady", "superfan", "longhaul", "seasonpass", "theme", "season", "secret")
+val ACH_CATEGORIES = listOf("collector", "conqueror", "explorer", "friendship", "social", "popular", "activity", "expert", "player", "planner", "favorite", "quitter", "masterpiece", "harsh", "chronicler", "marathon", "emulator", "shelf", "cib", "oldschool", "archaeologist", "mobile", "archivist", "cartographer", "localizer", "generous", "veteran", "retrohunter", "quizmaster", "curator", "bingo", "decades", "globetrotter", "quizstreak", "sharpshooter", "tastemaker", "speedrunner", "steady", "superfan", "longhaul", "seasonpass", "dreamer", "multiplatform", "witness", "sealed", "bookworm", "listfiller", "eighties", "newwave", "rureader", "regular", "critic", "devoted", "theme", "season", "secret")
 
 @Composable
 fun achTitle(code: String): String = when (code) {
@@ -192,7 +228,7 @@ fun achDescription(code: String, tier: Int, goal: Int): String {
         return runCatching { String.format(text, goal) }.getOrDefault(text)
     }
     val res = ACH_DESC[code] ?: return ""
-    return if (code in setOf("pioneer", "founder", "svaga_explorer", "supporter", "anniversary", "full_house", "perfectionist", "ra_link", "steam_link", "svaga_fan", "hidden_gem", "soulmate", "time_capsule", "old_soul", "console_wars", "blackout", "dressed_up")) stringResource(res)
+    return if (code in setOf("pioneer", "founder", "svaga_explorer", "supporter", "anniversary", "full_house", "perfectionist", "ra_link", "steam_link", "svaga_fan", "hidden_gem", "soulmate", "time_capsule", "old_soul", "console_wars", "blackout", "dressed_up", "triple_threat", "same_day", "region_hunter", "full_list", "polyglot", "chatterbox")) stringResource(res)
     else stringResource(res, goal)
 }
 

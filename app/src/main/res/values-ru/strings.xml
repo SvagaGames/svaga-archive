@@ -920,4 +920,85 @@
     <string name="completed_on_hint">На разных платформах игра может выглядеть и играться совсем по-разному. Отметь все, на которых прошёл.</string>
     <string name="completed_on_none">Не указывать</string>
     <string name="completed_on_done">Готово</string>
+    <string name="ach2_dreamer_t">Мечтатель</string>
+    <string name="ach2_dreamer_d">Добавить в «Хочу» %1$d игр</string>
+    <string name="ach2_multiplatform_t">Многоплатформенник</string>
+    <string name="ach2_multiplatform_d">Пройти %1$d игр на нескольких платформах</string>
+    <string name="ach2_witness_t">Очевидец</string>
+    <string name="ach2_witness_d">Указать платформу у %1$d пройденных игр</string>
+    <string name="ach2_sealed_t">Нераспечатанный</string>
+    <string name="ach2_sealed_d">Собрать %1$d запечатанных копий</string>
+    <string name="ach2_bookworm_t">Книжный червь</string>
+    <string name="ach2_bookworm_d">Собрать %1$d копий с инструкцией</string>
+    <string name="ach2_listfiller_t">Составитель</string>
+    <string name="ach2_listfiller_d">Добавить %1$d игр в свои списки</string>
+    <string name="ach2_eighties_t">Дитя восьмидесятых</string>
+    <string name="ach2_eighties_d">Пройти %1$d игр, вышедших до 1990 года</string>
+    <string name="ach2_newwave_t">Новая волна</string>
+    <string name="ach2_newwave_d">Пройти %1$d игр, вышедших с 2015 года</string>
+    <string name="ach2_rureader_t">По-русски</string>
+    <string name="ach2_rureader_d">Добавить %1$d игр, у которых есть русский перевод</string>
+    <string name="ach2_regular_t">Завсегдатай</string>
+    <string name="ach2_regular_d">Заходить в Archive %1$d дней</string>
+    <string name="ach2_critic_t">Критик</string>
+    <string name="ach2_critic_d">Оценить %1$d пройденных игр</string>
+    <string name="ach2_devoted_t">Преданный</string>
+    <string name="ach2_devoted_d">Наиграть 10 часов в %1$d играх</string>
+    <string name="ach2_triple_threat_t">Тройной удар</string>
+    <string name="ach2_triple_threat_d">Пройти одну игру на трёх платформах</string>
+    <string name="ach2_same_day_t">За один присест</string>
+    <string name="ach2_same_day_d">Добавить игру и пройти её в тот же день</string>
+    <string name="ach2_region_hunter_t">Охотник за регионами</string>
+    <string name="ach2_region_hunter_d">Собрать копии из трёх разных регионов</string>
+    <string name="ach2_full_list_t">Большой список</string>
+    <string name="ach2_full_list_d">Собрать открытый список из 25 игр</string>
+    <string name="ach2_polyglot_t">Полиглот</string>
+    <string name="ach2_polyglot_d">Добавить игры с переводами от трёх разных студий</string>
+    <string name="ach2_chatterbox_t">Болтун</string>
+    <string name="ach2_chatterbox_d">Оставить 10 комментариев за один день</string>
+    <string name="year_title">Мой год в играх</string>
+    <string name="year_failed">Не удалось загрузить итоги. Проверь интернет и попробуй ещё раз.</string>
+    <string name="year_empty">В %1$d году пока ничего не отмечено. Добавляй игры и отмечай пройденные — итоги соберутся сами.</string>
+    <string name="year_hero">Твой %1$d год</string>
+    <string name="year_completed_label">игр пройдено</string>
+    <string name="year_best_month">Самый жаркий месяц — %1$s</string>
+    <string name="year_added">добавлено</string>
+    <string name="year_rated">оценено</string>
+    <string name="year_days">дней в Archive</string>
+    <string name="year_achievements">достижений</string>
+    <string name="year_dropped">брошено</string>
+    <string name="year_by_month">Пройдено по месяцам</string>
+    <string name="year_platforms">Где я проходил игры</string>
+    <string name="year_platforms_hint">Отмечай платформу при «Пройдено» — здесь появится, на чём ты играешь чаще всего.</string>
+    <string name="year_top">Лучшие игры года</string>
+    <string name="year_bookends">Начало и конец</string>
+    <string name="year_first">Первая пройденная: %1$s</string>
+    <string name="year_last">Последняя пройденная: %1$s</string>
+    <string name="year_decade">Любимое десятилетие: %1$d-е</string>
+    <string name="year_share_title">Мой %1$d год в играх</string>
+    <string name="year_share_platform">Чаще всего на %1$s</string>
+    <string name="year_share_stats">Добавлено %1$d · оценено %2$d · достижений %3$d</string>
+    <string name="year_share_text">Мой %1$d год в играх: пройдено %2$d — Svaga Archive</string>
+    <string name="year_tile">Итоги года</string>
+    <string name="year_tile_sub">Твой %1$d год в играх</string>
+    <string name="stale_title">Застоявшиеся игры</string>
+    <string name="stale_banner">%1$d в «Играю» не трогал больше месяца</string>
+    <string name="stale_hint">Давно не возвращался к этим играм. Перенеси их, чтобы «Играю» показывало то, во что ты правда играешь.</string>
+    <string name="stale_days">%1$d дн. без изменений</string>
+    <string name="stale_keep">Ещё играю</string>
+    <string name="stale_open">Разобрать</string>
+    <string-array name="year_months">
+        <item>Январь</item>
+        <item>Февраль</item>
+        <item>Март</item>
+        <item>Апрель</item>
+        <item>Май</item>
+        <item>Июнь</item>
+        <item>Июль</item>
+        <item>Август</item>
+        <item>Сентябрь</item>
+        <item>Октябрь</item>
+        <item>Ноябрь</item>
+        <item>Декабрь</item>
+    </string-array>
 </resources>
