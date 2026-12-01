@@ -30,19 +30,15 @@ android {
         applicationId = "com.svaga.archive"
         minSdk = 26
         targetSdk = 36
-        versionCode = 45
+        versionCode = 46
         versionName = "1.0.1"
     }
 
-    // One code base, four shops. Google Play does not allow an app to update itself, so the APK self-update lives only
-    // in the GitHub build; Play and RuStore builds update through their own stores.
+    // One code base, two builds: the GitHub APK updates itself, the RuStore build updates through RuStore.
     flavorDimensions += "store"
     productFlavors {
         create("github") { dimension = "store"; buildConfigField("String", "STORE", "\"github\"") }
-        create("play") { dimension = "store"; buildConfigField("String", "STORE", "\"play\"") }
         create("rustore") { dimension = "store"; buildConfigField("String", "STORE", "\"rustore\"") }
-        create("getapps") { dimension = "store"; buildConfigField("String", "STORE", "\"getapps\"") }
-        create("appgallery") { dimension = "store"; buildConfigField("String", "STORE", "\"appgallery\"") }
     }
 
     if (hasKey) {
@@ -102,6 +98,5 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
-    "playImplementation"("com.google.android.play:app-update-ktx:2.1.0")
     "rustoreImplementation"("ru.rustore.sdk:appupdate:10.5.2")
 }
