@@ -1093,7 +1093,7 @@
     <string name="series_progress">%1$d of %2$d games in the series completed</string>
     <string name="series_main">Main</string>
     <string name="series_spinoffs">Spin-offs</string>
-    <string name="series_remakes">Remakes & remasters</string>
+    <string name="series_remakes">Remakes &amp; remasters</string>
     <string name="series_related">Add-ons</string>
     <string name="series_timeline">Timeline</string>
     <string name="series_this">This game</string>
