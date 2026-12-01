@@ -1089,4 +1089,22 @@
     <string name="ugq_reject_text">"%1$s" will be removed from the catalogue and libraries.</string>
     <string name="year_future">%1$d is still ahead</string>
     <string name="year_future_hint">This year\'s summary will build itself once it starts.</string>
+    <string name="series_title">Series: %1$s</string>
+    <string name="series_progress">%1$d of %2$d games in the series completed</string>
+    <string name="series_main">Main</string>
+    <string name="series_spinoffs">Spin-offs</string>
+    <string name="series_remakes">Remakes & remasters</string>
+    <string name="series_related">Add-ons</string>
+    <string name="series_timeline">Timeline</string>
+    <string name="series_this">This game</string>
+    <string name="series_all">All</string>
+    <string name="series_span">From %1$d to %2$d — %3$d years of the series</string>
+    <string name="pmap_title">Gaming experience map</string>
+    <string name="pmap_empty">Mark which platforms you complete games on and the map will appear here.</string>
+    <string name="pmap_row">%1$d games · %2$d completed</string>
+    <string name="pmap_hours">%1$s h</string>
+    <string name="pmap_more">Show all (%1$d)</string>
+    <string name="pmap_less">Show less</string>
+    <string name="pmap_legend">The light bar is games in your library, the bright one completed. The platform comes from "Completed on", your collection copy, or the game\'s only platform.</string>
+    <string name="pmap_unassigned">%1$d more games came out on several platforms — mark where you played them to add them to the map.</string>
 </resources>

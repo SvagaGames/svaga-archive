@@ -116,6 +116,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val translating = mutableStateMapOf<String, Boolean>()
     val translationErrors = mutableStateMapOf<String, Int>()
     val related = mutableStateMapOf<Int, Related>()
+    val series = mutableStateMapOf<Int, Series>()
     val ruList = mutableStateMapOf<Int, List<RuTranslation>>()
 
     var platforms by mutableStateOf<List<Platform>>(emptyList())
@@ -592,6 +593,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         gamesCache.clear()
         translations.clear()
         related.clear()
+        series.clear()
         ruList.clear()
         comments.clear()
         gameStats.clear()
@@ -964,6 +966,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 if (!gamesCache.containsKey(id)) ensureGame(id)
                 handle(e)
+            }
+        }
+    }
+
+    fun loadSeries(id: Int) {
+        if (series.containsKey(id)) return
+        viewModelScope.launch {
+            try {
+                val r = api.series(id)
+                r.all.forEach { gamesCache[it.id] = it }
+                series[id] = r
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // the series block is optional: prequels and sequels stay on the page
             }
         }
     }

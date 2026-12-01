@@ -224,6 +224,14 @@ data class SeasonTopRow(val rank: Int, val userId: String, val name: String, val
 data class BrowseResult(val items: List<Game>, val rawCount: Int)
 
 data class Related(val prequels: List<Game>, val sequels: List<Game>)
+data class SeriesPoint(val id: Int, val kind: String, val year: Int?)
+data class Series(val name: String?, val kind: String?, val main: List<Game>, val spinoffs: List<Game>, val remakes: List<Game>,
+    val related: List<Game>, val timeline: List<SeriesPoint>) {
+    val all: List<Game> get() = main + spinoffs + remakes + related
+    val size: Int get() = main.size + spinoffs.size + remakes.size + related.size
+}
+data class PlatformExp(val platform: String, val games: Int, val completed: Int, val playing: Int, val seconds: Long)
+data class PlatformMap(val items: List<PlatformExp>, val unassigned: Int, val total: Int, val hidden: Boolean)
 
 data class RuTranslation(
     val id: Long,
@@ -785,6 +793,23 @@ class ApiClient(private val store: TokenStore) {
     }
 
     suspend fun gameDetail(id: Int): Game = io { parseGame(call("GET", "/v1/catalog/games/$id")) }
+
+    suspend fun series(id: Int): Series = io {
+        val o = call("GET", "/v1/catalog/games/$id/series")
+        fun list(k: String) = parseGames(JSONObject().put("items", o.optJSONArray(k) ?: JSONArray()))
+        Series(o.str("name"), o.str("kind"), list("main"), list("spinoffs"), list("remakes"), list("related"),
+            (o.optJSONArray("timeline") ?: JSONArray()).objects().map { SeriesPoint(it.optInt("id"), it.optString("kind"), it.intOrNull("year")) })
+    }
+
+    suspend fun platformMap(userId: String? = null): PlatformMap = io {
+        val o = call("GET", if (userId == null) "/v1/me/platform-map" else "/v1/users/$userId/platform-map")
+        PlatformMap(
+            (o.optJSONArray("items") ?: JSONArray()).objects().map {
+                PlatformExp(it.optString("platform"), it.optInt("games"), it.optInt("completed"), it.optInt("playing"), it.optLong("seconds"))
+            },
+            o.optInt("unassigned"), o.optInt("total"), o.optBoolean("hidden"),
+        )
+    }
 
     suspend fun related(id: Int): Related = io {
         val o = call("GET", "/v1/catalog/games/$id/related")

@@ -1091,4 +1091,22 @@
     <string name="ugq_reject_text">«%1$s» будет удалена из каталога и библиотек.</string>
     <string name="year_future">%1$d год ещё впереди</string>
     <string name="year_future_hint">Итоги этого года соберутся сами, когда он начнётся.</string>
+    <string name="series_title">Серия: %1$s</string>
+    <string name="series_progress">Пройдено %1$d из %2$d игр серии</string>
+    <string name="series_main">Основные</string>
+    <string name="series_spinoffs">Ответвления</string>
+    <string name="series_remakes">Ремейки и переиздания</string>
+    <string name="series_related">Дополнения</string>
+    <string name="series_timeline">Хронология</string>
+    <string name="series_this">Эта игра</string>
+    <string name="series_all">Все</string>
+    <string name="series_span">С %1$d по %2$d — %3$d лет серии</string>
+    <string name="pmap_title">Карта игрового опыта</string>
+    <string name="pmap_empty">Отметь, на каких платформах проходишь игры, — здесь появится карта.</string>
+    <string name="pmap_row">%1$d игр · пройдено %2$d</string>
+    <string name="pmap_hours">%1$s ч</string>
+    <string name="pmap_more">Показать все (%1$d)</string>
+    <string name="pmap_less">Свернуть</string>
+    <string name="pmap_legend">Светлая полоса — игры в библиотеке, яркая — пройденные. Платформа берётся из отметки «Пройдено на», копии в коллекции или единственной платформы игры.</string>
+    <string name="pmap_unassigned">Ещё %1$d игр выходили на нескольких платформах — отметь, где играл, и они попадут на карту.</string>
 </resources>

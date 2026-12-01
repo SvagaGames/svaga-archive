@@ -440,6 +440,7 @@ fun StatsScreen(vm: AppViewModel, nav: Nav) {
                 Divider1()
                 KeyValue(stringResource(R.string.stat_level), levelName(s.level) + " · " + s.sp + " SP")
             }
+            PlatformMapSection(vm, nav)
             if (s.byStatus.isNotEmpty()) {
                 SectionHeader(stringResource(R.string.stats_by_status), Modifier.padding(top = 10.dp))
                 val total = s.byStatus.values.sum().coerceAtLeast(1)

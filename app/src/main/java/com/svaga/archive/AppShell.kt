@@ -169,6 +169,7 @@ object Routes {
     const val EVENT_ACH = "event_achievements"
     fun event(id: String) = "event/$id"
     fun news(id: Long) = "news/$id"
+    fun series(id: Int) = "series/$id"
     const val LISTS = "lists"
     fun list(id: Long) = "list/$id"
     fun userLists(id: String) = "lists/user/$id"
@@ -223,6 +224,9 @@ fun MainNav(vm: AppViewModel) {
         composable(Routes.EVENT_ACH) { EventAchievementsScreen(vm, nav) }
         composable("event/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
             EventScreen(vm, nav, e.arguments?.getString("id") ?: "tga2026")
+        }
+        composable("series/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { e ->
+            SeriesTimelineScreen(vm, nav, e.arguments?.getInt("id") ?: 0)
         }
         composable("news/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { e ->
             NewsDetailScreen(vm, nav, e.arguments?.getLong("id") ?: 0L)

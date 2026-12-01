@@ -79,6 +79,7 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
         vm.ensureTranslation(id)
         vm.loadComments(id)
         vm.loadRelated(id)
+        vm.loadSeries(id)
         vm.loadRu(id)
         vm.extras.loadEmulator(id)
     }
@@ -268,8 +269,10 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
 
                 RuTranslationsBlock(vm, id)
 
+                val ser = vm.series[id]
+                if (ser != null && ser.size >= 2) SeriesBlock(vm, nav, id, ser)
                 val rel = vm.related[id]
-                if (rel != null) {
+                if (rel != null && (ser == null || ser.size < 2)) {
                     GameShelf(stringResource(R.string.related_prequels), rel.prequels, vm, nav::game, Modifier.padding(top = 10.dp))
                     GameShelf(stringResource(R.string.related_sequels), rel.sequels, vm, nav::game, Modifier.padding(top = 10.dp))
                 }
