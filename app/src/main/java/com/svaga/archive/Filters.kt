@@ -94,7 +94,7 @@ private val ACH_TITLE: Map<String, Int> = mapOf(
     "blackout" to R.string.ach2_blackout_t,
     "seasonpass" to R.string.ach2_seasonpass_t,
     "dressed_up" to R.string.ach2_dressed_up_t,
-    "dreamer" to R.string.ach2_dreamer_t,
+    "picky" to R.string.ach2_picky_t,
     "multiplatform" to R.string.ach2_multiplatform_t,
     "witness" to R.string.ach2_witness_t,
     "sealed" to R.string.ach2_sealed_t,
@@ -172,7 +172,7 @@ private val ACH_DESC: Map<String, Int> = mapOf(
     "blackout" to R.string.ach2_blackout_d,
     "seasonpass" to R.string.ach2_seasonpass_d,
     "dressed_up" to R.string.ach2_dressed_up_d,
-    "dreamer" to R.string.ach2_dreamer_d,
+    "picky" to R.string.ach2_picky_d,
     "multiplatform" to R.string.ach2_multiplatform_d,
     "witness" to R.string.ach2_witness_d,
     "sealed" to R.string.ach2_sealed_d,
@@ -210,7 +210,7 @@ private val LEVEL_NAMES = listOf(
 
 private val TIER_NAMES = listOf(R.string.tier_1, R.string.tier_2, R.string.tier_3, R.string.tier_4, R.string.tier_5)
 
-val ACH_CATEGORIES = listOf("collector", "conqueror", "explorer", "friendship", "social", "popular", "activity", "expert", "player", "planner", "favorite", "quitter", "masterpiece", "harsh", "chronicler", "marathon", "emulator", "shelf", "cib", "oldschool", "archaeologist", "mobile", "archivist", "cartographer", "localizer", "generous", "veteran", "retrohunter", "quizmaster", "curator", "bingo", "decades", "globetrotter", "quizstreak", "sharpshooter", "tastemaker", "speedrunner", "steady", "superfan", "longhaul", "seasonpass", "dreamer", "multiplatform", "witness", "sealed", "bookworm", "listfiller", "eighties", "newwave", "rureader", "regular", "critic", "devoted", "theme", "season", "secret")
+val ACH_CATEGORIES = listOf("collector", "conqueror", "explorer", "friendship", "social", "popular", "activity", "expert", "player", "planner", "favorite", "quitter", "masterpiece", "harsh", "chronicler", "marathon", "emulator", "shelf", "cib", "oldschool", "archaeologist", "mobile", "archivist", "cartographer", "localizer", "generous", "veteran", "retrohunter", "quizmaster", "curator", "bingo", "decades", "globetrotter", "quizstreak", "sharpshooter", "tastemaker", "speedrunner", "steady", "superfan", "longhaul", "seasonpass", "picky", "multiplatform", "witness", "sealed", "bookworm", "listfiller", "eighties", "newwave", "rureader", "regular", "critic", "devoted", "theme", "season", "secret")
 
 @Composable
 fun achTitle(code: String): String = when (code) {

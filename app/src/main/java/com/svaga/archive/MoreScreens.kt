@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Check
@@ -164,6 +165,8 @@ fun SettingsScreen(vm: AppViewModel, nav: Nav) {
                     SettingRow(Icons.Filled.Edit, stringResource(R.string.news_new), tint = Amber, onClick = { nav.go(Routes.NEWS_NEW) })
                     Divider1()
                     SettingRow(Icons.Filled.Star, stringResource(R.string.ch_admin_title), tint = Amber, onClick = { nav.go(Routes.CHALLENGES) })
+                    Divider1()
+                    SettingRow(Icons.Filled.Add, stringResource(R.string.ugq_title), tint = Amber, onClick = { nav.go(Routes.USER_GAMES) })
                 }
             }
 

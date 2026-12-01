@@ -247,6 +247,7 @@ fun HomePlayBlock(vm: AppViewModel, nav: Nav) {
         if (play.quiz == null) play.loadQuiz()
         if (play.popular == null) play.loadPopular()
     }
+    EventBanner(vm, nav, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         val q = play.quiz
         PlayTile(

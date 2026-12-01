@@ -282,7 +282,30 @@ data class NewsItem(
     val gameId: Int?,
     val author: String?,
     val createdAt: String,
+    val likes: Int = 0,
+    val liked: Boolean = false,
+    val comments: Int = 0,
 )
+
+// ---- events (The Game Awards predictions) ----
+data class EventBannerInfo(val id: String, val title: String, val subtitle: String, val lockAt: String, val ceremonyAt: String,
+    val locked: Boolean, val predicted: Int, val total: Int, val decided: Int)
+data class EventNominee(val id: String, val name: String, val studio: String?, val gameId: Int?, val picks: Int?)
+data class EventCategory(val id: String, val name: String, val nameEn: String, val points: Int, val kind: String,
+    val myPick: String?, val winner: String?, val nominees: List<EventNominee>)
+data class EventScore(val predicted: Int, val total: Int, val points: Int, val guessed: Int, val decided: Int, val accuracy: Int?)
+data class EventAch(val code: String, val gold: Boolean, val title: String, val titleEn: String, val description: String,
+    val descriptionEn: String, val emoji: String, val unlockedAt: String?, val event: String = "", val eventTitle: String = "")
+data class EventInfo(val id: String, val title: String, val subtitle: String, val place: String, val lockAt: String, val ceremonyAt: String,
+    val locked: Boolean, val participants: Int, val categories: List<EventCategory>, val me: EventScore, val achievements: List<EventAch>)
+data class EventBoardRow(val userId: String, val name: String, val avatarVersion: Int, val badge: String?, val place: Int,
+    val predicted: Int, val points: Int, val guessed: Int, val decided: Int, val accuracy: Int?, val me: Boolean)
+data class EventBoard(val locked: Boolean, val decided: Int, val total: Int, val items: List<EventBoardRow>, val me: EventBoardRow?)
+data class EventUserPicks(val userId: String, val name: String, val avatarVersion: Int, val picks: Map<String, String>, val points: Int, val guessed: Int, val accuracy: Int?)
+
+// ---- the Creator's queue of games added by players ----
+data class DupCandidate(val id: Int, val name: String, val year: Int?, val platforms: List<String>, val source: String, val why: List<String>)
+data class UserGameEntry(val game: Game, val addedBy: String?, val createdAt: String, val inLibraries: Int, val suspect: Boolean, val duplicates: List<DupCandidate>)
 
 data class PlaytimeItem(val gameId: Int, val seconds: Long, val sessions: Int, val lastPlayed: String)
 
@@ -1200,7 +1223,121 @@ class ApiClient(private val store: TokenStore) {
         gameId = it.intOrNull("gameId"),
         author = it.str("author"),
         createdAt = it.optString("createdAt"),
+        likes = it.optInt("likes", 0),
+        liked = it.optBoolean("liked", false),
+        comments = it.optInt("comments", 0),
     )
+
+    suspend fun newsItem(id: Long): NewsItem = io { parseNews(call("GET", "/v1/news/$id")) }
+
+    /** Returns the new like count. */
+    suspend fun setNewsLike(id: Long, like: Boolean): Int = io { call(if (like) "POST" else "DELETE", "/v1/news/$id/like").optInt("likes") }
+
+    private fun parseNewsComment(c: JSONObject) = Comment(
+        id = c.optLong("id"), userId = c.optString("userId"), name = c.optString("name"), avatarVersion = c.optInt("avatarVersion", 0),
+        body = c.optString("body"), createdAt = c.str("createdAt") ?: "", rating = null, likes = c.optInt("likes", 0),
+        liked = c.optBoolean("liked", false), badge = c.str("badge"),
+    )
+
+    suspend fun newsComments(id: Long, offset: Int = 0): List<Comment> = io {
+        (call("GET", "/v1/news/$id/comments?offset=$offset").optJSONArray("items") ?: JSONArray()).objects().map { parseNewsComment(it) }
+    }
+
+    suspend fun postNewsComment(id: Long, text: String): Comment = io {
+        parseNewsComment(call("POST", "/v1/news/$id/comments", JSONObject().put("body", text)))
+    }
+
+    suspend fun deleteNewsComment(id: Long) = io { call("DELETE", "/v1/news-comments/$id"); Unit }
+
+    suspend fun setNewsCommentLike(id: Long, like: Boolean) = io { call(if (like) "POST" else "DELETE", "/v1/news-comments/$id/like"); Unit }
+
+    // ---- events ----
+    suspend fun activeEvent(): EventBannerInfo? = io {
+        call("GET", "/v1/events/active").optJSONObject("event")?.let {
+            EventBannerInfo(it.optString("id"), it.optString("title"), it.optString("subtitle"), it.optString("lockAt"), it.optString("ceremonyAt"),
+                it.optBoolean("locked"), it.optInt("predicted"), it.optInt("total"), it.optInt("decided"))
+        }
+    }
+
+    private fun parseEventAch(a: JSONObject) = EventAch(
+        a.optString("code"), a.optBoolean("gold"), a.optString("title"), a.optString("titleEn"), a.optString("description"),
+        a.optString("descriptionEn"), a.optString("emoji", "🏅"), a.str("unlockedAt"), a.optString("event"), a.optString("eventTitle"),
+    )
+
+    suspend fun event(id: String): EventInfo = io {
+        val o = call("GET", "/v1/events/$id")
+        val me = o.optJSONObject("me") ?: JSONObject()
+        EventInfo(
+            o.optString("id"), o.optString("title"), o.optString("subtitle"), o.optString("place"), o.optString("lockAt"), o.optString("ceremonyAt"),
+            o.optBoolean("locked"), o.optInt("participants"),
+            (o.optJSONArray("categories") ?: JSONArray()).objects().map { c ->
+                EventCategory(
+                    c.optString("id"), c.optString("name"), c.optString("nameEn"), c.optInt("points"), c.optString("kind"),
+                    c.str("myPick"), c.str("winner"),
+                    (c.optJSONArray("nominees") ?: JSONArray()).objects().map { n ->
+                        EventNominee(n.optString("id"), n.optString("name"), n.str("studio"), n.intOrNull("gameId"), n.intOrNull("picks"))
+                    },
+                )
+            },
+            EventScore(me.optInt("predicted"), me.optInt("total"), me.optInt("points"), me.optInt("guessed"), me.optInt("decided"), me.intOrNull("accuracy")),
+            (o.optJSONArray("achievements") ?: JSONArray()).objects().map { parseEventAch(it) },
+        )
+    }
+
+    suspend fun eventVisit(id: String) = io { call("POST", "/v1/events/$id/visit"); Unit }
+
+    suspend fun predict(id: String, category: String, nominee: String?) = io {
+        if (nominee == null) call("DELETE", "/v1/events/$id/predictions/$category")
+        else call("PUT", "/v1/events/$id/predictions/$category", JSONObject().put("nomineeId", nominee))
+        Unit
+    }
+
+    private fun parseBoardRow(x: JSONObject) = EventBoardRow(
+        x.optString("userId"), x.optString("name"), x.optInt("avatarVersion"), x.str("badge"), x.optInt("place"), x.optInt("predicted"),
+        x.optInt("points"), x.optInt("guessed"), x.optInt("decided"), x.intOrNull("accuracy"), x.optBoolean("me"),
+    )
+
+    suspend fun eventBoard(id: String): EventBoard = io {
+        val o = call("GET", "/v1/events/$id/leaderboard")
+        EventBoard(o.optBoolean("locked"), o.optInt("decided"), o.optInt("total"),
+            (o.optJSONArray("items") ?: JSONArray()).objects().map { parseBoardRow(it) }, o.optJSONObject("me")?.let { parseBoardRow(it) })
+    }
+
+    suspend fun eventUserPicks(id: String, userId: String): EventUserPicks = io {
+        val o = call("GET", "/v1/events/$id/users/$userId")
+        val p = o.optJSONObject("picks") ?: JSONObject()
+        EventUserPicks(o.optString("userId"), o.optString("name"), o.optInt("avatarVersion"),
+            p.keys().asSequence().associateWith { p.optString(it) }, o.optInt("points"), o.optInt("guessed"), o.intOrNull("accuracy"))
+    }
+
+    suspend fun setEventResult(id: String, category: String, nominee: String?) = io {
+        call("PUT", "/v1/events/$id/results/$category", JSONObject().put("nomineeId", nominee ?: JSONObject.NULL)); Unit
+    }
+
+    suspend fun eventAchievements(userId: String = "me"): List<EventAch> = io {
+        (call("GET", "/v1/users/$userId/event-achievements").optJSONArray("items") ?: JSONArray()).objects().map { parseEventAch(it) }
+    }
+
+    // ---- the Creator's queue of player-added games ----
+    suspend fun userGamesQueue(all: Boolean = false): List<UserGameEntry> = io {
+        (call("GET", "/v1/admin/user-games" + if (all) "?all=1" else "").optJSONArray("items") ?: JSONArray()).objects().map { x ->
+            UserGameEntry(
+                parseGames(JSONObject().put("items", JSONArray().put(x.getJSONObject("game")))).first(),
+                x.str("addedBy"), x.optString("createdAt"), x.optInt("inLibraries"), x.optBoolean("suspect"),
+                (x.optJSONArray("duplicates") ?: JSONArray()).objects().map { d ->
+                    DupCandidate(d.optInt("id"), d.optString("name"), d.intOrNull("year"),
+                        (d.optJSONArray("platforms") ?: JSONArray()).let { a -> (0 until a.length()).map { a.optString(it) } },
+                        d.optString("source"), (d.optJSONArray("why") ?: JSONArray()).let { a -> (0 until a.length()).map { a.optString(it) } })
+                },
+            )
+        }
+    }
+
+    suspend fun keepUserGame(id: Int) = io { call("POST", "/v1/admin/user-games/$id/keep"); Unit }
+
+    suspend fun mergeUserGame(id: Int, into: Int) = io { call("POST", "/v1/admin/user-games/$id/merge", JSONObject().put("intoId", into)); Unit }
+
+    suspend fun rejectUserGame(id: Int) = io { call("DELETE", "/v1/admin/games/$id"); Unit }
 
     suspend fun news(offset: Int = 0): List<NewsItem> = io {
         (call("GET", "/v1/news?offset=$offset").optJSONArray("items") ?: JSONArray()).objects().map { parseNews(it) }

@@ -119,6 +119,8 @@ private fun NewsCard(n: NewsItem, vm: AppViewModel, nav: Nav) {
             Spacer(Modifier.height(8.dp))
             SvButton(stringResource(R.string.open_game), { nav.game(gid) }, kind = BtnKind.Secondary)
         }
+        Spacer(Modifier.height(4.dp))
+        NewsCounters(n, { vm.toggleNewsLike(n) }, { nav.go(Routes.news(n.id)) })
     }
     Divider1()
     if (confirm) ConfirmDialog(stringResource(R.string.news_delete), n.title, { confirm = false; vm.deleteNews(n.id) }, { confirm = false })

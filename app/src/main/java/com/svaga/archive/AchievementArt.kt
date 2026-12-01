@@ -82,7 +82,7 @@ private val LOOKS = mapOf(
     "blackout" to AchLook("🌈", 0xFFFF5A6A, 0xFF3EE0FF),
     "seasonpass" to AchLook("🎟️", 0xFF3EE0FF, 0xFFB98BFF),
     "dressed_up" to AchLook("🎩", 0xFFFFD36A, 0xFFFF6EA9),
-    "dreamer" to AchLook("🌠", 0xFF8E7CFF, 0xFF3EE0FF),
+    "picky" to AchLook("🙅", 0xFF8E7CFF, 0xFF3EE0FF),
     "multiplatform" to AchLook("🔀", 0xFF3EE0FF, 0xFF4F7CFF),
     "witness" to AchLook("🕹️", 0xFFFFB547, 0xFF6366F1),
     "sealed" to AchLook("🧊", 0xFF7FD6FF, 0xFF4F7CFF),

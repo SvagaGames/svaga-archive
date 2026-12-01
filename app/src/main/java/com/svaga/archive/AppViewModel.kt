@@ -361,6 +361,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun replaceNews(n: NewsItem) {
+        news = news.map { if (it.id == n.id) n else it }
+    }
+
+    /** Heart on a news item: optimistic, then the server's count. */
+    fun toggleNewsLike(n: NewsItem, onChange: (NewsItem) -> Unit = {}) {
+        val want = !n.liked
+        val opt = n.copy(liked = want, likes = (n.likes + if (want) 1 else -1).coerceAtLeast(0))
+        replaceNews(opt)
+        onChange(opt)
+        viewModelScope.launch {
+            try {
+                val likes = api.setNewsLike(n.id, want)
+                val fixed = opt.copy(likes = likes)
+                replaceNews(fixed)
+                onChange(fixed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                replaceNews(n)
+                onChange(n)
+                handle(e)
+            }
+        }
+    }
+
     fun deleteNews(id: Long) {
         viewModelScope.launch {
             try {

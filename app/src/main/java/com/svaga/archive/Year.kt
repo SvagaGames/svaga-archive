@@ -29,11 +29,17 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
 
+/** Archive appeared in 2026: no summaries before it. */
+const val FIRST_SUMMARY_YEAR = 2026
+
 /** The year shown by default: the past year in January, the current one the rest of the time. */
 fun defaultSummaryYear(): Int {
     val now = LocalDate.now()
-    return if (now.monthValue == 1) now.year - 1 else now.year
+    return maxOf(FIRST_SUMMARY_YEAR, if (now.monthValue == 1) now.year - 1 else now.year)
 }
+
+/** 2026 up to the coming year: the next one is always there as an empty slot. */
+fun summaryYears(): List<Int> = (FIRST_SUMMARY_YEAR..maxOf(FIRST_SUMMARY_YEAR, LocalDate.now().year) + 1).toList()
 
 private val MONTHS_SHORT = listOf("Я", "Ф", "М", "А", "М", "И", "И", "А", "С", "О", "Н", "Д")
 
@@ -64,13 +70,14 @@ fun YearScreen(vm: AppViewModel, nav: Nav) {
             if (data != null && (data!!.completed > 0 || data!!.added > 0)) IconBtn(Icons.Filled.Share, { share = true })
         }
         ChipRow(Modifier.padding(vertical = 4.dp)) {
-            (thisYear downTo thisYear - 4).forEach { y -> SvChip(y.toString(), year == y, { year = y }) }
+            summaryYears().forEach { y -> SvChip(y.toString(), year == y, { year = y }) }
         }
         val d = data
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             when {
                 failed -> Caption(stringResource(R.string.year_failed), Modifier.padding(20.dp), maxLines = 4)
                 d == null -> Caption(stringResource(R.string.loading), Modifier.padding(20.dp))
+                d.year > thisYear -> EmptyState(stringResource(R.string.year_future, d.year), Modifier.padding(top = 24.dp), hint = stringResource(R.string.year_future_hint))
                 d.completed == 0 && d.added == 0 -> Caption(stringResource(R.string.year_empty, d.year), Modifier.padding(20.dp), maxLines = 4)
                 else -> YearBody(vm, nav, d)
             }

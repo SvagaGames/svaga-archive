@@ -165,6 +165,10 @@ object Routes {
     const val SEASON = "season"
     const val WHEEL = "wheel"
     const val YEAR = "year"
+    const val USER_GAMES = "user_games"
+    const val EVENT_ACH = "event_achievements"
+    fun event(id: String) = "event/$id"
+    fun news(id: Long) = "news/$id"
     const val LISTS = "lists"
     fun list(id: Long) = "list/$id"
     fun userLists(id: String) = "lists/user/$id"
@@ -215,6 +219,14 @@ fun MainNav(vm: AppViewModel) {
         composable(Routes.SEASON) { SeasonScreen(vm, nav) }
         composable(Routes.WHEEL) { WheelScreen(vm, nav) }
         composable(Routes.YEAR) { YearScreen(vm, nav) }
+        composable(Routes.USER_GAMES) { UserGamesQueueScreen(vm, nav) }
+        composable(Routes.EVENT_ACH) { EventAchievementsScreen(vm, nav) }
+        composable("event/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
+            EventScreen(vm, nav, e.arguments?.getString("id") ?: "tga2026")
+        }
+        composable("news/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { e ->
+            NewsDetailScreen(vm, nav, e.arguments?.getLong("id") ?: 0L)
+        }
         composable(Routes.LISTS) { ListsScreen(vm, nav) }
         composable("list/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { e ->
             ListScreen(vm, nav, e.arguments?.getLong("id") ?: 0L)
