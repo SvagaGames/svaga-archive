@@ -535,10 +535,12 @@
     <string name="emu_admin_url">Ссылка на файл игры (https, необязательно)</string>
     <string name="emu_admin_name">Имя файла с расширением, например Game (World).nes</string>
     <string name="emu_admin_hint">Эмулятор скачает этот файл и сам привяжет его к игре. Только то, что можно распространять: homebrew, общественное достояние, ваши игры и переводы.</string>
+    <string name="app_auth_title">Вход в %1$s</string>
+    <string name="app_auth_text">%1$s войдёт в Svaga ID как %2$s: тот же аккаунт и те же друзья, что в Archive.</string>
     <string name="emu_auth_title">Вход в Svaga Emulator</string>
     <string name="emu_auth_text">Svaga Emulator войдёт как %1$s: время в играх пойдёт в профиль, станут доступны оценки и игроки.</string>
     <string name="emu_auth_signin_first">Сначала войдите в Svaga Archive, потом повторите из эмулятора.</string>
-    <string name="emu_auth_untrusted">Запрос пришёл не от официального Svaga Emulator.</string>
+    <string name="emu_auth_untrusted">Запрос пришёл не от официального приложения Svaga Games.</string>
     <string name="emu_auth_allow">Разрешить</string>
     <string name="ach2_player_t">Многозадачность</string>
     <string name="ach2_player_d">Играть одновременно в %1$d игр</string>

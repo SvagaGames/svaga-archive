@@ -535,10 +535,12 @@
     <string name="emu_admin_url">Game file link (https, optional)</string>
     <string name="emu_admin_name">File name with extension, e.g. Game (World).nes</string>
     <string name="emu_admin_hint">The emulator downloads this file and links it to the game. Only files you may distribute: homebrew, public domain, your own games and translations.</string>
+    <string name="app_auth_title">Sign in to %1$s</string>
+    <string name="app_auth_text">%1$s will sign in to Svaga ID as %2$s: the same account and friends as in Archive.</string>
     <string name="emu_auth_title">Sign in to Svaga Emulator</string>
     <string name="emu_auth_text">Svaga Emulator will be signed in as %1$s: play time goes to your profile, ratings and players are available.</string>
     <string name="emu_auth_signin_first">Sign in to Svaga Archive first, then try again from the emulator.</string>
-    <string name="emu_auth_untrusted">This request did not come from the official Svaga Emulator.</string>
+    <string name="emu_auth_untrusted">The request did not come from an official Svaga Games app.</string>
     <string name="emu_auth_allow">Allow</string>
     <string name="ach2_player_t">Multitasker</string>
     <string name="ach2_player_d">Play %1$d games at the same time</string>
