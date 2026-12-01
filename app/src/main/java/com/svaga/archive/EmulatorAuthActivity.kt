@@ -28,7 +28,7 @@ class EmulatorAuthActivity : ComponentActivity() {
         val caller = callingPackage
         val appName = TRUSTED[caller]
         val trusted = appName != null &&
-            packageManager.checkSignatures(packageName, caller) == PackageManager.SIGNATURE_MATCH
+            packageManager.checkSignatures(packageName, caller!!) == PackageManager.SIGNATURE_MATCH
         val store = TokenStore(this)
         val api = ApiClient(store)
         Lang.load(applicationContext)
