@@ -1158,4 +1158,5 @@
         <item quantity="one">%d day</item>
         <item quantity="other">%d days</item>
     </plurals>
+    <string name="catalog_end">That’s the end of the list</string>
 </resources>

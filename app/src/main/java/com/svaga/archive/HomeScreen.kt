@@ -222,7 +222,18 @@ fun CatalogScreen(vm: AppViewModel, nav: Nav) {
                     action = stringResource(R.string.add_game_missing),
                     onAction = { nav.go(Routes.ADD_GAME) },
                 )
-                vm.gridMode -> LazyVerticalGrid(
+                vm.gridMode -> {
+                    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+                    // endless scrolling: the next page loads by itself when the end of the list comes into view
+                    val nearEnd by remember { derivedStateOf {
+                        val info = gridState.layoutInfo
+                        info.totalItemsCount > 0 && (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 10
+                    } }
+                    LaunchedEffect(nearEnd, searching, vm.canLoadMore, vm.browseLoading, list?.size) {
+                        if (nearEnd && !searching && vm.canLoadMore && !vm.browseLoading) vm.loadBrowse(append = true)
+                    }
+                    LazyVerticalGrid(
+                    state = gridState,
                     columns = GridCells.Adaptive(108.dp),
                     contentPadding = PaddingValues(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -237,7 +248,17 @@ fun CatalogScreen(vm: AppViewModel, nav: Nav) {
                         CatalogFooter(vm, searching, nav)
                     }
                 }
-                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+                }
+                else -> {
+                    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                    val nearEnd by remember { derivedStateOf {
+                        val info = listState.layoutInfo
+                        info.totalItemsCount > 0 && (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 6
+                    } }
+                    LaunchedEffect(nearEnd, searching, vm.canLoadMore, vm.browseLoading, list?.size) {
+                        if (nearEnd && !searching && vm.canLoadMore && !vm.browseLoading) vm.loadBrowse(append = true)
+                    }
+                    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(vertical = 8.dp)) {
                     items(list.orEmpty(), key = { it.id }) { g ->
                         val e = vm.library[g.id]
                         GameRow(g, g.name, { nav.game(g.id) }, status = e?.status, trailing = {
@@ -245,6 +266,7 @@ fun CatalogScreen(vm: AppViewModel, nav: Nav) {
                         })
                     }
                     item { CatalogFooter(vm, searching, nav) }
+                }
                 }
             }
         }
@@ -268,8 +290,11 @@ fun CatalogScreen(vm: AppViewModel, nav: Nav) {
 private fun CatalogFooter(vm: AppViewModel, searching: Boolean, nav: Nav) {
     Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (!searching && vm.canLoadMore) {
+            // pages load by themselves while scrolling; the button stays for a failed load
             SvButton(stringResource(R.string.load_more), { vm.loadBrowse(append = true) }, Modifier.fillMaxWidth(), kind = BtnKind.Secondary, busy = vm.browseLoading)
             Spacer(Modifier.height(10.dp))
+        } else if (!searching && vm.browse.isNotEmpty()) {
+            Caption(stringResource(R.string.catalog_end), Modifier.padding(bottom = 10.dp))
         }
         Body(
             stringResource(R.string.add_game_missing),

@@ -240,7 +240,7 @@ data class CommunityStats(
     val updatedAt: String,
 )
 
-data class BrowseResult(val items: List<Game>, val rawCount: Int)
+data class BrowseResult(val items: List<Game>, val rawCount: Int, val nextOffset: Int = -1, val hasMore: Boolean? = null)
 
 data class Related(val prequels: List<Game>, val sequels: List<Game>)
 data class SeriesPoint(val id: Int, val kind: String, val year: Int?)
@@ -804,7 +804,10 @@ class ApiClient(private val store: TokenStore) {
         if (minRating != null) q.append("&minRating=").append(minRating)
         val o = call("GET", q.toString())
         val items = parseGames(o)
-        BrowseResult(items, o.optInt("rawCount", items.size))
+        BrowseResult(
+            items, o.optInt("rawCount", items.size), o.optInt("nextOffset", -1),
+            if (o.has("hasMore")) o.optBoolean("hasMore") else null,
+        )
     }
 
     suspend fun translation(gameId: Int, lang: String): String? = io {

@@ -864,21 +864,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         settings.edit().putBoolean("grid_mode", gridMode).apply()
     }
 
+    /** Where the next catalog page starts on the server (not the number of cards: variants are merged into one card). */
+    private var browseOffset = 0
+
     fun loadBrowse(append: Boolean = false) {
         if (append && (browseLoading || !canLoadMore)) return
         browseJob?.cancel()
-        val offset = if (append) browse.size else 0
         browseJob = viewModelScope.launch {
             browseLoading = true
             browseLoaded = false
             listError = false
-            if (!append) browse = emptyList()
+            if (!append) {
+                browse = emptyList()
+                browseOffset = 0
+            }
             try {
                 val f = filter
-                val r = api.browse(section, f.genre, f.platform, f.yearFrom, f.yearTo, f.minRating, offset)
-                r.items.forEach { gamesCache[it.id] = it }
-                browse = if (append) browse + r.items.filter { g -> browse.none { it.id == g.id } } else r.items
-                canLoadMore = r.rawCount >= 30
+                // a page can bring only games that are already shown (merged editions): then take the next one at once
+                var tries = 0
+                do {
+                    val offset = browseOffset
+                    val r = api.browse(section, f.genre, f.platform, f.yearFrom, f.yearTo, f.minRating, offset)
+                    r.items.forEach { gamesCache[it.id] = it }
+                    val before = browse.size
+                    browse = if (append || offset > 0) browse + r.items.filter { g -> browse.none { it.id == g.id } } else r.items
+                    browseOffset = if (r.nextOffset >= 0) r.nextOffset else offset + r.rawCount
+                    canLoadMore = (r.hasMore ?: (r.rawCount >= 30)) && browseOffset > offset
+                    tries++
+                } while (canLoadMore && browse.size == before && tries < 5)
                 browseLoaded = true
                 offline = false
             } catch (e: CancellationException) {
