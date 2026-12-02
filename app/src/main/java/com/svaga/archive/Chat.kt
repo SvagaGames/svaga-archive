@@ -11,6 +11,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -110,7 +113,7 @@ fun MessagesScreen(vm: AppViewModel, nav: Nav) {
     var pick by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(Bg)) {
         TopBar(stringResource(R.string.chat_title), nav::back, subtitle = stringResource(R.string.chat_subtitle)) {
-            IconBtn(androidx.compose.material.icons.Icons.Filled.Add, { pick = true })
+            IconBtn(Icons.Filled.Add, { pick = true })
         }
         val list = c.conversations
         when {
@@ -180,9 +183,9 @@ fun ChatScreen(vm: AppViewModel, userId: String, nav: Nav) {
     Column(Modifier.fillMaxSize().background(Bg)) {
         TopBar(t?.name ?: "…", nav::back) {
             if (t != null) {
-                IconBtn(androidx.compose.material.icons.Icons.Filled.Person, { nav.go(Routes.user(userId)) })
+                IconBtn(Icons.Filled.Person, { nav.go(Routes.user(userId)) })
                 Spacer(Modifier.width(6.dp))
-                IconBtn(androidx.compose.material.icons.Icons.Filled.Warning, { blockAsk = true }, tint = if (t.blockedByMe) Red else Muted)
+                IconBtn(Icons.Filled.Warning, { blockAsk = true }, tint = if (t.blockedByMe) Red else Muted)
             }
         }
         if (t == null) {
