@@ -970,6 +970,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** null until checked; the "Find in Svaga Vault" button shows only for members. */
+    var vaultMember by mutableStateOf<Boolean?>(null)
+        private set
+
+    fun checkVault() {
+        if (vaultMember != null) return
+        vaultMember = false
+        viewModelScope.launch { vaultMember = runCatching { api.vaultMember() }.getOrDefault(false) }
+    }
+
     fun loadSeries(id: Int) {
         if (series.containsKey(id)) return
         viewModelScope.launch {

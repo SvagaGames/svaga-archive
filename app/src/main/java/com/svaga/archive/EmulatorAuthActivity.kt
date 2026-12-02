@@ -93,6 +93,7 @@ class EmulatorAuthActivity : ComponentActivity() {
             "com.svaga.movies" to "Svaga Movies",
             "com.svaga.books" to "Svaga Books",
             "com.svaga.life" to "Svaga Life",
+            "com.svaga.vault" to "Svaga Vault",
         )
     }
 }

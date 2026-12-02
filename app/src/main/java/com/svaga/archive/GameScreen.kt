@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -70,10 +71,22 @@ private fun launchEmulator(context: Context, gameId: Int, name: String) {
     }
 }
 
+/** Opens Svaga Vault's catalogue with this title; without the app, its page on the site. */
+private fun findInVault(context: Context, name: String) {
+    try {
+        context.startActivity(Intent("com.svaga.vault.FIND").setPackage("com.svaga.vault").putExtra("q", name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: ActivityNotFoundException) {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://svagagames.github.io/svaga-archive/vault/")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+}
+
 @Composable
 fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
     var addToList by remember { mutableStateOf(false) }
     if (addToList) AddToListDialog(vm, id) { addToList = false }
+    LaunchedEffect(Unit) { vm.checkVault() }
     LaunchedEffect(id) {
         vm.loadGameDetail(id)
         vm.ensureTranslation(id)
@@ -174,6 +187,16 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         kind = BtnKind.Secondary,
                         icon = Icons.Filled.PlayArrow,
+                    )
+                }
+                if (vm.vaultMember == true) {
+                    Spacer(Modifier.height(10.dp))
+                    SvButton(
+                        stringResource(R.string.find_in_vault),
+                        { findInVault(ctx, game.name) },
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        kind = BtnKind.Secondary,
+                        icon = Icons.Filled.Inventory2,
                     )
                 }
                 if (vm.role == "creator") {

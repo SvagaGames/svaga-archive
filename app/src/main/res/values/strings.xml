@@ -1109,4 +1109,5 @@
     <string name="pmap_less">Show less</string>
     <string name="pmap_legend">The light bar is games in your library, the bright one completed. The platform comes from "Completed on", your collection copy, or the game\'s only platform.</string>
     <string name="pmap_unassigned">%1$d more games came out on several platforms — mark where you played them to add them to the map.</string>
+    <string name="find_in_vault">Find in Svaga Vault</string>
 </resources>

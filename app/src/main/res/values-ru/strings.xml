@@ -1111,4 +1111,5 @@
     <string name="pmap_less">Свернуть</string>
     <string name="pmap_legend">Светлая полоса — игры в библиотеке, яркая — пройденные. Платформа берётся из отметки «Пройдено на», копии в коллекции или единственной платформы игры.</string>
     <string name="pmap_unassigned">Ещё %1$d игр выходили на нескольких платформах — отметь, где играл, и они попадут на карту.</string>
+    <string name="find_in_vault">Найти в Svaga Vault</string>
 </resources>

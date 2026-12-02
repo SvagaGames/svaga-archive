@@ -8,6 +8,7 @@
         <package android:name="com.svaga.movies" />
         <package android:name="com.svaga.books" />
         <package android:name="com.svaga.life" />
+        <package android:name="com.svaga.vault" />
     </queries>
 
     <application
