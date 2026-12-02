@@ -74,6 +74,8 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
     var statusSheet by remember { mutableStateOf(false) }
     var pickPlatform by remember { mutableStateOf(false) }
     var completedSheet by remember { mutableStateOf(false) }
+    // after a game is marked completed: how long did it take? (only real hours count in the statistics)
+    var askHours by remember { mutableStateOf(false) }
     var share by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
 
@@ -305,6 +307,8 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
     if (statusSheet) StatusSheet(entry?.status, onPick = { st ->
         statusSheet = false
         val plats = game?.platforms.orEmpty()
+        val wantHours = st == "completed" && entry?.status != "completed" && (vm.playtimeByGame[id] ?: 0L) == 0L
+        if (wantHours && plats.size <= 1) askHours = true
         when {
             // completed: ask on which platform, since a game can look very different on each one
             st == "completed" && plats.size > 1 -> completedSheet = true
@@ -315,13 +319,18 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
     if (completedSheet && game != null) {
         CompletedOnSheet(game.platforms, entry?.completedOn.orEmpty(), onDone = { picked ->
             completedSheet = false
+            if (entry?.status != "completed" && (vm.playtimeByGame[id] ?: 0L) == 0L) askHours = true
             if (entry?.status == "completed") vm.setCompletedOn(id, picked) else vm.setCompleted(id, picked)
         }, onDismiss = {
             completedSheet = false
             // closing the sheet still marks the game completed, just without a platform
-            if (entry?.status != "completed") vm.setCompleted(id, emptyList())
+            if (entry?.status != "completed") {
+                if ((vm.playtimeByGame[id] ?: 0L) == 0L) askHours = true
+                vm.setCompleted(id, emptyList())
+            }
         })
     }
+    if (askHours) HoursDialog(vm, id, 0L, stringResource(R.string.hours_ask_title), stringResource(R.string.hours_ask_hint)) { askHours = false }
     if (pickPlatform && game != null) {
         PlatformPicker(
             vm.platforms.filter { it.id !in game.platformIds },

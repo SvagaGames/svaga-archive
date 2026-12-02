@@ -147,6 +147,7 @@ object Routes {
     const val ACHIEVEMENTS = "achievements"
     const val NOTIFICATIONS = "notifications"
     const val STATS = "stats"
+    const val COMMUNITY_STATS = "community_stats"
     const val PLATFORMS = "platforms"
     const val ADD_GAME = "addgame"
     const val ADMIN = "admin"
@@ -202,6 +203,7 @@ fun MainNav(vm: AppViewModel) {
         composable(Routes.ACHIEVEMENTS) { AchievementsScreen(vm, nav) }
         composable(Routes.NOTIFICATIONS) { NotificationsScreen(vm, nav) }
         composable(Routes.STATS) { StatsScreen(vm, nav) }
+        composable(Routes.COMMUNITY_STATS) { CommunityStatsScreen(vm, nav) }
         composable(Routes.PLATFORMS) { PlatformsScreen(vm, nav) }
         composable(Routes.ADD_GAME) { AddGameScreen(vm, nav) }
         composable(Routes.ADMIN) { AdminScreen(vm, nav) }

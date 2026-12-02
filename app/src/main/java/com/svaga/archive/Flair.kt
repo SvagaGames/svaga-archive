@@ -461,6 +461,7 @@ private val LINE_CELLS: List<List<Int>> = (0..4).map { r -> (0..4).map { r * 5 +
 fun BingoScreen(vm: AppViewModel, nav: Nav) {
     val f = vm.flair
     LaunchedEffect(Unit) { f.loadBingo() }
+    ReloadWhenSeasonEnds(f.bingo?.endsAt) { f.loadBingo() }
     var open by remember { mutableStateOf<BingoCell?>(null) }
     var share by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(Bg)) {
@@ -537,6 +538,7 @@ fun BingoScreen(vm: AppViewModel, nav: Nav) {
                 }
             }
             Caption(stringResource(R.string.bingo_rules), Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = Int.MAX_VALUE)
+            NextSeasonLine(b.next, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), bingo = true)
             Spacer(Modifier.height(8.dp))
             b.cells.filter { !it.done }.forEach { c ->
                 Row(Modifier.fillMaxWidth().clickable { open = c }.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -209,7 +209,9 @@ data class PublicProfile(
 
 // ---- 1.1: retro bingo, profile frames and backgrounds ----
 data class BingoCell(val id: String, val title: String, val emoji: String, val goal: Int, val progress: Int, val done: Boolean)
-data class Bingo(val started: Boolean, val startsAt: String, val season: String, val endsAt: String, val cells: List<BingoCell>, val lines: List<Int>, val linesTotal: Int, val full: Boolean)
+data class Bingo(val started: Boolean, val startsAt: String, val season: String, val endsAt: String, val cells: List<BingoCell>, val lines: List<Int>, val linesTotal: Int, val full: Boolean, val next: NextSeason? = null)
+/** The season that starts right when the current one ends. */
+data class NextSeason(val number: Int, val season: String, val startsAt: String)
 data class Ttb(val main: Double?, val extra: Double?, val full: Double?)
 data class Forecast(val games: Int, val known: Int, val hours: Int)
 data class Compat(val hidden: Boolean, val percent: Int, val shared: Int, val lovedBoth: List<Int>, val theyHave: List<Int>, val iHave: List<Int>)
@@ -218,8 +220,25 @@ data class Cosmetics(val frame: String, val background: String, val frames: List
 data class SeasonQuest(val id: String, val title: String, val emoji: String, val goal: Int, val progress: Int, val done: Boolean, val xp: Int)
 data class SeasonSource(val kind: String, val count: Int, val xp: Int)
 data class SeasonReward(val level: Int, val kind: String, val code: String, val unlocked: Boolean)
-data class SeasonPass(val number: Int, val started: Boolean, val startsAt: String, val season: String, val endsAt: String, val xp: Int, val level: Int, val levelXp: Int, val maxLevel: Int, val sources: List<SeasonSource>, val quests: List<SeasonQuest>, val weekEndsAt: String, val rewards: List<SeasonReward>)
+data class SeasonPass(val number: Int, val started: Boolean, val startsAt: String, val season: String, val endsAt: String, val xp: Int, val level: Int, val levelXp: Int, val maxLevel: Int, val sources: List<SeasonSource>, val quests: List<SeasonQuest>, val weekEndsAt: String, val rewards: List<SeasonReward>, val next: NextSeason? = null)
 data class SeasonTopRow(val rank: Int, val userId: String, val name: String, val avatarVersion: Int, val badge: String?, val xp: Int, val level: Int, val me: Boolean)
+
+// ---- 1.0.1: Svaga Archive statistics (the whole community) ----
+data class StatPlatform(val id: Int, val name: String, val games: Int, val users: Int)
+data class StatGame(val id: Int, val name: String, val cover: String?, val count: Int, val completed: Int, val seconds: Long, val players: Int)
+data class StatPerson(val id: String, val name: String, val avatarVersion: Int, val value: Long)
+data class StatYear(val year: Int, val added: Int, val completed: Int, val users: Int)
+data class StatMonth(val month: String, val users: Int, val completed: Int)
+data class CommunityStats(
+    val catalogGames: Long?, val platforms: Int?, val byPlatform: List<StatPlatform>,
+    val users: Int, val newUsers30: Int,
+    val added: Int, val unique: Int, val completed: Int, val completedUnique: Int, val playing: Int, val backlog: Int, val dropped: Int,
+    val ratings: Int, val notes: Int, val reviews: Int,
+    val seconds: Long, val players: Int, val perPlayer: Long,
+    val topGames: List<StatGame>, val longest: StatGame?, val topPlatforms: List<StatPlatform>,
+    val topHours: List<StatPerson>, val topActive: List<StatPerson>, val years: List<StatYear>, val months: List<StatMonth>,
+    val updatedAt: String,
+)
 
 data class BrowseResult(val items: List<Game>, val rawCount: Int)
 
@@ -1129,6 +1148,32 @@ class ApiClient(private val store: TokenStore) {
         )
     }
 
+    private fun nextSeason(o: JSONObject): NextSeason? = o.optJSONObject("next")?.let {
+        NextSeason(it.optInt("number"), it.optString("season"), it.optString("startsAt"))
+    }
+
+    suspend fun communityStats(): CommunityStats = io {
+        val o = call("GET", "/v1/stats/community")
+        val c = o.optJSONObject("catalog") ?: JSONObject()
+        val t = o.optJSONObject("tracker") ?: JSONObject()
+        val p = o.optJSONObject("playtime") ?: JSONObject()
+        fun plat(a: JSONArray?) = (a ?: JSONArray()).objects().map { StatPlatform(it.optInt("id"), it.optString("name"), it.optInt("games"), it.optInt("users")) }
+        fun game(it: JSONObject) = StatGame(it.optInt("id"), it.optString("name"), it.str("cover"), it.optInt("count"), it.optInt("completed"), it.optLong("seconds"), it.optInt("players"))
+        fun people(a: JSONArray?) = (a ?: JSONArray()).objects().map { StatPerson(it.optString("id"), it.optString("name"), it.optInt("avatarVersion"), it.optLong("value")) }
+        CommunityStats(
+            if (c.isNull("games")) null else c.optLong("games"), if (c.isNull("platforms")) null else c.optInt("platforms"), plat(c.optJSONArray("byPlatform")),
+            o.optInt("users"), o.optInt("newUsers30"),
+            t.optInt("added"), t.optInt("unique"), t.optInt("completed"), t.optInt("completedUnique"), t.optInt("playing"), t.optInt("backlog"), t.optInt("dropped"),
+            t.optInt("ratings"), t.optInt("notes"), t.optInt("reviews"),
+            p.optLong("seconds"), p.optInt("players"), p.optLong("perPlayer"),
+            (o.optJSONArray("topGames") ?: JSONArray()).objects().map(::game), o.optJSONObject("longest")?.let(::game), plat(o.optJSONArray("topPlatforms")),
+            people(o.optJSONArray("topHours")), people(o.optJSONArray("topActive")),
+            (o.optJSONArray("years") ?: JSONArray()).objects().map { StatYear(it.optInt("year"), it.optInt("added"), it.optInt("completed"), it.optInt("users")) },
+            (o.optJSONArray("months") ?: JSONArray()).objects().map { StatMonth(it.optString("month"), it.optInt("users"), it.optInt("completed")) },
+            o.optString("updatedAt"),
+        )
+    }
+
     suspend fun bingo(): Bingo = io {
         val o = call("GET", "/v1/bingo")
         val ru = java.util.Locale.getDefault().language == "ru"
@@ -1138,6 +1183,7 @@ class ApiClient(private val store: TokenStore) {
                 BingoCell(it.optString("id"), it.optString(if (ru) "ru" else "en"), it.optString("emoji"), it.optInt("goal"), it.optInt("progress"), it.optBoolean("done"))
             },
             (o.optJSONArray("lines") ?: JSONArray()).ints(), o.optInt("linesTotal", 12), o.optBoolean("full"),
+            nextSeason(o),
         )
     }
 
@@ -1172,6 +1218,7 @@ class ApiClient(private val store: TokenStore) {
             },
             o.optString("weekEndsAt"),
             (o.optJSONArray("rewards") ?: JSONArray()).objects().map { SeasonReward(it.optInt("level"), it.optString("kind"), it.optString("code"), it.optBoolean("unlocked")) },
+            nextSeason(o),
         )
     }
 

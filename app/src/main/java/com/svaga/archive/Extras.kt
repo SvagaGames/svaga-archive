@@ -160,6 +160,17 @@ class Extras(private val vm: AppViewModel) {
         }
     }
 
+    // ---------- Svaga Archive statistics ----------
+    var community by mutableStateOf<CommunityStats?>(null)
+        private set
+    var communityError by mutableStateOf<Int?>(null)
+        private set
+
+    fun loadCommunity() = run({ communityError = it }) {
+        communityError = null
+        community = api.communityStats()
+    }
+
     // ---------- Steam ----------
     var steam by mutableStateOf<SteamStatus?>(null)
         private set

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -267,6 +268,8 @@ fun ProfileScreen(vm: AppViewModel, nav: Nav, standalone: Boolean, openLibrary: 
         Spacer(Modifier.height(12.dp))
         SvCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp), padding = 0.dp) {
             SettingRow(Icons.Filled.Star, stringResource(R.string.board_title), onClick = { nav.go(Routes.LEADERBOARD) })
+            Divider1()
+            SettingRow(Icons.Filled.ThumbUp, stringResource(R.string.cs_title), onClick = { nav.go(Routes.COMMUNITY_STATS) })
             Divider1()
             SettingRow(Icons.Filled.Home, stringResource(R.string.collection_mine), onClick = { nav.go(Routes.COLLECTION) })
             Divider1(Modifier.padding(start = 64.dp))

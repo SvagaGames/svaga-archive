@@ -33,6 +33,28 @@ import java.time.temporal.ChronoUnit
 
 private val SeasonBrush get() = Brush.linearGradient(listOf(Color(0xFF3EE0FF), Color(0xFF4F7CFF), Color(0xFFB98BFF)))
 
+/** Waits until the season is over and loads again: the next season starts at that very moment. */
+@Composable
+internal fun ReloadWhenSeasonEnds(endsAt: String?, reload: () -> Unit) {
+    LaunchedEffect(endsAt) {
+        val end = endsAt?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: return@LaunchedEffect
+        val wait = end - System.currentTimeMillis()
+        if (wait > 6L * 3600 * 1000) return@LaunchedEffect
+        kotlinx.coroutines.delay(wait.coerceAtLeast(0) + 5000)
+        reload()
+    }
+}
+
+/** "Next: season 2 · Spring 2027 starts right after this one, on 1 March." */
+@Composable
+internal fun NextSeasonLine(next: NextSeason?, modifier: Modifier = Modifier, bingo: Boolean = false) {
+    next ?: return
+    Caption(
+        stringResource(if (bingo) R.string.bingo_next else R.string.pass_next, next.number, seasonLabel(next.season), dayMonth(next.startsAt)),
+        modifier, maxLines = 3,
+    )
+}
+
 internal fun daysUntil(iso: String): Long? =
     runCatching { ChronoUnit.HOURS.between(Instant.now(), Instant.parse(iso)).coerceAtLeast(0) }.getOrNull()?.let { (it + 23) / 24 }
 
@@ -60,7 +82,12 @@ internal fun dayMonth(iso: String): String = runCatching {
 @Composable
 fun SeasonTile(vm: AppViewModel, nav: Nav, modifier: Modifier = Modifier) {
     val s = vm.flair.season
-    LaunchedEffect(Unit) { if (vm.flair.season == null) vm.flair.loadSeason() }
+    LaunchedEffect(Unit) {
+        val cur = vm.flair.season
+        val over = cur != null && runCatching { Instant.parse(cur.endsAt).isBefore(Instant.now()) }.getOrDefault(false)
+        if (cur == null || over) vm.flair.loadSeason(fresh = over)
+    }
+    ReloadWhenSeasonEnds(s?.endsAt) { vm.flair.loadSeason(fresh = true) }
     val shape = RoundedCornerShape(20.dp)
     Row(
         modifier.clip(shape).background(Brush.linearGradient(listOf(Color(0xFF4F7CFF).copy(alpha = 0.32f), Color(0xFFB98BFF).copy(alpha = 0.14f), Panel)))
@@ -98,6 +125,7 @@ fun SeasonScreen(vm: AppViewModel, nav: Nav) {
         f.loadSeason(fresh = true)
         if (f.cos == null) f.loadCosmetics()
     }
+    ReloadWhenSeasonEnds(f.season?.endsAt) { f.loadSeason(fresh = true) }
     LaunchedEffect(friends, f.season?.started) { if (f.season?.started == true) f.loadSeasonTop(friends) }
     val s = f.season
     Column(Modifier.fillMaxSize().background(Bg)) {
@@ -129,6 +157,7 @@ fun SeasonScreen(vm: AppViewModel, nav: Nav) {
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             SeasonHero(s)
+            NextSeasonLine(s.next, Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
             // ----- weekly quests -----
             val wd = daysUntil(s.weekEndsAt)
             SectionHeader(stringResource(R.string.season_quests), Modifier.padding(top = 8.dp))

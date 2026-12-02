@@ -145,6 +145,8 @@ fun SettingsScreen(vm: AppViewModel, nav: Nav) {
                 Divider1()
                 SettingRow(Icons.Filled.ThumbUp, stringResource(R.string.stats_title), onClick = { nav.go(Routes.STATS) })
                 Divider1()
+                SettingRow(Icons.Filled.Info, stringResource(R.string.cs_title), subtitle = stringResource(R.string.cs_row_hint), onClick = { nav.go(Routes.COMMUNITY_STATS) })
+                Divider1()
                 SettingRow(Icons.Filled.Settings, stringResource(R.string.platforms_screen), onClick = { nav.go(Routes.PLATFORMS) })
                 Divider1()
                 SettingRow(Icons.Filled.Create, stringResource(R.string.add_game_title), onClick = { nav.go(Routes.ADD_GAME) })
