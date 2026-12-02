@@ -57,6 +57,14 @@ fun App(vm: AppViewModel = viewModel()) {
                 else -> MainNav(vm)
             }
             if (vm.askAccount) AccountNeededDialog(vm)
+            vm.inviteFriend?.let { name ->
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { vm.inviteFriend = null },
+                    title = { Text("🤝 " + stringResource(R.string.invite_done_title)) },
+                    text = { Text(stringResource(R.string.invite_done_text, name)) },
+                    confirmButton = { androidx.compose.material3.TextButton({ vm.inviteFriend = null }) { Text(stringResource(R.string.done)) } },
+                )
+            }
             vm.longSession?.let { (ses, secs) -> LongSessionDialog(vm, ses, secs) }
             Column(Modifier.align(Alignment.TopCenter).padding(top = 8.dp)) {
                 val t = vm.toast
@@ -181,6 +189,9 @@ object Routes {
     fun chat(id: String) = "chat/$id"
     const val MESSAGES = "messages"
     const val NOTIFY_PREFS = "notify_prefs"
+    const val MODERATION = "moderation"
+    const val INVITE = "invite"
+    const val CHILDHOOD = "childhood"
 }
 
 /** Everything screens need to move around. */
@@ -210,6 +221,7 @@ fun MainNav(vm: AppViewModel) {
             nav.go(Routes.chat(wantChat))
         }
     }
+    NextInSeriesDialog(vm, nav)
     NavHost(navController = controller, startDestination = Routes.MAIN) {
         composable(Routes.MAIN) { MainScreen(vm, nav) }
         composable("game/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { e ->
@@ -226,6 +238,9 @@ fun MainNav(vm: AppViewModel) {
         composable(Routes.COMMUNITY_STATS) { CommunityStatsScreen(vm, nav) }
         composable(Routes.MESSAGES) { MessagesScreen(vm, nav) }
         composable(Routes.NOTIFY_PREFS) { NotifyPrefsScreen(vm, nav) }
+        composable(Routes.MODERATION) { ModerationScreen(vm, nav) }
+        composable(Routes.INVITE) { InviteScreen(vm, nav) }
+        composable(Routes.CHILDHOOD) { ChildhoodScreen(vm, nav) }
         composable("chat/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
             ChatScreen(vm, e.arguments?.getString("id").orEmpty(), nav)
         }

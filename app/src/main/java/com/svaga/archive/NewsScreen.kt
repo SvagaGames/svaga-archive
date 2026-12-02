@@ -123,6 +123,7 @@ fun NewsDetailScreen(vm: AppViewModel, nav: Nav, id: Long) {
                     },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
                     onOpenUser = { nav.user(c.userId) },
+                    onReport = { vm.reportComment(c.id, news = true) },
                 )
             }
         }

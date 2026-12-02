@@ -149,6 +149,7 @@ val BADGES = mapOf(
     "curator" to ("📝" to R.string.badge_curator), "star" to ("⭐" to R.string.badge_star), "bingo" to ("🎱" to R.string.badge_bingo),
     "spark" to ("⚡" to R.string.badge_spark), "comet" to ("☄️" to R.string.badge_comet), "crown" to ("👑" to R.string.badge_crown),
     "trophy" to ("🏆" to R.string.badge_trophy), "creator" to ("🛠️" to R.string.badge_creator),
+    "friendly" to ("🤝" to R.string.badge_friendly), "party" to ("🎉" to R.string.badge_party),
 )
 
 @Composable
@@ -336,6 +337,8 @@ private fun unlockHint(it: CosItem): String = when (it.kind) {
     "seasonLevel" -> stringResource(R.string.unlock_season, it.goal)
     "lists" -> stringResource(R.string.unlock_lists, it.goal)
     "early" -> stringResource(R.string.unlock_early)
+    "inviteLinks" -> stringResource(R.string.unlock_invite_links)
+    "invites" -> stringResource(R.string.unlock_invites, it.goal)
     else -> ""
 }
 

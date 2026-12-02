@@ -257,6 +257,14 @@ data class WebProfile(val enabled: Boolean, val slug: String?) {
     val url: String? get() = slug?.let { "$BASE_URL/u/$it" }
 }
 
+data class ModItem(
+    val kind: String, val id: Long, val body: String, val gameId: Int?, val gameName: String?, val newsId: Long?, val url: String?,
+    val authorId: String, val authorName: String, val reports: Int, val reasons: List<String>, val createdAt: String,
+)
+data class InviteInfo(val code: String, val link: String, val invited: Int, val invitedBy: String?, val canRedeem: Boolean)
+data class HiddenGame(val id: Int, val name: String?, val reason: String?, val at: String, val by: String?)
+data class ModQueue(val items: List<ModItem>, val pendingGames: Int)
+
 data class Similar(val similar: List<Game>, val together: List<Game>)
 
 data class BrowseResult(val items: List<Game>, val rawCount: Int, val nextOffset: Int = -1, val hasMore: Boolean? = null)
@@ -1050,6 +1058,43 @@ class ApiClient(private val store: TokenStore) {
     suspend fun reportMessage(id: Long) = io { call("POST", "/v1/messages/item/$id/report", JSONObject()); Unit }
     suspend fun setBlocked(userId: String, on: Boolean) = io { call(if (on) "PUT" else "DELETE", "/v1/blocks/$userId"); Unit }
 
+    suspend fun childhoodRaw(born: Int): JSONObject = io { call("GET", "/v1/catalog/childhood?born=$born") }
+
+    // ---- invite a friend ----
+    suspend fun invite(): InviteInfo = io {
+        val o = call("GET", "/v1/me/invite")
+        InviteInfo(o.optString("code"), o.optString("link"), o.optInt("invited"), o.str("invitedBy"), o.optBoolean("canRedeem"))
+    }
+
+    /** Returns the new friend's name. */
+    suspend fun redeemInvite(code: String): String = io {
+        call("POST", "/v1/me/invite/redeem", JSONObject().put("code", code.trim().uppercase())).optJSONObject("friend")?.optString("name") ?: ""
+    }
+
+    // ---- moderation ----
+    suspend fun reportComment(id: Long, news: Boolean) = io {
+        call("POST", if (news) "/v1/news-comments/$id/report" else "/v1/comments/$id/report", JSONObject()); Unit
+    }
+    suspend fun modCount(): Int = io { call("GET", "/v1/admin/mod-count").optInt("count") }
+    suspend fun modQueue(): ModQueue = io {
+        val o = call("GET", "/v1/admin/mod-queue")
+        ModQueue(
+            (o.optJSONArray("items") ?: JSONArray()).objects().map {
+                val a = it.optJSONObject("author") ?: JSONObject()
+                ModItem(
+                    it.optString("kind"), it.optLong("id"), it.optString("body"), it.intOrNull("gameId"), it.str("gameName"),
+                    if (it.isNull("newsId")) null else it.optLong("newsId"), it.str("url"), a.optString("id"), a.optString("name"),
+                    it.optInt("reports"), (it.optJSONArray("reasons") ?: JSONArray()).let { r -> (0 until r.length()).map { i -> r.optString(i) } },
+                    it.optString("createdAt"),
+                )
+            },
+            o.optInt("pendingGames"),
+        )
+    }
+    suspend fun modAction(kind: String, id: Long, remove: Boolean) = io {
+        call("POST", "/v1/admin/mod/$kind/$id", JSONObject().put("action", if (remove) "remove" else "keep")); Unit
+    }
+
     suspend fun markNotificationsRead() = io {
         call("POST", "/v1/notifications/read", JSONObject())
         Unit
@@ -1156,9 +1201,27 @@ class ApiClient(private val store: TokenStore) {
         Unit
     }
 
-    suspend fun adminDeleteGame(id: Int) = io {
-        call("DELETE", "/v1/admin/games/$id")
+    suspend fun adminDeleteGame(id: Int, reason: String = "") = io {
+        call("DELETE", "/v1/admin/games/$id" + if (reason.isNotBlank()) "?reason=" + enc(reason.take(200)) else "")
         Unit
+    }
+
+    /** How much a deletion touches: libraries, comments, lists, collection copies. */
+    suspend fun gameImpact(id: Int): IntArray = io {
+        val o = call("GET", "/v1/admin/games/$id/impact")
+        intArrayOf(o.optInt("libraries"), o.optInt("comments"), o.optInt("lists"), o.optInt("collection"))
+    }
+
+    suspend fun hiddenGames(): List<HiddenGame> = io {
+        (call("GET", "/v1/admin/hidden-games").optJSONArray("items") ?: JSONArray()).objects().map {
+            HiddenGame(it.optInt("id"), it.str("name"), it.str("reason"), it.optString("at"), it.str("by"))
+        }
+    }
+
+    suspend fun restoreGame(id: Int) = io { call("DELETE", "/v1/admin/hidden-games/$id"); Unit }
+
+    suspend fun setUserRole(userId: String, moderator: Boolean) = io {
+        call("PUT", "/v1/admin/users/$userId/role", JSONObject().put("role", if (moderator) "moderator" else "user")); Unit
     }
 
     // ---- Creator tools ----

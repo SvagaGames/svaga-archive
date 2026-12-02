@@ -34,6 +34,12 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="svagaarchive" android:host="auth" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="svagaarchive" android:host="invite" />
+            </intent-filter>
         </activity>
 
         <!-- Svaga Emulator signs in through this app (checked: same signing key + user confirmation) -->

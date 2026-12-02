@@ -562,7 +562,48 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** An invite code from a link (svagaarchive://invite?code=…): used as soon as the player is signed in. */
+    var pendingInvite by mutableStateOf(settings.getString("pending_invite", null))
+        private set
+
+    fun setPendingInvite(code: String?) {
+        pendingInvite = code
+        settings.edit().putString("pending_invite", code).apply()
+    }
+
+    /** After sign-in: the invite code from a link or the sign-up form makes the inviter a friend. */
+    fun usePendingInvite() {
+        val code = pendingInvite ?: return
+        if (!loggedIn) return
+        viewModelScope.launch {
+            try {
+                val friend = api.redeemInvite(code)
+                setPendingInvite(null)
+                inviteFriend = friend
+                loadFriends()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException) {
+                // a wrong, own or late code, or the account was already invited: nothing more to do with it
+                if (e.http in 400..499 && e.http != 401) setPendingInvite(null)
+                handle(e)
+            } catch (e: Exception) {
+                handle(e)
+            }
+        }
+    }
+
+    /** Shown once: "You and <name> are friends now". */
+    var inviteFriend by mutableStateOf<String?>(null)
+
     fun handleDeepLink(uri: Uri?) {
+        if (uri?.scheme == "svagaarchive" && uri.host == "invite") {
+            uri.getQueryParameter("code")?.trim()?.uppercase()?.takeIf { it.matches(Regex("[A-Z0-9]{6}")) }?.let {
+                setPendingInvite(it)
+                usePendingInvite()
+            }
+            return
+        }
         if (uri == null || uri.scheme != "svagaarchive" || uri.host != "auth") return
         val ytoken = uri.getQueryParameter("ytoken")
         if (ytoken != null) {
@@ -617,6 +658,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 loggedIn = true
                 if (guest) leaveGuest()
                 loadAll()
+                usePendingInvite()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -757,6 +799,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "invalid_email" -> R.string.err_invalid_email
             "invalid_password" -> R.string.err_invalid_password
             "invalid_code" -> R.string.err_reset_code
+            "invalid_invite" -> R.string.err_invite_invalid
+            "already_invited" -> R.string.err_invite_already
+            "invite_too_late" -> R.string.err_invite_late
+            "own_invite" -> R.string.err_invite_own
             "banned" -> R.string.err_banned
             "catalog_unavailable", "catalog_auth_failed", "catalog_not_configured" -> R.string.err_catalog
             "invalid_comment" -> R.string.err_comment
@@ -1350,10 +1396,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun adminDeleteGame(id: Int, onDone: () -> Unit) {
+    /** The creator or a moderator. */
+    val isStaff: Boolean get() = role == "creator" || role == "moderator"
+
+    /** Reports and checks waiting (badge on the moderation panel). */
+    var modCount by mutableStateOf(0)
+
+    fun loadModCount() {
+        if (!isStaff) return
+        viewModelScope.launch {
+            try { modCount = api.modCount() } catch (e: CancellationException) { throw e } catch (e: Exception) { handle(e) }
+        }
+    }
+
+    fun adminSetModerator(u: AdminUser, on: Boolean, query: String) = adminDo(query) { api.setUserRole(u.id, on) }
+
+    fun adminDeleteGame(id: Int, reason: String = "", onDone: () -> Unit) {
         viewModelScope.launch {
             try {
-                api.adminDeleteGame(id)
+                api.adminDeleteGame(id, reason)
+                showNotice(R.string.game_deleted)
                 gamesCache.remove(id)
                 library = library - id
                 offlineStore.saveLibrary(library.values)
@@ -1629,6 +1691,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 mapComments(c.id) { c }
+                handle(e)
+            }
+        }
+    }
+
+    /** "Report" on someone else's comment (game comments and news comments). */
+    fun reportComment(id: Long, news: Boolean = false) {
+        if (!loggedIn) {
+            askAccount = true
+            return
+        }
+        viewModelScope.launch {
+            try {
+                api.reportComment(id, news)
+                showNotice(R.string.report_sent)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 handle(e)
             }
         }
@@ -1921,6 +2001,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             askAccount = true
             return
         }
+        val wasCompleted = library[gameId]?.status == "completed"
         val fields = JSONObject().apply(build)
         val cur = library[gameId] ?: LibraryItem(gameId, null, null, null, false, "")
         library = library + (gameId to cur.withEdit(fields))
@@ -1928,6 +2009,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         pendingCount = offlineStore.enqueue(gameId, fields, System.currentTimeMillis()).size
         viewModelScope.launch { flushPending() }
         if (fields.has("status")) extras.refreshWidget()
+        if (!wasCompleted && fields.optString("status") == "completed") suggestNextInSeries(gameId)
+    }
+
+    /** "Next in the series": the completed game's name and the game that comes after it. */
+    var nextInSeries by mutableStateOf<Pair<String, Game>?>(null)
+
+    /** After a game is completed: the next game of its series (by release date) that is not in the library yet. */
+    private fun suggestNextInSeries(gameId: Int) {
+        if (gameId >= 900000000) return
+        viewModelScope.launch {
+            try {
+                val done = gamesCache[gameId] ?: return@launch
+                val ser = series[gameId] ?: runCatching { api.series(gameId).also { series[gameId] = it } }.getOrNull()
+                val main = ser?.main.orEmpty()
+                val i = main.indexOfFirst { it.id == gameId }
+                val after = if (i >= 0) main.drop(i + 1)
+                else (related[gameId] ?: runCatching { api.related(gameId).also { related[gameId] = it } }.getOrNull())?.sequels.orEmpty()
+                val today = java.time.LocalDate.now().toString()
+                val next = after.firstOrNull { g ->
+                    library[g.id]?.status == null && (g.releaseDate == null || g.releaseDate <= today) && g.id != gameId
+                } ?: return@launch
+                if (!gamesCache.containsKey(next.id)) gamesCache[next.id] = next
+                nextInSeries = done.name to next
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handle(e)
+            }
+        }
     }
 
     fun setStatus(gameId: Int, status: String?) = update(gameId) { put("status", status ?: JSONObject.NULL) }

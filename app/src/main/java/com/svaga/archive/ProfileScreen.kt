@@ -410,6 +410,7 @@ fun UserProfileScreen(vm: AppViewModel, id: String, nav: Nav) {
                         onLike = { vm.toggleLike(c) },
                         onDelete = { vm.deleteComment(c) },
                         onOpenGame = { nav.game(c.gameId) },
+                        onReport = { vm.reportComment(c.id) },
                     )
                 }
             }

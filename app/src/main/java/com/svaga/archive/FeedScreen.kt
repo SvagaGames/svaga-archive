@@ -223,6 +223,7 @@ private fun CommentsTab(vm: AppViewModel, nav: Nav) {
                 onDelete = { vm.deleteComment(c) },
                 onOpenUser = { nav.user(c.userId) },
                 onOpenGame = { nav.game(c.gameId) },
+                onReport = { vm.reportComment(c.id) },
             )
         }
         if (vm.feedMore) {

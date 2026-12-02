@@ -318,14 +318,15 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
                             onLike = { vm.toggleLike(c) },
                             onDelete = { vm.deleteComment(c) },
                             onOpenUser = { nav.user(c.userId) },
+                            onReport = { vm.reportComment(c.id) },
                         )
                     }
                 }
 
-                if (game.custom && vm.role == "creator") {
+                if (vm.isStaff) {
                     var confirm by remember { mutableStateOf(false) }
                     SvButton(stringResource(R.string.admin_delete_game), { confirm = true }, Modifier.fillMaxWidth().padding(16.dp), kind = BtnKind.Danger, icon = Icons.Filled.Delete)
-                    if (confirm) ConfirmDialog(stringResource(R.string.admin_delete_game), game.name, { confirm = false; vm.adminDeleteGame(id) { nav.back() } }, { confirm = false })
+                    if (confirm) DeleteGameDialog(vm, id, game.name, game.custom, onDone = { confirm = false; nav.back() }) { confirm = false }
                 }
                 Spacer(Modifier.height(16.dp))
                 Caption(stringResource(R.string.data_credit), Modifier.padding(horizontal = 20.dp))

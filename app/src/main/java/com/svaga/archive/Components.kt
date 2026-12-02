@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.AlertDialog
@@ -288,8 +289,11 @@ fun CommentCard(
     modifier: Modifier = Modifier,
     onOpenUser: (() -> Unit)? = null,
     onOpenGame: (() -> Unit)? = null,
+    /** Someone else's comment: "Report" sends it to the moderators. */
+    onReport: (() -> Unit)? = null,
 ) {
     var confirm by remember { mutableStateOf(false) }
+    var reportAsk by remember { mutableStateOf(false) }
     SvCard(modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Avatar(c.userId, c.avatarVersion, c.name, 38.dp, Modifier.then(if (onOpenUser != null) Modifier.clickable(onClick = onOpenUser) else Modifier))
@@ -320,6 +324,10 @@ fun CommentCard(
                 Text(c.likes.toString(), color = if (c.liked) Pink else Muted, fontSize = 14.sp)
             }
             Spacer(Modifier.weight(1f))
+            if (onReport != null && !canDelete) {
+                Icon(Icons.Filled.Warning, null, tint = Faint, modifier = Modifier.size(20.dp).clickable { reportAsk = true })
+                Spacer(Modifier.width(12.dp))
+            }
             if (canDelete) {
                 Icon(Icons.Filled.Delete, null, tint = Faint, modifier = Modifier.size(20.dp).clickable { confirm = true })
             }
@@ -327,6 +335,10 @@ fun CommentCard(
     }
     if (confirm) {
         ConfirmDialog(stringResource(R.string.comment_delete), null, onConfirm = { confirm = false; onDelete() }, onDismiss = { confirm = false })
+    }
+    if (reportAsk && onReport != null) {
+        ConfirmDialog(stringResource(R.string.report_title), stringResource(R.string.report_text), onConfirm = { reportAsk = false; onReport() },
+            onDismiss = { reportAsk = false }, confirmText = stringResource(R.string.report_send))
     }
 }
 

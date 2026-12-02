@@ -38,7 +38,7 @@ object Push {
 
     fun categoryOf(kind: String): String = when (kind) {
         "message" -> "messages"
-        "friend_request", "friend_accepted" -> "friends"
+        "friend_request", "friend_accepted", "invite_joined" -> "friends"
         "release", "release_soon" -> "releases"
         "achievement", "level_up" -> "achievements"
         "season_level", "season_start", "bingo_line", "bingo_full" -> "season"
@@ -101,6 +101,7 @@ object Push {
             "level_up" -> ctx.getString(R.string.push_level, p.optInt("level", 1))
             "friend_request" -> ctx.getString(R.string.n_friend_request, name)
             "friend_accepted" -> ctx.getString(R.string.n_friend_accepted, name)
+            "invite_joined" -> ctx.getString(R.string.n_invite_joined, name)
             "comment_like" -> ctx.getString(R.string.n_comment_like, name)
             "release" -> ctx.getString(R.string.n_release, name)
             "release_soon" -> ctx.getString(R.string.n_release_soon, name)

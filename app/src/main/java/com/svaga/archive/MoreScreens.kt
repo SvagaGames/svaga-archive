@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -105,6 +106,11 @@ fun SettingsScreen(vm: AppViewModel, nav: Nav) {
                 )
             }
             WebProfileSection(vm)
+            Label(stringResource(R.string.invite_title))
+            SvCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp), padding = 0.dp) {
+                SettingRow(Icons.Filled.Favorite, stringResource(R.string.invite_title), subtitle = stringResource(R.string.invite_row_hint), tint = Pink,
+                    onClick = { nav.go(Routes.INVITE) })
+            }
             SvagaIdSection(vm)
 
             Label(stringResource(R.string.appearance))
@@ -181,6 +187,14 @@ fun SettingsScreen(vm: AppViewModel, nav: Nav) {
                 SettingRow(Icons.Filled.ShoppingCart, stringResource(R.string.steam_title), subtitle = stringResource(R.string.steam_subtitle), onClick = { nav.go(Routes.STEAM) })
                 Divider1()
                 SettingRow(Icons.Filled.Star, "RetroAchievements", subtitle = stringResource(R.string.ra_subtitle), onClick = { nav.go(Routes.RA) })
+            }
+            if (vm.isStaff) {
+                LaunchedEffect(Unit) { vm.loadModCount() }
+                Label(stringResource(R.string.mod_title))
+                SvCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp), padding = 0.dp) {
+                    SettingRow(Icons.Filled.Warning, stringResource(R.string.mod_title), subtitle = stringResource(R.string.mod_row_hint), tint = Red,
+                        value = if (vm.modCount > 0) vm.modCount.toString() else null, onClick = { nav.go(Routes.MODERATION) })
+                }
             }
             if (vm.role == "creator") {
                 Label(stringResource(R.string.creator_badge))
@@ -309,6 +323,7 @@ fun notificationText(n: NotificationItem): String {
         "level_up" -> stringResource(R.string.n_level_up, levelName(n.payload.optInt("level", 1)))
         "friend_request" -> stringResource(R.string.n_friend_request, name)
         "friend_accepted" -> stringResource(R.string.n_friend_accepted, name)
+        "invite_joined" -> stringResource(R.string.n_invite_joined, name)
         "friend_declined" -> stringResource(R.string.n_friend_declined, name)
         "comment_like" -> stringResource(R.string.n_comment_like, name)
         "release" -> stringResource(R.string.n_release, name)
@@ -353,7 +368,7 @@ fun NotificationsScreen(vm: AppViewModel, nav: Nav) {
                             when (n.kind) {
                                 "message" -> n.payload.optString("userId").takeIf { it.isNotEmpty() }?.let { nav.go(Routes.chat(it)) }
                                 "achievement", "level_up" -> nav.go(Routes.ACHIEVEMENTS)
-                                "friend_request", "friend_accepted", "friend_declined" -> {
+                                "friend_request", "friend_accepted", "friend_declined", "invite_joined" -> {
                                     val uid = n.payload.optString("userId")
                                     if (uid.isNotEmpty()) nav.user(uid)
                                 }
@@ -683,6 +698,7 @@ fun AdminScreen(vm: AppViewModel, nav: Nav) {
                             if (u.banned) Caption(stringResource(R.string.admin_banned) + (u.banReason?.let { ": $it" } ?: ""), color = Red)
                         }
                         if (u.role == "creator") Pill(stringResource(R.string.creator_badge), Amber)
+                        if (u.role == "moderator") Pill(stringResource(R.string.moderator_badge), Cyan)
                     }
                     if (u.role != "creator") {
                         Spacer(Modifier.height(10.dp))
@@ -692,6 +708,10 @@ fun AdminScreen(vm: AppViewModel, nav: Nav) {
                             SvChip(stringResource(R.string.admin_delete), false, { deleteTarget = u }, accent = Red)
                             SvChip(stringResource(R.string.admin_reset_code), false, { vm.adminResetCode(u) }, accent = Amber)
                             SvChip(stringResource(R.string.admin_grant), false, { vm.adminGrant(u.id) }, accent = Pink)
+                            if (!u.banned) SvChip(
+                                stringResource(if (u.role == "moderator") R.string.admin_unmod else R.string.admin_mod), u.role == "moderator",
+                                { vm.adminSetModerator(u, u.role != "moderator", q.trim()) }, accent = Cyan,
+                            )
                         }
                     }
                 }
