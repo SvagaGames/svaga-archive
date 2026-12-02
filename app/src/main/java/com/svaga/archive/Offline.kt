@@ -10,6 +10,8 @@ data class PendingEdit(val gameId: Int, val fields: JSONObject, val at: Long)
 /** Small on-device cache: library, games seen recently and the queue of changes waiting to be synchronised. */
 class OfflineStore(context: Context) {
     private val prefs = context.getSharedPreferences("svaga_offline", Context.MODE_PRIVATE)
+    /** Game cards are kept in a file: a big library does not fit well into preferences. */
+    private val gamesFile = java.io.File(context.filesDir, "offline_games.json")
 
     fun saveLibrary(items: Collection<LibraryItem>) {
         val arr = JSONArray()
@@ -24,17 +26,54 @@ class OfflineStore(context: Context) {
         emptyList()
     }
 
+    /** Every game of the library is kept (so its page opens without internet), plus a few recently seen ones. */
     fun saveGames(games: Collection<Game>) {
         val arr = JSONArray()
-        games.take(600).forEach { arr.put(gameToJson(it)) }
-        prefs.edit().putString("games", arr.toString()).apply()
+        games.take(5000).forEach { arr.put(gameToJson(it)) }
+        runCatching {
+            val tmp = java.io.File(gamesFile.parentFile, gamesFile.name + ".tmp")
+            tmp.writeText(arr.toString())
+            tmp.renameTo(gamesFile)
+        }
+        if (prefs.contains("games")) prefs.edit().remove("games").apply()
     }
 
     fun loadGames(): List<Game> = try {
-        val arr = JSONArray(prefs.getString("games", "[]") ?: "[]")
+        val text = if (gamesFile.exists()) gamesFile.readText() else prefs.getString("games", "[]") ?: "[]"
+        val arr = JSONArray(text)
         (0 until arr.length()).map { parseGame(arr.getJSONObject(it)) }
     } catch (e: Exception) {
         emptyList()
+    }
+
+    /** Hours per game, so they are shown without internet too. */
+    fun savePlaytime(map: Map<Int, Long>, total: Long) {
+        val o = JSONObject()
+        map.forEach { (k, v) -> o.put(k.toString(), v) }
+        prefs.edit().putString("playtime", o.toString()).putLong("playtime_total", total).apply()
+    }
+
+    fun loadPlaytime(): Map<Int, Long> = try {
+        val o = JSONObject(prefs.getString("playtime", "{}") ?: "{}")
+        o.keys().asSequence().associate { it.toInt() to o.optLong(it) }
+    } catch (e: Exception) {
+        emptyMap()
+    }
+
+    fun playtimeTotal(): Long = prefs.getLong("playtime_total", 0)
+
+    /** Hours typed in without internet: game -> hours, sent when the connection is back. */
+    fun pendingHours(): Map<Int, Double> = try {
+        val o = JSONObject(prefs.getString("pending_hours", "{}") ?: "{}")
+        o.keys().asSequence().associate { it.toInt() to o.optDouble(it) }
+    } catch (e: Exception) {
+        emptyMap()
+    }
+
+    fun setPendingHours(map: Map<Int, Double>) {
+        val o = JSONObject()
+        map.forEach { (k, v) -> o.put(k.toString(), v) }
+        prefs.edit().putString("pending_hours", o.toString()).apply()
     }
 
     fun pending(): List<PendingEdit> = try {
@@ -70,6 +109,7 @@ class OfflineStore(context: Context) {
 
     fun clear() {
         prefs.edit().clear().apply()
+        runCatching { gamesFile.delete() }
     }
 }
 

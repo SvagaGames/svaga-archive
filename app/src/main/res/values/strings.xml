@@ -1159,4 +1159,27 @@
         <item quantity="other">%d days</item>
     </plurals>
     <string name="catalog_end">That’s the end of the list</string>
+    <string name="similar_games">Similar games</string>
+    <string name="similar_together">Players who have this game also added</string>
+    <string name="year_hours">hours played</string>
+    <string name="year_genre">favourite genre</string>
+    <string name="year_longest">Most hours this year</string>
+    <string name="year_longest_hours">%1$d h this year</string>
+    <string name="year_share_hours">%1$d h of play</string>
+    <string name="year_share_genre">favourite genre: %1$s</string>
+    <string name="widget_today">today</string>
+    <string name="widget_tomorrow">tomorrow</string>
+    <string name="widget_season">Season %1$d · lv %2$d · %3$d d</string>
+    <plurals name="widget_in_days">
+        <item quantity="one">in %d day</item>
+        <item quantity="other">in %d days</item>
+    </plurals>
+    <string name="n_release_soon">%1$s comes out tomorrow!</string>
+    <string name="release_follow_title">Remind me when it comes out</string>
+    <string name="release_follow_active">We\'ll remind you</string>
+    <string name="release_follow_hint">You\'ll get a notification the day before and on release day.</string>
+    <string name="release_follow_library">The game is in your library — you\'ll get a notification the day before and on release day.</string>
+    <string name="release_follow_btn">Remind me</string>
+    <string name="release_follow_off">Cancel</string>
+    <string name="release_follow_on">We\'ll remind you the day before and on release day</string>
 </resources>

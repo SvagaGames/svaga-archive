@@ -29,6 +29,9 @@ import java.io.IOException
 /** Pop-up about a fresh achievement or a new level. */
 data class UiToast(val kind: String, val code: String, val tier: Int, val sp: Int, val level: Int)
 
+/** Intent extra: the id of a game page to open (from the widget or a notification). */
+const val EXTRA_OPEN_GAME = "svaga_open_game"
+
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = TokenStore(app)
     internal val api = ApiClient(store)
@@ -36,7 +39,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val play by lazy { Play(this) }
     val flair by lazy { Flair(this) }
     private val settings = app.getSharedPreferences("svaga_settings", Context.MODE_PRIVATE)
-    private val offlineStore = OfflineStore(app)
+    internal val offlineStore = OfflineStore(app)
     private val flushMutex = Mutex()
 
     var loggedIn by mutableStateOf(store.access != null)
@@ -116,6 +119,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val translating = mutableStateMapOf<String, Boolean>()
     val translationErrors = mutableStateMapOf<String, Int>()
     val related = mutableStateMapOf<Int, Related>()
+    val similar = mutableStateMapOf<Int, Similar>()
     val series = mutableStateMapOf<Int, Series>()
     val ruList = mutableStateMapOf<Int, List<RuTranslation>>()
 
@@ -279,6 +283,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 playSeconds = r.totalSeconds
                 playtimeByGame.clear()
                 r.items.forEach { playtimeByGame[it.gameId] = it.seconds }
+                // hours typed in offline win until they are sent
+                offlineStore.pendingHours().forEach { (g, h) -> if (h > 0) playtimeByGame[g] = (h * 3600).toLong() else playtimeByGame.remove(g) }
+                offlineStore.savePlaytime(playtimeByGame.toMap(), playSeconds ?: 0L)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -405,6 +412,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (loggedIn) {
             offlineStore.loadGames().forEach { gamesCache[it.id] = it }
             library = offlineStore.loadLibrary().associateBy { it.gameId }
+            playtimeByGame.putAll(offlineStore.loadPlaytime())
+            offlineStore.pendingHours().forEach { (g, h) -> if (h > 0) playtimeByGame[g] = (h * 3600).toLong() else playtimeByGame.remove(g) }
+            offlineStore.playtimeTotal().takeIf { it > 0 }?.let { playSeconds = it }
             applyPendingToLibrary()
             loadAll()
         }
@@ -466,6 +476,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** svagaarchive://auth?code=... (sign-in), ?linked=google (account linked) or ?error=... */
+    /** A game to open, asked by the widget or a notification (EXTRA_OPEN_GAME). */
+    var openGameRequest by mutableStateOf<Int?>(null)
+
+    fun openFromIntent(intent: android.content.Intent) {
+        val id = intent.getIntExtra(EXTRA_OPEN_GAME, 0)
+        if (id > 0) {
+            intent.removeExtra(EXTRA_OPEN_GAME)
+            openGameRequest = id
+        }
+    }
+
     fun handleDeepLink(uri: Uri?) {
         if (uri == null || uri.scheme != "svagaarchive" || uri.host != "auth") return
         val ytoken = uri.getQueryParameter("ytoken")
@@ -713,7 +734,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loadHomeRows()
         loadActivity()
         loadPlaytime()
+        loadReleaseFollows()
         startBackground()
+    }
+
+    /** Games the player asked to be reminded about when they come out. */
+    var releaseFollows by mutableStateOf<Set<Int>>(emptySet())
+        private set
+
+    private fun loadReleaseFollows() {
+        viewModelScope.launch {
+            try { releaseFollows = api.releaseFollows() } catch (e: CancellationException) { throw e } catch (e: Exception) { handle(e) }
+        }
+    }
+
+    fun toggleReleaseFollow(gameId: Int) {
+        val on = gameId !in releaseFollows
+        releaseFollows = if (on) releaseFollows + gameId else releaseFollows - gameId
+        viewModelScope.launch {
+            try {
+                api.setReleaseFollow(gameId, on)
+                if (on) showNotice(R.string.release_follow_on)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                releaseFollows = if (on) releaseFollows - gameId else releaseFollows + gameId
+                handle(e)
+            }
+        }
     }
 
     private fun startBackground() {
@@ -722,7 +770,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             delay(3000)
             while (true) {
                 pollNotifications()
-                if (offlineStore.pending().isNotEmpty()) flushPending()
+                if (offlineStore.pending().isNotEmpty() || offlineStore.pendingHours().isNotEmpty()) flushPending()
                 delay(45_000)
             }
         }
@@ -848,11 +896,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun applyFilter(f: GameFilter) {
         filter = f
         loadBrowse()
+        if (searchQuery.length >= 2) search(searchQuery)
     }
 
     fun clearFilters() {
         filter = GameFilter()
         loadBrowse()
+        if (searchQuery.length >= 2) search(searchQuery)
     }
 
     fun applyLibFilter(f: GameFilter) {
@@ -927,12 +977,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var searchQuery = ""
+    private var searchOffset = 0
+    var searchHasMore by mutableStateOf(false)
+        private set
+    var searchingMore by mutableStateOf(false)
+        private set
+
+    /** Search by name; the catalog filters (platform, genre, years, rating) are applied on the server. */
     fun search(query: String) {
         searchJob?.cancel()
         val q = query.trim()
+        searchQuery = q
         if (q.length < 2) {
             searchResults = null
             searching = false
+            searchHasMore = false
             return
         }
         searchJob = viewModelScope.launch {
@@ -940,9 +1000,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             searching = true
             listError = false
             try {
-                val games = api.search(q)
-                games.forEach { gamesCache[it.id] = it }
-                searchResults = games
+                val r = api.searchPage(q, filter, 0)
+                r.items.forEach { gamesCache[it.id] = it }
+                searchResults = r.items
+                searchOffset = if (r.nextOffset >= 0) r.nextOffset else r.items.size
+                searchHasMore = r.hasMore == true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -951,6 +1013,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 handle(e)
             } finally {
                 searching = false
+            }
+        }
+    }
+
+    /** The next page of search results (endless scrolling). */
+    fun searchMore() {
+        if (searching || searchingMore || !searchHasMore || searchQuery.length < 2) return
+        val q = searchQuery
+        val f = filter
+        searchJob = viewModelScope.launch {
+            searchingMore = true
+            try {
+                var tries = 0
+                do {
+                    val before = searchResults?.size ?: 0
+                    val r = api.searchPage(q, f, searchOffset)
+                    r.items.forEach { gamesCache[it.id] = it }
+                    val cur = searchResults.orEmpty()
+                    searchResults = cur + r.items.filter { g -> cur.none { it.id == g.id } }
+                    val next = if (r.nextOffset >= 0) r.nextOffset else searchOffset + r.items.size
+                    searchHasMore = r.hasMore == true && next > searchOffset
+                    searchOffset = next
+                    tries++
+                } while (searchHasMore && (searchResults?.size ?: 0) == before && tries < 5)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handle(e)
+            } finally {
+                searchingMore = false
             }
         }
     }
@@ -994,6 +1086,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 // the series block is optional: prequels and sequels stay on the page
+            }
+        }
+    }
+
+    fun loadSimilar(id: Int) {
+        if (similar.containsKey(id)) return
+        viewModelScope.launch {
+            try {
+                val r = api.similar(id)
+                (r.similar + r.together).forEach { if (!gamesCache.containsKey(it.id)) gamesCache[it.id] = it }
+                similar[id] = r
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handle(e)
             }
         }
     }
@@ -1612,6 +1719,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun flushPending() {
         flushMutex.withLock {
+            // hours typed in without internet
+            val hours = offlineStore.pendingHours().toMutableMap()
+            for ((g, h) in hours.toMap()) {
+                try {
+                    api.setPlaytimeTotal(g, h)
+                    hours.remove(g)
+                    offline = false
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: IOException) {
+                    offline = true
+                    break
+                } catch (ex: ApiException) {
+                    if (ex.http == 401 || ex.http >= 500 || ex.http == 429) break
+                    hours.remove(g) // refused for good
+                }
+            }
+            val hoursSent = offlineStore.pendingHours().size != hours.size
+            offlineStore.setPendingHours(hours)
+            if (hoursSent) loadPlaytime()
             var list = offlineStore.pending()
             pendingCount = list.size
             var sentAny = false
@@ -1649,6 +1776,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 pollNotifications()
             }
         }
+    }
+
+    /** Hours for a game: saved at once on the phone, sent to the server now or when the connection is back. */
+    fun setHoursOffline(gameId: Int, hours: Double) {
+        if (hours > 0) playtimeByGame[gameId] = (hours * 3600).toLong() else playtimeByGame.remove(gameId)
+        offlineStore.setPendingHours(offlineStore.pendingHours() + (gameId to hours))
+        offlineStore.savePlaytime(playtimeByGame.toMap(), playSeconds ?: 0L)
+        pendingCount = offlineStore.pending().size + offlineStore.pendingHours().size
+        viewModelScope.launch { flushPending(); pendingCount = offlineStore.pending().size + offlineStore.pendingHours().size }
+        extras.refreshWidget()
     }
 
     private fun update(gameId: Int, build: JSONObject.() -> Unit) {

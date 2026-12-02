@@ -2,6 +2,7 @@ package com.svaga.archive
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -117,6 +118,28 @@ private fun YearBody(vm: AppViewModel, nav: Nav, d: YearSummary) {
         StatTile(d.sp.toString(), "SP", Modifier.weight(1f), accent = Pink)
         StatTile(d.dropped.toString(), stringResource(R.string.year_dropped), Modifier.weight(1f), accent = Muted)
     }
+    if (d.seconds > 0 || d.genre != null) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatTile(if (d.seconds > 0) (d.seconds / 3600).toString() else "—", stringResource(R.string.year_hours), Modifier.weight(1f), accent = Cyan)
+            StatTile(d.genre?.let { genreLabel(it) } ?: "—", stringResource(R.string.year_genre), Modifier.weight(2f), accent = Amber)
+        }
+    }
+    d.longest?.let { l ->
+        LaunchedEffect(l.id) { vm.ensureGame(l.id) }
+        SectionHeader(stringResource(R.string.year_longest), Modifier.padding(top = 10.dp))
+        val g = vm.gamesCache[l.id]
+        Row(
+            Modifier.fillMaxWidth().clickable { nav.game(l.id) }.padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Cover(g?.cover, Modifier.width(48.dp).aspectRatio(0.75f), RoundedCornerShape(8.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Body(g?.name ?: l.name ?: "#${l.id}", weight = FontWeight.SemiBold, maxLines = 2)
+                Caption(stringResource(R.string.year_longest_hours, l.seconds / 3600))
+            }
+        }
+    }
 
     SectionHeader(stringResource(R.string.year_by_month), Modifier.padding(top = 10.dp))
     MonthBars(d.months, Modifier.fillMaxWidth().height(150.dp).padding(horizontal = 16.dp))
@@ -222,6 +245,13 @@ fun YearShareCard(vm: AppViewModel, d: YearSummary, name: String) {
             d.decade?.let { stringResource(R.string.year_decade, it) },
         ).joinToString(" · ")
         if (line.isNotBlank()) Text(line, color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (d.seconds >= 3600 || d.genre != null) {
+            val extra = listOfNotNull(
+                if (d.seconds >= 3600) stringResource(R.string.year_share_hours, d.seconds / 3600) else null,
+                d.genre?.let { stringResource(R.string.year_share_genre, genreLabel(it)) },
+            ).joinToString(" · ")
+            Text(extra, color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
         Text(stringResource(R.string.year_share_stats, d.added, d.rated, d.achievements), color = Color(0xFF9AA3B5), fontSize = 12.sp)
     }
 }

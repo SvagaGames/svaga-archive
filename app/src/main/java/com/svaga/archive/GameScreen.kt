@@ -65,6 +65,7 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
         vm.ensureTranslation(id)
         vm.loadComments(id)
         vm.loadRelated(id)
+        vm.loadSimilar(id)
         vm.loadSeries(id)
         vm.loadRu(id)
     }
@@ -219,6 +220,31 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
                     }
                 }
 
+                // ---------- release reminder (games that are not out yet) ----------
+                val upcoming = !game.custom && (game.releaseDate == null || game.releaseDate >= java.time.LocalDate.now().toString())
+                if (upcoming) {
+                    val waiting = entry?.favorite == true || entry?.status == "backlog" || entry?.status == "playing"
+                    val following = id in vm.releaseFollows
+                    SvCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("🔔", fontSize = 22.sp)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Body(stringResource(if (waiting || following) R.string.release_follow_active else R.string.release_follow_title), weight = FontWeight.SemiBold, size = 15.sp)
+                                Caption(stringResource(if (waiting && !following) R.string.release_follow_library else R.string.release_follow_hint), maxLines = 3)
+                            }
+                            if (!waiting || following) {
+                                Spacer(Modifier.width(8.dp))
+                                SvButton(
+                                    stringResource(if (following) R.string.release_follow_off else R.string.release_follow_btn),
+                                    { vm.toggleReleaseFollow(id) },
+                                    kind = if (following) BtnKind.Ghost else BtnKind.Primary,
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // ---------- details ----------
                 SectionHeader(stringResource(R.string.details_title), Modifier.padding(top = 10.dp))
                 SvCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -247,6 +273,10 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
                 if (rel != null && (ser == null || ser.size < 2)) {
                     GameShelf(stringResource(R.string.related_prequels), rel.prequels, vm, nav::game, Modifier.padding(top = 10.dp))
                     GameShelf(stringResource(R.string.related_sequels), rel.sequels, vm, nav::game, Modifier.padding(top = 10.dp))
+                }
+                vm.similar[id]?.let { sim ->
+                    GameShelf(stringResource(R.string.similar_games), sim.similar, vm, nav::game, Modifier.padding(top = 10.dp))
+                    GameShelf(stringResource(R.string.similar_together), sim.together, vm, nav::game, Modifier.padding(top = 10.dp))
                 }
 
                 // ---------- note ----------

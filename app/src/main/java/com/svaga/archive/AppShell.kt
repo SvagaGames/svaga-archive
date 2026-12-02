@@ -190,6 +190,14 @@ class Nav(private val nav: NavHostController) {
 fun MainNav(vm: AppViewModel) {
     val controller = rememberNavController()
     val nav = remember(controller) { Nav(controller) }
+    // the widget or a notification asked for a game page
+    val want = vm.openGameRequest
+    LaunchedEffect(want, vm.loggedIn) {
+        if (want != null && vm.loggedIn) {
+            vm.openGameRequest = null
+            nav.game(want)
+        }
+    }
     NavHost(navController = controller, startDestination = Routes.MAIN) {
         composable(Routes.MAIN) { MainScreen(vm, nav) }
         composable("game/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { e ->

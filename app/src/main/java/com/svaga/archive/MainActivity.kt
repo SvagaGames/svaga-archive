@@ -14,6 +14,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         vm.handleDeepLink(intent.data)
+        vm.openFromIntent(intent)
     }
 
     override fun onResume() {
@@ -35,7 +36,10 @@ class MainActivity : ComponentActivity() {
             (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdge()
         CrashLog.install(applicationContext)
-        if (savedInstanceState == null) vm.handleDeepLink(intent?.data)
+        if (savedInstanceState == null) {
+            vm.handleDeepLink(intent?.data)
+            intent?.let { vm.openFromIntent(it) }
+        }
         Push.schedule(applicationContext)
         if (android.os.Build.VERSION.SDK_INT >= 33 && !Push.canPost(this) && Push.enabled(this)) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7001)

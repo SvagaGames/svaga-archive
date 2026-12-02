@@ -152,12 +152,9 @@ class Extras(private val vm: AppViewModel) {
 
     fun setHours(gameId: Int, hours: Double, onDone: () -> Unit) {
         hoursError = null
-        run({ hoursError = it }) {
-            val secs = api.setPlaytimeTotal(gameId, hours)
-            if (secs > 0) vm.playtimeByGame[gameId] = secs else vm.playtimeByGame.remove(gameId)
-            vm.loadPlaytime()
-            onDone()
-        }
+        // works without internet as well: the hours are kept on the phone and sent later
+        vm.setHoursOffline(gameId, hours)
+        onDone()
     }
 
     // ---------- Svaga Archive statistics ----------
@@ -290,10 +287,15 @@ class Extras(private val vm: AppViewModel) {
         val next = lib.mapNotNull { vm.gamesCache[it.gameId] }
             .filter { (it.releaseDate ?: "") >= today && (it.releaseDate?.length ?: 0) >= 10 }
             .minByOrNull { it.releaseDate ?: "" }
+        val season = vm.flair.season
         ctx.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE).edit()
             .putString("playing", arr.toString())
             .putString("next_name", next?.name)
             .putString("next_date", next?.releaseDate)
+            .putInt("next_id", next?.id ?: 0)
+            .putInt("season_number", if (season?.started == true) season.number else 0)
+            .putInt("season_level", season?.level ?: 0)
+            .putString("season_ends", season?.endsAt)
             .putInt("count", lib.count { it.status != null })
             .apply()
         vm.viewModelScope.launch { runCatching { NowPlayingWidget().updateAll(ctx) } }

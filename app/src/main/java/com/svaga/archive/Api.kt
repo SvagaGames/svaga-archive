@@ -240,6 +240,8 @@ data class CommunityStats(
     val updatedAt: String,
 )
 
+data class Similar(val similar: List<Game>, val together: List<Game>)
+
 data class BrowseResult(val items: List<Game>, val rawCount: Int, val nextOffset: Int = -1, val hasMore: Boolean? = null)
 
 data class Related(val prequels: List<Game>, val sequels: List<Game>)
@@ -457,7 +459,9 @@ data class YearSummary(
     val achievements: Int, val sp: Int, val comments: Int, val months: List<Int>, val bestMonth: Int?,
     val platforms: List<Pair<String, Int>>, val decade: Int?, val top: List<YearGame>, val first: YearGame?, val last: YearGame?,
     val games: List<Int>,
+    val seconds: Long = 0, val longest: YearLongest? = null, val genre: String? = null,
 )
+data class YearLongest(val id: Int, val name: String?, val seconds: Long)
 
 private fun JSONArray.ints(): List<Int> = (0 until length()).map { optInt(it) }
 
@@ -833,6 +837,13 @@ class ApiClient(private val store: TokenStore) {
         )
     }
 
+    /** Similar games (IGDB) and games kept by players who have this one. */
+    suspend fun similar(id: Int): Similar = io {
+        val o = call("GET", "/v1/catalog/games/$id/similar")
+        fun list(key: String) = (o.optJSONArray(key) ?: JSONArray()).objects().map { parseGame(it) }
+        Similar(list("similar"), list("together"))
+    }
+
     suspend fun related(id: Int): Related = io {
         val o = call("GET", "/v1/catalog/games/$id/related")
         fun list(key: String) = (o.optJSONArray(key) ?: JSONArray()).objects().map { parseGame(it) }
@@ -858,8 +869,19 @@ class ApiClient(private val store: TokenStore) {
         PlatformsResult((0 until pinnedArr.length()).map { pinnedArr.getInt(it) }, items)
     }
 
-    suspend fun search(query: String): List<Game> = io {
-        parseGames(call("GET", "/v1/catalog/search?q=" + enc(query)))
+    suspend fun search(query: String): List<Game> = searchPage(query, GameFilter(), 0).items
+
+    /** Search by name with the catalog filters applied on the server, page by page. */
+    suspend fun searchPage(query: String, f: GameFilter, offset: Int): BrowseResult = io {
+        val q = StringBuilder("/v1/catalog/search?q=").append(enc(query)).append("&offset=").append(offset)
+        f.genre?.let { q.append("&genre=").append(it) }
+        f.platform?.let { q.append("&platform=").append(it) }
+        f.yearFrom?.let { q.append("&yearFrom=").append(it) }
+        f.yearTo?.let { q.append("&yearTo=").append(it) }
+        f.minRating?.let { q.append("&minRating=").append(it) }
+        val o = call("GET", q.toString())
+        val items = parseGames(o)
+        BrowseResult(items, items.size, o.optInt("nextOffset", -1), if (o.has("hasMore")) o.optBoolean("hasMore") else null)
     }
 
     suspend fun gamesByIds(ids: List<Int>): List<Game> = io {
@@ -1248,6 +1270,9 @@ class ApiClient(private val store: TokenStore) {
             (o.optJSONArray("top") ?: JSONArray()).objects().mapNotNull { g(it) },
             g(o.optJSONObject("first")), g(o.optJSONObject("last")),
             (o.optJSONArray("games") ?: JSONArray()).ints(),
+            o.optLong("seconds"),
+            o.optJSONObject("longest")?.let { YearLongest(it.optInt("id"), it.str("name"), it.optLong("seconds")) },
+            o.optJSONObject("genre")?.str("name"),
         )
     }
 
@@ -1574,6 +1599,16 @@ class ApiClient(private val store: TokenStore) {
         val o = call("GET", "/v1/leaderboard?metric=$metric&scope=" + if (friends) "friends" else "all")
         fun row(x: JSONObject) = LeaderRow(x.optInt("rank"), x.optString("userId"), x.optString("name"), x.optInt("avatarVersion"), x.optInt("level", 1), x.optLong("value"), x.optBoolean("me"), x.str("badge"))
         Leaderboard((o.optJSONArray("items") ?: JSONArray()).objects().map { row(it) }, o.optJSONObject("me")?.let { row(it) })
+    }
+
+    suspend fun releaseFollows(): Set<Int> = io {
+        val a = call("GET", "/v1/me/release-follows").optJSONArray("ids") ?: JSONArray()
+        (0 until a.length()).map { a.optInt(it) }.toSet()
+    }
+
+    suspend fun setReleaseFollow(gameId: Int, on: Boolean) = io {
+        call(if (on) "PUT" else "DELETE", "/v1/me/release-follows/$gameId")
+        Unit
     }
 
     suspend fun recommendations(): List<Game> = io { parseGames(call("GET", "/v1/me/recommendations")) }

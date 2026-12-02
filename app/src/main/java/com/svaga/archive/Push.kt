@@ -18,6 +18,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.glance.appwidget.updateAll
 import java.util.concurrent.TimeUnit
 
 /**
@@ -70,6 +71,7 @@ object Push {
             "friend_accepted" -> ctx.getString(R.string.n_friend_accepted, name)
             "comment_like" -> ctx.getString(R.string.n_comment_like, name)
             "release" -> ctx.getString(R.string.n_release, name)
+            "release_soon" -> ctx.getString(R.string.n_release_soon, name)
             "news" -> ctx.getString(R.string.n_news, p.optString("title"))
             "anniversary" -> ctx.getString(R.string.n_anniversary, name, ctx.resources.getQuantityString(R.plurals.years_count, p.optInt("years"), p.optInt("years")))
             "list_like" -> ctx.getString(R.string.n_list_like, name, p.optString("title"))
@@ -100,12 +102,20 @@ object Push {
         )
         items.filter { it.id > last && !it.read }.sortedBy { it.id }.takeLast(5).forEach { n ->
             val body = text(ctx, n) ?: return@forEach
+            // a notification about a game opens that game's page
+            val gameId = n.payload.optInt("gameId", 0)
+            val tap = if (gameId > 0) PendingIntent.getActivity(
+                ctx, n.id.toInt(),
+                Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .putExtra(EXTRA_OPEN_GAME, gameId),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            ) else open
             val notif = NotificationCompat.Builder(ctx, CHANNEL)
                 .setSmallIcon(R.drawable.ic_launcher_monochrome)
                 .setContentTitle("Svaga Archive")
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-                .setContentIntent(open)
+                .setContentIntent(tap)
                 .setAutoCancel(true)
                 .build()
             try {
@@ -120,6 +130,8 @@ object Push {
 class PushWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         Push.check(applicationContext)
+        // the widget counts days (season, next release): keep it current even when the app is closed
+        runCatching { com.svaga.archive.widget.NowPlayingWidget().updateAll(applicationContext) }
         return Result.success()
     }
 }

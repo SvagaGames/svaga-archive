@@ -96,6 +96,7 @@ class Flair(private val vm: AppViewModel) {
         val before = season?.level ?: -1
         val s = vm.api.season(fresh)
         season = s
+        vm.extras.refreshWidget()
         if (before >= 0 && s.level > before) {
             vm.refreshAfterAchievements()
             cos = vm.api.cosmetics()

@@ -289,6 +289,7 @@ fun notificationText(n: NotificationItem): String {
         "friend_declined" -> stringResource(R.string.n_friend_declined, name)
         "comment_like" -> stringResource(R.string.n_comment_like, name)
         "release" -> stringResource(R.string.n_release, name)
+        "release_soon" -> stringResource(R.string.n_release_soon, name)
         "news" -> stringResource(R.string.n_news, n.payload.optString("title"))
         "anniversary" -> stringResource(R.string.n_anniversary, name, androidx.compose.ui.platform.LocalContext.current.resources.getQuantityString(R.plurals.years_count, n.payload.optInt("years"), n.payload.optInt("years")))
         "list_like" -> stringResource(R.string.n_list_like, name, n.payload.optString("title"))

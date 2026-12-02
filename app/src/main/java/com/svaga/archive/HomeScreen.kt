@@ -184,7 +184,8 @@ fun CatalogScreen(vm: AppViewModel, nav: Nav) {
         if (!vm.browseLoaded && !vm.browseLoading) vm.loadBrowse()
     }
     val searching = query.trim().length >= 2
-    val base: List<Game>? = if (searching) vm.searchResults?.filter { it.matches(vm.filter) } else vm.browse
+    // search results come filtered from the server (platform, genre, years, rating)
+    val base: List<Game>? = if (searching) vm.searchResults else vm.browse
     val list: List<Game>? = if (vm.hideAdded) base?.filter { vm.library[it.id]?.status == null } else base
     val busy = if (searching) vm.searching else vm.browseLoading
     val active = vm.filter.active || vm.hideAdded
@@ -230,7 +231,8 @@ fun CatalogScreen(vm: AppViewModel, nav: Nav) {
                         info.totalItemsCount > 0 && (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 10
                     } }
                     LaunchedEffect(nearEnd, searching, vm.canLoadMore, vm.browseLoading, list?.size) {
-                        if (nearEnd && !searching && vm.canLoadMore && !vm.browseLoading) vm.loadBrowse(append = true)
+                        if (nearEnd && searching) vm.searchMore()
+                        else if (nearEnd && vm.canLoadMore && !vm.browseLoading) vm.loadBrowse(append = true)
                     }
                     LazyVerticalGrid(
                     state = gridState,
@@ -256,7 +258,8 @@ fun CatalogScreen(vm: AppViewModel, nav: Nav) {
                         info.totalItemsCount > 0 && (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 6
                     } }
                     LaunchedEffect(nearEnd, searching, vm.canLoadMore, vm.browseLoading, list?.size) {
-                        if (nearEnd && !searching && vm.canLoadMore && !vm.browseLoading) vm.loadBrowse(append = true)
+                        if (nearEnd && searching) vm.searchMore()
+                        else if (nearEnd && vm.canLoadMore && !vm.browseLoading) vm.loadBrowse(append = true)
                     }
                     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(vertical = 8.dp)) {
                     items(list.orEmpty(), key = { it.id }) { g ->
@@ -289,7 +292,10 @@ fun CatalogScreen(vm: AppViewModel, nav: Nav) {
 @Composable
 private fun CatalogFooter(vm: AppViewModel, searching: Boolean, nav: Nav) {
     Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (!searching && vm.canLoadMore) {
+        if (searching && vm.searchHasMore) {
+            SvButton(stringResource(R.string.load_more), { vm.searchMore() }, Modifier.fillMaxWidth(), kind = BtnKind.Secondary, busy = vm.searchingMore)
+            Spacer(Modifier.height(10.dp))
+        } else if (!searching && vm.canLoadMore) {
             // pages load by themselves while scrolling; the button stays for a failed load
             SvButton(stringResource(R.string.load_more), { vm.loadBrowse(append = true) }, Modifier.fillMaxWidth(), kind = BtnKind.Secondary, busy = vm.browseLoading)
             Spacer(Modifier.height(10.dp))

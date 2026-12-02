@@ -451,7 +451,7 @@
     <string name="err_creator_delete">Аккаунт Создателя удалить нельзя.</string>
     <string name="err_price">Проверьте цену.</string>
     <string name="widget_name">Svaga: сейчас играю</string>
-    <string name="widget_description">Игры, в которые вы играете, и ближайший релиз из библиотеки</string>
+    <string name="widget_description">Игры, в которые вы играете, сезон и ближайший релиз из библиотеки</string>
     <string name="widget_now_playing">Сейчас играю</string>
     <string name="widget_empty">Отметьте игру «Играю» в Svaga Archive</string>
     <string name="widget_hours">%d ч</string>
@@ -582,7 +582,7 @@
     <string name="ach_cat_theme">Серии</string>
     <string name="ach_cat_season">Сезон</string>
     <string name="ach_dyn_default">Цель: %1$d</string>
-    <string name="n_release">%1$s выходит сегодня!</string>
+    <string name="n_release">Сегодня выходит %1$s!</string>
     <string name="n_news">Новость: %1$s</string>
     <string name="err_pattern">Проверьте шаблон серии.</string>
     <string name="err_games_required">Укажите шаблон или хотя бы одну игру.</string>
@@ -1165,4 +1165,29 @@
         <item quantity="other">%d дня</item>
     </plurals>
     <string name="catalog_end">Это конец списка</string>
+    <string name="similar_games">Похожие игры</string>
+    <string name="similar_together">Игроки с этой игрой также добавили</string>
+    <string name="year_hours">часов наиграно</string>
+    <string name="year_genre">любимый жанр</string>
+    <string name="year_longest">Больше всего часов в этом году</string>
+    <string name="year_longest_hours">%1$d ч за год</string>
+    <string name="year_share_hours">%1$d ч в играх</string>
+    <string name="year_share_genre">любимый жанр: %1$s</string>
+    <string name="widget_today">сегодня</string>
+    <string name="widget_tomorrow">завтра</string>
+    <string name="widget_season">Сезон %1$d · ур. %2$d · %3$d дн.</string>
+    <plurals name="widget_in_days">
+        <item quantity="one">через %d день</item>
+        <item quantity="few">через %d дня</item>
+        <item quantity="many">через %d дней</item>
+        <item quantity="other">через %d дня</item>
+    </plurals>
+    <string name="n_release_soon">Завтра выходит %1$s!</string>
+    <string name="release_follow_title">Напомнить о выходе</string>
+    <string name="release_follow_active">Напомним о выходе</string>
+    <string name="release_follow_hint">Пришлём уведомление накануне и в день релиза.</string>
+    <string name="release_follow_library">Игра в вашей библиотеке — пришлём уведомление накануне и в день релиза.</string>
+    <string name="release_follow_btn">Напомнить</string>
+    <string name="release_follow_off">Не надо</string>
+    <string name="release_follow_on">Напомним накануне и в день выхода</string>
 </resources>
