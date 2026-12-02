@@ -43,6 +43,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val flushMutex = Mutex()
 
     var loggedIn by mutableStateOf(store.access != null)
+        private set
 
     /** Looking around without an account: catalog, game pages, statistics, news. */
     var guest by mutableStateOf(store.access == null && app.getSharedPreferences("svaga_settings", Context.MODE_PRIVATE).getBoolean("guest", false))
@@ -62,7 +63,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         guest = false
         settings.edit().putBoolean("guest", false).apply()
     }
-        private set
     var email by mutableStateOf(store.email)
         private set
     var displayName by mutableStateOf(store.displayName)

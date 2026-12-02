@@ -267,10 +267,9 @@ fun CollectionScreen(vm: AppViewModel, nav: Nav) {
                 }
                 if (vm.shelfMode) {
                     // the physical collection on shelves: one per platform, the box shows region / CIB
-                    val noPlatform = stringResource(R.string.shelf_no_platform)
                     val shelves = shelvesOf(r.items) { it.platform }
                     items(shelves, key = { "shelf_" + (it.first ?: "") }) { (platform, list) ->
-                        ShelfRow(vm, platform ?: noPlatform, list.map { c ->
+                        ShelfRow(vm, platform ?: stringResource(R.string.shelf_no_platform), list.map { c ->
                             ShelfBox("c${c.id}", c.gameId, when {
                                 c.sealed -> "NEW"
                                 c.complete -> "CIB"
