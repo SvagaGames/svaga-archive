@@ -566,7 +566,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var pendingInvite by mutableStateOf(settings.getString("pending_invite", null))
         private set
 
-    fun setPendingInvite(code: String?) {
+    fun storeInvite(code: String?) {
         pendingInvite = code
         settings.edit().putString("pending_invite", code).apply()
     }
@@ -578,14 +578,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val friend = api.redeemInvite(code)
-                setPendingInvite(null)
+                storeInvite(null)
                 inviteFriend = friend
                 loadFriends()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiException) {
                 // a wrong, own or late code, or the account was already invited: nothing more to do with it
-                if (e.http in 400..499 && e.http != 401) setPendingInvite(null)
+                if (e.http in 400..499 && e.http != 401) storeInvite(null)
                 handle(e)
             } catch (e: Exception) {
                 handle(e)
@@ -599,7 +599,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun handleDeepLink(uri: Uri?) {
         if (uri?.scheme == "svagaarchive" && uri.host == "invite") {
             uri.getQueryParameter("code")?.trim()?.uppercase()?.takeIf { it.matches(Regex("[A-Z0-9]{6}")) }?.let {
-                setPendingInvite(it)
+                storeInvite(it)
                 usePendingInvite()
             }
             return

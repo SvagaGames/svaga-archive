@@ -77,7 +77,7 @@ fun AuthScreen(vm: AppViewModel) {
                     SvField(name, { name = it.take(40) }, stringResource(R.string.display_name))
                     Spacer(Modifier.height(12.dp))
                     // an invite code (filled in by itself when the app was opened from an invite link)
-                    SvField(vm.pendingInvite.orEmpty(), { v -> vm.setPendingInvite(v.uppercase().filter { it.isLetterOrDigit() }.take(6).ifBlank { null }) },
+                    SvField(vm.pendingInvite.orEmpty(), { v -> vm.storeInvite(v.uppercase().filter { it.isLetterOrDigit() }.take(6).ifBlank { null }) },
                         stringResource(R.string.invite_code_field))
                 } else {
                     Text2(stringResource(R.string.forgot_password), Modifier.align(Alignment.End)) {
