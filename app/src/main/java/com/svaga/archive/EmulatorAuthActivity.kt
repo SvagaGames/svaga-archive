@@ -19,7 +19,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 
 /**
- * "Sign in with Svaga Archive" for Svaga Emulator, Movies, Books and Life. The emulator starts this screen for a result; it answers only an app
+ * "Sign in with Svaga Archive" for other Svaga Games apps (the screen names none of them). The emulator starts this screen for a result; it answers only an app
  * signed with the same key as this one, and only after the user confirms. The emulator gets its own session (tokens).
  */
 class EmulatorAuthActivity : ComponentActivity() {
@@ -41,13 +41,12 @@ class EmulatorAuthActivity : ComponentActivity() {
                         Column(Modifier.fillMaxWidth().clip(CardShape).background(Panel).padding(22.dp)) {
                             Logo(size = 13.sp)
                             Spacer(Modifier.height(14.dp))
-                            H2(if (caller == EMULATOR_PACKAGE || appName == null) stringResource(R.string.emu_auth_title) else stringResource(R.string.app_auth_title, appName))
+                            H2(stringResource(R.string.emu_auth_title))
                             Spacer(Modifier.height(8.dp))
                             when {
                                 !trusted -> Body(stringResource(R.string.emu_auth_untrusted), color = Red, size = 14.sp)
                                 store.access == null -> Body(stringResource(R.string.emu_auth_signin_first), color = Muted, size = 14.sp)
-                                caller == EMULATOR_PACKAGE -> Body(stringResource(R.string.emu_auth_text, store.displayName.ifBlank { store.email }), color = Muted, size = 14.sp)
-                                else -> Body(stringResource(R.string.app_auth_text, appName ?: "", store.displayName.ifBlank { store.email }), color = Muted, size = 14.sp)
+                                else -> Body(stringResource(R.string.emu_auth_text, store.displayName.ifBlank { store.email }), color = Muted, size = 14.sp)
                             }
                             error?.let { Spacer(Modifier.height(8.dp)); Body(stringResource(it), color = Red, size = 14.sp) }
                             Spacer(Modifier.height(18.dp))

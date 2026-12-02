@@ -63,7 +63,6 @@ private val ACH_TITLE: Map<String, Int> = mapOf(
     "harsh" to R.string.ach2_harsh_t,
     "chronicler" to R.string.ach2_chronicler_t,
     "marathon" to R.string.ach2_marathon_t,
-    "emulator" to R.string.ach2_emulator_t,
     "shelf" to R.string.ach2_shelf_t,
     "cib" to R.string.ach2_cib_t,
     "oldschool" to R.string.ach2_oldschool_t,
@@ -95,6 +94,10 @@ private val ACH_TITLE: Map<String, Int> = mapOf(
     "seasonpass" to R.string.ach2_seasonpass_t,
     "dressed_up" to R.string.ach2_dressed_up_t,
     "picky" to R.string.ach2_picky_t,
+    "lifehero" to R.string.ach2_lifehero_t,
+    "lifedeeds" to R.string.ach2_lifedeeds_t,
+    "lifebosses" to R.string.ach2_lifebosses_t,
+    "lifestory" to R.string.ach2_lifestory_t,
     "multiplatform" to R.string.ach2_multiplatform_t,
     "witness" to R.string.ach2_witness_t,
     "sealed" to R.string.ach2_sealed_t,
@@ -141,7 +144,6 @@ private val ACH_DESC: Map<String, Int> = mapOf(
     "harsh" to R.string.ach2_harsh_d,
     "chronicler" to R.string.ach2_chronicler_d,
     "marathon" to R.string.ach2_marathon_d,
-    "emulator" to R.string.ach2_emulator_d,
     "shelf" to R.string.ach2_shelf_d,
     "cib" to R.string.ach2_cib_d,
     "oldschool" to R.string.ach2_oldschool_d,
@@ -173,6 +175,10 @@ private val ACH_DESC: Map<String, Int> = mapOf(
     "seasonpass" to R.string.ach2_seasonpass_d,
     "dressed_up" to R.string.ach2_dressed_up_d,
     "picky" to R.string.ach2_picky_d,
+    "lifehero" to R.string.ach2_lifehero_d,
+    "lifedeeds" to R.string.ach2_lifedeeds_d,
+    "lifebosses" to R.string.ach2_lifebosses_d,
+    "lifestory" to R.string.ach2_lifestory_d,
     "multiplatform" to R.string.ach2_multiplatform_d,
     "witness" to R.string.ach2_witness_d,
     "sealed" to R.string.ach2_sealed_d,
@@ -210,7 +216,7 @@ private val LEVEL_NAMES = listOf(
 
 private val TIER_NAMES = listOf(R.string.tier_1, R.string.tier_2, R.string.tier_3, R.string.tier_4, R.string.tier_5)
 
-val ACH_CATEGORIES = listOf("collector", "conqueror", "explorer", "friendship", "social", "popular", "activity", "expert", "player", "planner", "favorite", "quitter", "masterpiece", "harsh", "chronicler", "marathon", "emulator", "shelf", "cib", "oldschool", "archaeologist", "mobile", "archivist", "cartographer", "localizer", "generous", "veteran", "retrohunter", "quizmaster", "curator", "bingo", "decades", "globetrotter", "quizstreak", "sharpshooter", "tastemaker", "speedrunner", "steady", "superfan", "longhaul", "seasonpass", "picky", "multiplatform", "witness", "sealed", "bookworm", "listfiller", "eighties", "newwave", "rureader", "regular", "critic", "devoted", "theme", "season", "secret")
+val ACH_CATEGORIES = listOf("collector", "conqueror", "explorer", "friendship", "social", "popular", "activity", "expert", "player", "planner", "favorite", "quitter", "masterpiece", "harsh", "chronicler", "marathon", "shelf", "cib", "oldschool", "archaeologist", "mobile", "archivist", "cartographer", "localizer", "generous", "veteran", "retrohunter", "quizmaster", "curator", "bingo", "decades", "globetrotter", "quizstreak", "sharpshooter", "tastemaker", "speedrunner", "steady", "superfan", "longhaul", "seasonpass", "picky", "multiplatform", "witness", "sealed", "bookworm", "listfiller", "eighties", "newwave", "rureader", "regular", "critic", "devoted", "theme", "season", "lifehero", "lifedeeds", "lifebosses", "lifestory", "secret")
 
 @Composable
 fun achTitle(code: String): String = when (code) {

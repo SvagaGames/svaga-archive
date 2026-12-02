@@ -355,8 +355,6 @@
     <string name="err_oauth_expired">The link has expired. Try again</string>
     <string name="err_oauth_provider">Could not sign in with this service</string>
     <string name="notice_identity_linked">Account linked</string>
-    <string name="play_in_emulator">Play in Svaga Emulator</string>
-    <string name="emulator_missing">Svaga Emulator is not installed</string>
     <string name="hub_library">In library</string>
     <string name="hub_completed">Completed</string>
     <string name="hub_rated">Rated</string>
@@ -425,7 +423,6 @@
     <string name="weekday_mon">Mon</string>
     <string name="weekday_sun">Sun</string>
     <string name="weekday_wed">Wed</string>
-    <string name="you_played">You played %1$s h in Svaga Emulator</string>
     <string name="your_rating">Your rating</string>
     <string name="translating">Translating…</string>
     <string name="err_translation">Translation is unavailable right now. Try again later.</string>
@@ -527,19 +524,9 @@
     <string name="delete_forever">Delete forever</string>
     <string name="integrations">Collection and imports</string>
     <string name="privacy_policy">Privacy policy</string>
-    <string name="emu_admin_title">Svaga Emulator (Creator)</string>
-    <string name="emu_admin_off">Button is hidden for this game</string>
-    <string name="emu_admin_on">Button is shown</string>
-    <string name="emu_admin_on_download">Button is shown, the game can be downloaded</string>
-    <string name="emu_admin_button">Show \"Play in Svaga Emulator\"</string>
-    <string name="emu_admin_url">Game file link (https, optional)</string>
-    <string name="emu_admin_name">File name with extension, e.g. Game (World).nes</string>
-    <string name="emu_admin_hint">The emulator downloads this file and links it to the game. Only files you may distribute: homebrew, public domain, your own games and translations.</string>
-    <string name="app_auth_title">Sign in to %1$s</string>
-    <string name="app_auth_text">%1$s will sign in to Svaga ID as %2$s: the same account and friends as in Archive.</string>
-    <string name="emu_auth_title">Sign in to Svaga Emulator</string>
-    <string name="emu_auth_text">Svaga Emulator will be signed in as %1$s: play time goes to your profile, ratings and players are available.</string>
-    <string name="emu_auth_signin_first">Sign in to Svaga Archive first, then try again from the emulator.</string>
+    <string name="emu_auth_title">Sign in with Svaga Archive</string>
+    <string name="emu_auth_text">A Svaga Games app will sign in to Svaga ID as %1$s.</string>
+    <string name="emu_auth_signin_first">Sign in to Svaga Archive first, then try again in the app.</string>
     <string name="emu_auth_untrusted">The request did not come from an official Svaga Games app.</string>
     <string name="emu_auth_allow">Allow</string>
     <string name="ach2_player_t">Multitasker</string>
@@ -558,8 +545,6 @@
     <string name="ach2_chronicler_d">Write notes for %1$d games</string>
     <string name="ach2_marathon_t">Marathon</string>
     <string name="ach2_marathon_d">Play %1$d hours</string>
-    <string name="ach2_emulator_t">Emulator fan</string>
-    <string name="ach2_emulator_d">Start %1$d game sessions in Svaga Emulator</string>
     <string name="ach2_shelf_t">Cartridge shelf</string>
     <string name="ach2_shelf_d">Add %1$d physical copies to your collection</string>
     <string name="ach2_cib_t">Complete in box</string>
@@ -645,7 +630,7 @@
     <string name="hours_none">Not set yet — tap to add your hours</string>
     <string name="hours_edit">Edit</string>
     <string name="hours_add">Add</string>
-    <string name="hours_hint">Total time you played this game anywhere: console, PC, other emulators. Svaga Emulator adds its sessions by itself.</string>
+    <string name="hours_hint">Total time you played this game anywhere: console, PC, emulators.</string>
     <string name="hours_h">Hours</string>
     <string name="hours_m">Minutes</string>
     <string name="hours_reset">Reset</string>
@@ -1109,5 +1094,12 @@
     <string name="pmap_less">Show less</string>
     <string name="pmap_legend">The light bar is games in your library, the bright one completed. The platform comes from "Completed on", your collection copy, or the game\'s only platform.</string>
     <string name="pmap_unassigned">%1$d more games came out on several platforms — mark where you played them to add them to the map.</string>
-    <string name="find_in_vault">Find in Svaga Vault</string>
+    <string name="ach2_lifehero_t">Svaga Life hero</string>
+    <string name="ach2_lifehero_d">Reach hero level %1$d in Svaga Life</string>
+    <string name="ach2_lifedeeds_t">Deeds, not words</string>
+    <string name="ach2_lifedeeds_d">Do %1$d deeds in Svaga Life</string>
+    <string name="ach2_lifebosses_t">Boss slayer</string>
+    <string name="ach2_lifebosses_d">Beat %1$d bosses in Svaga Life</string>
+    <string name="ach2_lifestory_t">Against the Fog</string>
+    <string name="ach2_lifestory_d">Finish %1$d story chapters in Svaga Life</string>
 </resources>

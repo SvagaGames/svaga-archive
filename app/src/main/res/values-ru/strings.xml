@@ -355,8 +355,6 @@
     <string name="err_oauth_expired">Ссылка устарела. Попробуйте ещё раз</string>
     <string name="err_oauth_provider">Не удалось войти через этот сервис</string>
     <string name="notice_identity_linked">Аккаунт привязан</string>
-    <string name="play_in_emulator">Играть в Svaga Emulator</string>
-    <string name="emulator_missing">Svaga Emulator не установлен</string>
     <string name="hub_library">В библиотеке</string>
     <string name="hub_completed">Пройдено</string>
     <string name="hub_rated">Оценок</string>
@@ -425,7 +423,6 @@
     <string name="weekday_mon">пн</string>
     <string name="weekday_sun">вс</string>
     <string name="weekday_wed">ср</string>
-    <string name="you_played">Вы играли %1$s ч в Svaga Emulator</string>
     <string name="your_rating">Ваша оценка</string>
     <string name="translating">Переводим…</string>
     <string name="err_translation">Перевод сейчас недоступен. Попробуйте позже.</string>
@@ -527,19 +524,9 @@
     <string name="delete_forever">Удалить навсегда</string>
     <string name="integrations">Коллекция и импорт</string>
     <string name="privacy_policy">Политика конфиденциальности</string>
-    <string name="emu_admin_title">Svaga Emulator (Создатель)</string>
-    <string name="emu_admin_off">Кнопка для этой игры скрыта</string>
-    <string name="emu_admin_on">Кнопка показывается</string>
-    <string name="emu_admin_on_download">Кнопка показывается, игру можно скачать</string>
-    <string name="emu_admin_button">Показывать «Играть в Svaga Emulator»</string>
-    <string name="emu_admin_url">Ссылка на файл игры (https, необязательно)</string>
-    <string name="emu_admin_name">Имя файла с расширением, например Game (World).nes</string>
-    <string name="emu_admin_hint">Эмулятор скачает этот файл и сам привяжет его к игре. Только то, что можно распространять: homebrew, общественное достояние, ваши игры и переводы.</string>
-    <string name="app_auth_title">Вход в %1$s</string>
-    <string name="app_auth_text">%1$s войдёт в Svaga ID как %2$s: тот же аккаунт и те же друзья, что в Archive.</string>
-    <string name="emu_auth_title">Вход в Svaga Emulator</string>
-    <string name="emu_auth_text">Svaga Emulator войдёт как %1$s: время в играх пойдёт в профиль, станут доступны оценки и игроки.</string>
-    <string name="emu_auth_signin_first">Сначала войдите в Svaga Archive, потом повторите из эмулятора.</string>
+    <string name="emu_auth_title">Вход через Svaga Archive</string>
+    <string name="emu_auth_text">Приложение Svaga Games войдёт в Svaga ID как %1$s.</string>
+    <string name="emu_auth_signin_first">Сначала войдите в Svaga Archive, потом повторите вход в приложении.</string>
     <string name="emu_auth_untrusted">Запрос пришёл не от официального приложения Svaga Games.</string>
     <string name="emu_auth_allow">Разрешить</string>
     <string name="ach2_player_t">Многозадачность</string>
@@ -558,8 +545,6 @@
     <string name="ach2_chronicler_d">Написать заметки к %1$d играм</string>
     <string name="ach2_marathon_t">Марафонец</string>
     <string name="ach2_marathon_d">Наиграть %1$d ч</string>
-    <string name="ach2_emulator_t">Эмуляторщик</string>
-    <string name="ach2_emulator_d">Запустить игры в Svaga Emulator %1$d раз</string>
     <string name="ach2_shelf_t">Полка картриджей</string>
     <string name="ach2_shelf_d">Добавить в коллекцию %1$d физических копий</string>
     <string name="ach2_cib_t">Полный комплект</string>
@@ -645,7 +630,7 @@
     <string name="hours_none">Не указано — нажмите, чтобы добавить часы</string>
     <string name="hours_edit">Изменить</string>
     <string name="hours_add">Указать</string>
-    <string name="hours_hint">Сколько всего вы играли в эту игру где угодно: на приставке, ПК, в других эмуляторах. Время в Svaga Emulator прибавляется само.</string>
+    <string name="hours_hint">Сколько всего вы играли в эту игру где угодно: на приставке, ПК, в эмуляторах.</string>
     <string name="hours_h">Часы</string>
     <string name="hours_m">Минуты</string>
     <string name="hours_reset">Сбросить</string>
@@ -1111,5 +1096,12 @@
     <string name="pmap_less">Свернуть</string>
     <string name="pmap_legend">Светлая полоса — игры в библиотеке, яркая — пройденные. Платформа берётся из отметки «Пройдено на», копии в коллекции или единственной платформы игры.</string>
     <string name="pmap_unassigned">Ещё %1$d игр выходили на нескольких платформах — отметь, где играл, и они попадут на карту.</string>
-    <string name="find_in_vault">Найти в Svaga Vault</string>
+    <string name="ach2_lifehero_t">Герой Svaga Life</string>
+    <string name="ach2_lifehero_d">Достичь %1$d уровня героя в Svaga Life</string>
+    <string name="ach2_lifedeeds_t">Дела, а не слова</string>
+    <string name="ach2_lifedeeds_d">Выполнить %1$d дел в Svaga Life</string>
+    <string name="ach2_lifebosses_t">Победитель боссов</string>
+    <string name="ach2_lifebosses_d">Победить %1$d боссов в Svaga Life</string>
+    <string name="ach2_lifestory_t">Против Тумана</string>
+    <string name="ach2_lifestory_d">Пройти %1$d глав сюжета Svaga Life</string>
 </resources>

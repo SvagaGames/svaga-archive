@@ -267,7 +267,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Total play time from Svaga Emulator in seconds (null: unknown). */
+    /** Total play time in seconds (null: unknown). */
     var playSeconds by mutableStateOf<Long?>(null)
         private set
     val playtimeByGame = mutableStateMapOf<Int, Long>()
@@ -968,16 +968,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 handle(e)
             }
         }
-    }
-
-    /** null until checked; the "Find in Svaga Vault" button shows only for members. */
-    var vaultMember by mutableStateOf<Boolean?>(null)
-        private set
-
-    fun checkVault() {
-        if (vaultMember != null) return
-        vaultMember = false
-        viewModelScope.launch { vaultMember = runCatching { api.vaultMember() }.getOrDefault(false) }
     }
 
     fun loadSeries(id: Int) {

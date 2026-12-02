@@ -1186,9 +1186,6 @@ class ApiClient(private val store: TokenStore) {
         Ttb(d("main"), d("extra"), d("full"))
     }
     /** "My year in games" summary (completions, platforms, best games, achievements). */
-    /** Is the user a Svaga Vault member (for the "Find in Svaga Vault" button)? */
-    suspend fun vaultMember(): Boolean = io { call("GET", "/v1/vault/me").optBoolean("member") }
-
     suspend fun year(year: Int): YearSummary = io {
         val o = call("GET", "/v1/me/year?year=$year")
         fun g(x: JSONObject?) = x?.let { YearGame(it.getInt("id"), it.str("name"), it.intOrNull("rating")) }
@@ -1382,7 +1379,7 @@ class ApiClient(private val store: TokenStore) {
         Unit
     }
 
-    /** Sets the total hours played for a game (anywhere, not only in Svaga Emulator). Returns seconds. */
+    /** Sets the total hours played for a game (anywhere). Returns seconds. */
     suspend fun setPlaytimeTotal(gameId: Int, hours: Double): Long = io {
         call("PUT", "/v1/me/playtime/$gameId/total", JSONObject().put("hours", hours)).optLong("seconds")
     }
