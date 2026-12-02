@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -103,6 +104,7 @@ fun SettingsScreen(vm: AppViewModel, nav: Nav) {
                     },
                 )
             }
+            WebProfileSection(vm)
             SvagaIdSection(vm)
 
             Label(stringResource(R.string.appearance))
@@ -708,5 +710,67 @@ private fun FormDialog(title: String, confirm: String, onConfirm: () -> Unit, on
                 SvButton(confirm, onConfirm, Modifier.weight(1f))
             }
         }
+    }
+}
+
+
+/** "Public web page": a link to the profile that opens in any browser. Off until the player turns it on. */
+@Composable
+private fun WebProfileSection(vm: AppViewModel) {
+    val ex = vm.extras
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) { ex.loadWeb() }
+    val w = ex.web
+    var confirmNew by remember { mutableStateOf(false) }
+    Label(stringResource(R.string.web_title))
+    SvCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp), padding = 0.dp) {
+        SettingRow(
+            Icons.Filled.Share,
+            stringResource(R.string.web_switch),
+            subtitle = stringResource(if (w?.enabled == true) R.string.web_on_hint else R.string.web_off_hint),
+            trailing = {
+                Switch(
+                    checked = w?.enabled == true,
+                    enabled = w != null && !ex.webBusy,
+                    onCheckedChange = { ex.setWeb(it) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Cyan, checkedThumbColor = Color.White),
+                )
+            },
+        )
+        val url = w?.url
+        if (w?.enabled == true && url != null) {
+            Divider1()
+            Column(Modifier.padding(16.dp)) {
+                Text(url, color = Cyan, fontSize = 14.sp, modifier = Modifier.clickable {
+                    runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                })
+                Spacer(Modifier.height(4.dp))
+                Caption(stringResource(if (vm.libraryPublic) R.string.web_shows_library else R.string.web_hides_library), maxLines = 3)
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SvButton(stringResource(R.string.web_share), {
+                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(android.content.Intent.EXTRA_TEXT, ctx.getString(R.string.web_share_text, url))
+                        runCatching { ctx.startActivity(android.content.Intent.createChooser(send, null)) }
+                    }, Modifier.weight(1f))
+                    SvButton(stringResource(R.string.web_copy), {
+                        val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Svaga Archive", url))
+                        vm.showNotice(R.string.web_copied)
+                    }, Modifier.weight(1f), kind = BtnKind.Secondary)
+                }
+                Spacer(Modifier.height(8.dp))
+                SvButton(stringResource(R.string.web_new_link), { confirmNew = true }, Modifier.fillMaxWidth(), kind = BtnKind.Ghost, busy = ex.webBusy)
+            }
+        }
+    }
+    if (confirmNew) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmNew = false },
+            title = { Text(stringResource(R.string.web_new_link)) },
+            text = { Text(stringResource(R.string.web_new_link_confirm)) },
+            confirmButton = { androidx.compose.material3.TextButton({ confirmNew = false; ex.newWebLink() }) { Text(stringResource(R.string.web_new_link_yes)) } },
+            dismissButton = { androidx.compose.material3.TextButton({ confirmNew = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 }

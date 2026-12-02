@@ -1190,4 +1190,18 @@
     <string name="release_follow_btn">Напомнить</string>
     <string name="release_follow_off">Не надо</string>
     <string name="release_follow_on">Напомним накануне и в день выхода</string>
+    <string name="web_title">Веб-страница профиля</string>
+    <string name="web_switch">Публичная веб-страница</string>
+    <string name="web_off_hint">Выключено. Включи — и получишь ссылку на свой профиль, которая открывается в любом браузере, даже без приложения.</string>
+    <string name="web_on_hint">Включено: по ссылке профиль видит любой, у кого она есть.</string>
+    <string name="web_shows_library">На странице: уровень, достижения, статистика, игры («Сейчас играю», любимые, лучшие оценки, недавно пройденные), платформы, итоги года и открытые списки. Почта и личные данные не показываются.</string>
+    <string name="web_hides_library">Библиотека у тебя скрыта, поэтому на странице только уровень, достижения и общие цифры.</string>
+    <string name="web_share">Поделиться</string>
+    <string name="web_copy">Скопировать</string>
+    <string name="web_copied">Ссылка скопирована</string>
+    <string name="web_share_text">Мой профиль в Svaga Archive: %1$s</string>
+    <string name="web_new_link">Новая ссылка</string>
+    <string name="web_new_link_confirm">Старая ссылка перестанет работать сразу. У тех, кому ты её отправлял, страница больше не откроется.</string>
+    <string name="web_new_link_yes">Заменить</string>
+    <string name="web_new_link_done">Готово: старая ссылка больше не работает</string>
 </resources>

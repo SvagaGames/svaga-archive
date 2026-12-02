@@ -157,6 +157,27 @@ class Extras(private val vm: AppViewModel) {
         onDone()
     }
 
+    // ---------- public web profile ----------
+    var web by mutableStateOf<WebProfile?>(null)
+        private set
+    var webBusy by mutableStateOf(false)
+        private set
+
+    fun loadWeb() = run { web = api.webProfile() }
+
+    fun setWeb(on: Boolean) = run({ webBusy = false }) {
+        webBusy = true
+        web = api.setWebProfile(on)
+        webBusy = false
+    }
+
+    fun newWebLink() = run({ webBusy = false }) {
+        webBusy = true
+        web = api.newWebLink()
+        webBusy = false
+        vm.showNotice(R.string.web_new_link_done)
+    }
+
     // ---------- Svaga Archive statistics ----------
     var community by mutableStateOf<CommunityStats?>(null)
         private set

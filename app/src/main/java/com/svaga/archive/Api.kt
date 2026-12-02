@@ -240,6 +240,10 @@ data class CommunityStats(
     val updatedAt: String,
 )
 
+data class WebProfile(val enabled: Boolean, val slug: String?) {
+    val url: String? get() = slug?.let { "$BASE_URL/u/$it" }
+}
+
 data class Similar(val similar: List<Game>, val together: List<Game>)
 
 data class BrowseResult(val items: List<Game>, val rawCount: Int, val nextOffset: Int = -1, val hasMore: Boolean? = null)
@@ -928,6 +932,12 @@ class ApiClient(private val store: TokenStore) {
     suspend fun updateName(name: String): String? = io {
         call("PATCH", "/v1/me", JSONObject().put("displayName", name)).str("displayName")
     }
+
+    /** Public web profile: on/off and its link (slug). */
+    suspend fun webProfile(): WebProfile = io { parseWeb(call("GET", "/v1/me/web")) }
+    suspend fun setWebProfile(on: Boolean): WebProfile = io { parseWeb(call("PUT", "/v1/me/web", JSONObject().put("enabled", on))) }
+    suspend fun newWebLink(): WebProfile = io { parseWeb(call("POST", "/v1/me/web/new-link")) }
+    private fun parseWeb(o: JSONObject) = WebProfile(o.optBoolean("enabled"), o.str("slug"))
 
     suspend fun setLibraryPublic(value: Boolean): Boolean = io {
         call("PATCH", "/v1/me", JSONObject().put("libraryPublic", value)).optBoolean("libraryPublic", value)
