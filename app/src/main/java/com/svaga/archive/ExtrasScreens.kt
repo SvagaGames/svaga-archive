@@ -260,7 +260,25 @@ fun CollectionScreen(vm: AppViewModel, nav: Nav) {
                         }
                     }
                 }
-                items(r.items, key = { it.id }) { c ->
+                item {
+                    ChipRow(Modifier.padding(top = 4.dp)) {
+                        SvChip("📚 " + stringResource(R.string.view_shelf), vm.shelfMode, { vm.toggleShelf() }, accent = Amber)
+                    }
+                }
+                if (vm.shelfMode) {
+                    // the physical collection on shelves: one per platform, the box shows region / CIB
+                    val noPlatform = stringResource(R.string.shelf_no_platform)
+                    val shelves = shelvesOf(r.items) { it.platform }
+                    items(shelves, key = { "shelf_" + (it.first ?: "") }) { (platform, list) ->
+                        ShelfRow(vm, platform ?: noPlatform, list.map { c ->
+                            ShelfBox("c${c.id}", c.gameId, when {
+                                c.sealed -> "NEW"
+                                c.complete -> "CIB"
+                                else -> c.region
+                            })
+                        }) { nav.game(it) }
+                    }
+                } else items(r.items, key = { it.id }) { c ->
                     val g = vm.gamesCache[c.gameId]
                     Row(
                         Modifier.fillMaxWidth().clickable { nav.game(c.gameId) }.padding(horizontal = 16.dp, vertical = 8.dp),

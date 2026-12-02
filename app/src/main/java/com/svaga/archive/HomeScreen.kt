@@ -53,11 +53,14 @@ private val HOME_GENRES = listOf(
 
 @Composable
 fun HomeScreen(vm: AppViewModel, nav: Nav, openLibrary: (String) -> Unit, openCalendar: () -> Unit) {
+    val guest = !vm.loggedIn
     LaunchedEffect(Unit) {
         vm.loadHomeRows()
         if (vm.upcoming.isEmpty()) vm.loadUpcoming()
-        vm.extras.loadSeasons()
-        if (vm.extras.recs.isEmpty()) vm.extras.loadRecs()
+        if (!guest) {
+            vm.extras.loadSeasons()
+            if (vm.extras.recs.isEmpty()) vm.extras.loadRecs()
+        }
     }
     val playing = vm.library.values.filter { it.status == "playing" }.sortedByDescending { it.updatedAt }.mapNotNull { vm.gamesCache[it.gameId] }
     val today = LocalDate.now()
@@ -67,7 +70,7 @@ fun HomeScreen(vm: AppViewModel, nav: Nav, openLibrary: (String) -> Unit, openCa
         item {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Logo(Modifier.weight(1f), size = 16.sp)
-                IconBtn(Icons.Filled.Notifications, { nav.go(Routes.NOTIFICATIONS) }, badge = vm.unread)
+                IconBtn(Icons.Filled.Notifications, { if (guest) vm.askAccount = true else nav.go(Routes.NOTIFICATIONS) }, badge = vm.unread)
             }
         }
         item {
@@ -95,8 +98,10 @@ fun HomeScreen(vm: AppViewModel, nav: Nav, openLibrary: (String) -> Unit, openCa
                 }
             }
         }
-        item { SeasonCards(vm, nav) }
-        item(key = "play") { HomePlayBlock(vm, nav) }
+        if (!guest) {
+            item { SeasonCards(vm, nav) }
+            item(key = "play") { HomePlayBlock(vm, nav) }
+        }
         if (playing.isNotEmpty()) {
             item {
                 GameShelf(stringResource(R.string.home_playing), playing, vm, nav::game, Modifier.padding(top = 8.dp), onMore = { openLibrary("playing") })

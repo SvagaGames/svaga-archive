@@ -688,6 +688,8 @@ class ApiClient(private val store: TokenStore) {
 
     private fun call(method: String, path: String, body: JSONObject? = null, raw: ByteArray? = null): JSONObject {
         val used = store.access
+        // a guest (no account) can only read: anything that changes data needs an account
+        if (used == null && method != "GET") throw ApiException("account_required", 401)
         try {
             return execute(method, path, body, true, raw)
         } catch (e: ApiException) {

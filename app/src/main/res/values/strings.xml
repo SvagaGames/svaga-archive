@@ -1196,4 +1196,21 @@
     <string name="web_new_link_confirm">The old link stops working right away. People you sent it to won\'t be able to open the page.</string>
     <string name="web_new_link_yes">Replace</string>
     <string name="web_new_link_done">Done: the old link no longer works</string>
+    <string name="guest_enter">Look around without an account</string>
+    <string name="guest_enter_hint">The catalog, game pages, release calendar and statistics are open right away. You need an account to keep your own library.</string>
+    <string name="guest_banner">You\'re looking around as a guest</string>
+    <string name="guest_sign_in">Sign in</string>
+    <string name="guest_wall_title">Account needed</string>
+    <string name="guest_wall_library">Your library lives here: statuses, ratings, notes, hours and your collection.</string>
+    <string name="guest_wall_feed">Your friends\' feed: what they play, rate and review.</string>
+    <string name="guest_wall_profile">Your profile: level, achievements, season pass, bingo and your year.</string>
+    <string name="guest_create">Sign in or create an account</string>
+    <string name="guest_need_title">Account needed</string>
+    <string name="guest_need_text">To add games to your library, rate them and comment, sign in or create an account — it\'s free.</string>
+    <string name="guest_later">Later</string>
+    <string name="theme_amoled">AMOLED</string>
+    <string name="theme_amoled_hint">Pure black background: deeper black and less battery use on AMOLED screens.</string>
+    <string name="accent_title">Accent colour</string>
+    <string name="view_shelf">Shelf</string>
+    <string name="shelf_no_platform">No platform</string>
 </resources>

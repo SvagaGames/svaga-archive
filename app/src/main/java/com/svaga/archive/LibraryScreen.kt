@@ -84,7 +84,8 @@ fun LibraryScreen(vm: AppViewModel, nav: Nav, status: String, onStatus: (String)
             listOf(R.string.sort_recent, R.string.sort_name, R.string.sort_my_rating, R.string.sort_year).forEachIndexed { i, r ->
                 SvChip(stringResource(r), sort == i, { sort = i }, accent = Blue)
             }
-            SvChip(stringResource(if (vm.gridMode) R.string.view_list else R.string.view_grid), false, { vm.toggleGrid() }, accent = Muted)
+            SvChip("📚 " + stringResource(R.string.view_shelf), vm.shelfMode, { vm.toggleShelf() }, accent = Amber)
+            if (!vm.shelfMode) SvChip(stringResource(if (vm.gridMode) R.string.view_list else R.string.view_grid), false, { vm.toggleGrid() }, accent = Muted)
         }
         Spacer(Modifier.height(6.dp))
         if (status == "playing" || status == "all") StaleBanner(vm, nav, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
@@ -95,6 +96,13 @@ fun LibraryScreen(vm: AppViewModel, nav: Nav, status: String, onStatus: (String)
                 action = stringResource(R.string.open_catalog),
                 onAction = { nav.go(Routes.CATALOG) },
             )
+        } else if (vm.shelfMode) {
+            LibraryShelves(vm, entries, { nav.game(it) }) {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    Text(stringResource(R.string.games_count, entries.size), color = Muted, fontSize = 13.sp)
+                    BacklogForecastLine(vm)
+                }
+            }
         } else if (vm.gridMode) {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(108.dp),

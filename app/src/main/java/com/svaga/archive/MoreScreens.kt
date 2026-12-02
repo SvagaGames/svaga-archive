@@ -112,8 +112,25 @@ fun SettingsScreen(vm: AppViewModel, nav: Nav) {
                 Column(Modifier.padding(16.dp)) {
                     Body(stringResource(R.string.theme), weight = FontWeight.SemiBold)
                     Spacer(Modifier.height(10.dp))
-                    val modes = listOf("system" to R.string.theme_system, "dark" to R.string.theme_dark, "light" to R.string.theme_light)
+                    val modes = listOf("system" to R.string.theme_system, "dark" to R.string.theme_dark, "amoled" to R.string.theme_amoled, "light" to R.string.theme_light)
                     Segmented(modes.map { stringResource(it.second) }, modes.indexOfFirst { it.first == ThemeMode.code }.coerceAtLeast(0), { ThemeMode.save(ctx, modes[it].first) })
+                    if (ThemeMode.code == "amoled") Caption(stringResource(R.string.theme_amoled_hint), Modifier.padding(top = 6.dp), maxLines = 2)
+                    Spacer(Modifier.height(16.dp))
+                    Body(stringResource(R.string.accent_title), weight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AccentColor.all.forEach { (code, v) ->
+                            val c = Color(if (Palette.dark) v[0] else v[1])
+                            val sel = AccentColor.code == code
+                            Box(
+                                Modifier.size(38.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(c, Color(if (Palette.dark) v[2] else v[3]))))
+                                    .then(if (sel) Modifier.border(3.dp, Ink, androidx.compose.foundation.shape.CircleShape) else Modifier)
+                                    .clickable { AccentColor.save(ctx, code) },
+                                contentAlignment = Alignment.Center,
+                            ) { if (sel) Text("✓", color = Color.White, fontWeight = FontWeight.Bold) }
+                        }
+                    }
                 }
                 Divider1()
                 SettingRow(

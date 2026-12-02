@@ -43,6 +43,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val flushMutex = Mutex()
 
     var loggedIn by mutableStateOf(store.access != null)
+
+    /** Looking around without an account: catalog, game pages, statistics, news. */
+    var guest by mutableStateOf(store.access == null && app.getSharedPreferences("svaga_settings", Context.MODE_PRIVATE).getBoolean("guest", false))
+        private set
+    /** A guest tried something that needs an account: the app offers to sign in. */
+    var askAccount by mutableStateOf(false)
+
+    fun enterGuest() {
+        guest = true
+        settings.edit().putBoolean("guest", true).apply()
+        loadPlatforms()
+    }
+
+    /** Back to the sign-in screen (from guest mode). */
+    fun leaveGuest() {
+        askAccount = false
+        guest = false
+        settings.edit().putBoolean("guest", false).apply()
+    }
         private set
     var email by mutableStateOf(store.email)
         private set
@@ -417,6 +436,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             offlineStore.playtimeTotal().takeIf { it > 0 }?.let { playSeconds = it }
             applyPendingToLibrary()
             loadAll()
+        } else if (guest) {
+            loadPlatforms()
         }
     }
 
@@ -540,6 +561,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 userId = store.userId
                 role = store.role
                 loggedIn = true
+                if (guest) leaveGuest()
                 loadAll()
             } catch (e: CancellationException) {
                 throw e
@@ -658,6 +680,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     internal fun handle(e: Exception) {
         if (e is IOException) offline = true
+        if (!loggedIn) {
+            // guest: closed parts of the server just say "account needed"
+            if (e is ApiException && e.code == "account_required") askAccount = true
+            return
+        }
         if (e is ApiException) {
             if (e.http == 401) {
                 clearLocal()
@@ -912,6 +939,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleGrid() {
         gridMode = !gridMode
         settings.edit().putBoolean("grid_mode", gridMode).apply()
+    }
+
+    /** Library and collection as shelves, one per platform. */
+    var shelfMode by mutableStateOf(settings.getBoolean("shelf_mode", false))
+        private set
+
+    fun toggleShelf() {
+        shelfMode = !shelfMode
+        settings.edit().putBoolean("shelf_mode", shelfMode).apply()
     }
 
     /** Where the next catalog page starts on the server (not the number of cards: variants are merged into one card). */
@@ -1780,6 +1816,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Hours for a game: saved at once on the phone, sent to the server now or when the connection is back. */
     fun setHoursOffline(gameId: Int, hours: Double) {
+        if (!loggedIn) {
+            askAccount = true
+            return
+        }
         if (hours > 0) playtimeByGame[gameId] = (hours * 3600).toLong() else playtimeByGame.remove(gameId)
         offlineStore.setPendingHours(offlineStore.pendingHours() + (gameId to hours))
         offlineStore.savePlaytime(playtimeByGame.toMap(), playSeconds ?: 0L)
@@ -1789,6 +1829,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun update(gameId: Int, build: JSONObject.() -> Unit) {
+        if (!loggedIn) {
+            askAccount = true
+            return
+        }
         val fields = JSONObject().apply(build)
         val cur = library[gameId] ?: LibraryItem(gameId, null, null, null, false, "")
         library = library + (gameId to cur.withEdit(fields))

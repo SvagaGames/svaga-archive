@@ -83,23 +83,54 @@ object Palette {
     val dark: Boolean
         get() = when (ThemeMode.code) {
             "light" -> false
-            "dark" -> true
+            "dark", "amoled" -> true
             else -> systemDark
         }
+
+    /** True black background (AMOLED screens: deeper black, less battery). */
+    val amoled: Boolean get() = ThemeMode.code == "amoled"
+}
+
+/** The main interface colour the player picked. */
+object AccentColor {
+    /** code to (dark, light) primary and (dark, light) gradient partner */
+    val all: List<Pair<String, LongArray>> = listOf(
+        "cyan" to longArrayOf(0xFF3EE0FF, 0xFF0596C2, 0xFF4F7CFF, 0xFF3461E8),
+        "purple" to longArrayOf(0xFFB98BFF, 0xFF6E45C8, 0xFFFF6EA9, 0xFFD03F7C),
+        "green" to longArrayOf(0xFF3DDC84, 0xFF16A35A, 0xFF3EE0FF, 0xFF0596C2),
+        "orange" to longArrayOf(0xFFFFB547, 0xFFC27B00, 0xFFFF7A45, 0xFFD9531E),
+        "pink" to longArrayOf(0xFFFF6EA9, 0xFFD03F7C, 0xFFB98BFF, 0xFF6E45C8),
+        "red" to longArrayOf(0xFFFF5A6A, 0xFFD8293C, 0xFFFFB547, 0xFFC27B00),
+    )
+    var code by mutableStateOf("cyan")
+        private set
+
+    fun load(context: Context) {
+        code = context.getSharedPreferences("svaga_settings", Context.MODE_PRIVATE).getString("accent", "cyan") ?: "cyan"
+    }
+
+    fun save(context: Context, value: String) {
+        context.getSharedPreferences("svaga_settings", Context.MODE_PRIVATE).edit().putString("accent", value).apply()
+        code = value
+    }
+
+    val values: LongArray get() = all.firstOrNull { it.first == code }?.second ?: all[0].second
 }
 
 private fun pick(dark: Long, light: Long): Color = Color(if (Palette.dark) dark else light)
+private fun pickBg(dark: Long, black: Long, light: Long): Color = Color(if (!Palette.dark) light else if (Palette.amoled) black else dark)
 
-val Bg: Color get() = pick(0xFF0A0C11, 0xFFF3F4F7)
-val Panel: Color get() = pick(0xFF14171F, 0xFFFFFFFF)
-val Panel2: Color get() = pick(0xFF1C2029, 0xFFE9ECF1)
-val Stroke: Color get() = pick(0xFF262B36, 0xFFD9DDE5)
+val Bg: Color get() = pickBg(0xFF0A0C11, 0xFF000000, 0xFFF3F4F7)
+val Panel: Color get() = pickBg(0xFF14171F, 0xFF0C0D11, 0xFFFFFFFF)
+val Panel2: Color get() = pickBg(0xFF1C2029, 0xFF16181E, 0xFFE9ECF1)
+val Stroke: Color get() = pickBg(0xFF262B36, 0xFF1F232C, 0xFFD9DDE5)
 val Ink: Color get() = pick(0xFFF3F5F9, 0xFF11141A)
 val Muted: Color get() = pick(0xFF9AA3B5, 0xFF5E6676)
 val Faint: Color get() = pick(0xFF5B6375, 0xFF9AA1AE)
 
 /** Svaga brand colours. */
-val Cyan: Color get() = pick(0xFF3EE0FF, 0xFF0596C2)
+val Cyan: Color get() = AccentColor.values.let { pick(it[0], it[1]) }
+private val AccentPartner: Color get() = AccentColor.values.let { pick(it[2], it[3]) }
 val Blue: Color get() = pick(0xFF4F7CFF, 0xFF3461E8)
 val Green: Color get() = pick(0xFF3DDC84, 0xFF16A35A)
 val Amber: Color get() = pick(0xFFFFB547, 0xFFC27B00)
@@ -107,7 +138,7 @@ val Red: Color get() = pick(0xFFFF5A6A, 0xFFD8293C)
 val Pink: Color get() = pick(0xFFFF6EA9, 0xFFD03F7C)
 val Purple: Color get() = pick(0xFFB98BFF, 0xFF6E45C8)
 
-val AccentBrush: Brush get() = Brush.horizontalGradient(listOf(Cyan, Blue))
+val AccentBrush: Brush get() = Brush.horizontalGradient(listOf(Cyan, AccentPartner))
 
 val Pixel = FontFamily(Font(R.font.press_start_2p))
 

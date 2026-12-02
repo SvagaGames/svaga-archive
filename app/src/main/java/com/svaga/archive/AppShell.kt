@@ -53,9 +53,10 @@ fun App(vm: AppViewModel = viewModel()) {
                     CrashLog.clear(context)
                     crash = null
                 }
-                !vm.loggedIn -> AuthScreen(vm)
+                !vm.loggedIn && !vm.guest -> AuthScreen(vm)
                 else -> MainNav(vm)
             }
+            if (vm.askAccount) AccountNeededDialog(vm)
             Column(Modifier.align(Alignment.TopCenter).padding(top = 8.dp)) {
                 val t = vm.toast
                 if (t != null) {
@@ -268,13 +269,18 @@ fun MainScreen(vm: AppViewModel, nav: Nav) {
                 )
             }
             UpdateBanner()
+            if (vm.guest && !vm.loggedIn) GuestBanner(vm)
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (tab) {
+                when {
+                    // a guest sees the catalog and the calendar; library, feed and profile need an account
+                    vm.guest && !vm.loggedIn && tab in listOf(1, 3, 4) -> GuestWall(vm, tab)
+                    else -> when (tab) {
                     0 -> HomeScreen(vm, nav, openLibrary = { s -> libraryStatus = s; tab = 1 }, openCalendar = { tab = 2 })
                     1 -> LibraryScreen(vm, nav, libraryStatus) { libraryStatus = it }
                     2 -> CalendarScreen(vm, nav)
                     3 -> FeedScreen(vm, nav)
                     else -> ProfileScreen(vm, nav, standalone = false, openLibrary = { s -> libraryStatus = s; tab = 1 })
+                    }
                 }
             }
         }
@@ -340,4 +346,52 @@ fun BottomBar(vm: AppViewModel, tab: Int, onSelect: (Int) -> Unit, modifier: Mod
             }
         }
     }
+}
+
+
+// ======================= guest mode =======================
+
+/** A thin line on top: "You're looking around as a guest — Sign in". */
+@Composable
+private fun GuestBanner(vm: AppViewModel) {
+    Row(
+        Modifier.fillMaxWidth().background(Cyan.copy(alpha = 0.16f)).clickable { vm.leaveGuest() }.padding(vertical = 6.dp, horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.guest_banner), color = Ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text(stringResource(R.string.guest_sign_in), color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** What a guest sees on the Library, Feed and Profile tabs. */
+@Composable
+private fun GuestWall(vm: AppViewModel, tab: Int) {
+    val (emoji, text) = when (tab) {
+        1 -> "📚" to R.string.guest_wall_library
+        3 -> "👥" to R.string.guest_wall_feed
+        else -> "🦊" to R.string.guest_wall_profile
+    }
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 32.dp).padding(bottom = BottomBarSpace),
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(emoji, fontSize = 56.sp)
+        Spacer(Modifier.height(14.dp))
+        H2(stringResource(R.string.guest_wall_title))
+        Spacer(Modifier.height(8.dp))
+        Caption(stringResource(text), maxLines = 6)
+        Spacer(Modifier.height(20.dp))
+        SvButton(stringResource(R.string.guest_create), { vm.leaveGuest() }, Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun AccountNeededDialog(vm: AppViewModel) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { vm.askAccount = false },
+        title = { Text(stringResource(R.string.guest_need_title)) },
+        text = { Text(stringResource(R.string.guest_need_text)) },
+        confirmButton = { androidx.compose.material3.TextButton({ vm.leaveGuest() }) { Text(stringResource(R.string.guest_sign_in)) } },
+        dismissButton = { androidx.compose.material3.TextButton({ vm.askAccount = false }) { Text(stringResource(R.string.guest_later)) } },
+    )
 }

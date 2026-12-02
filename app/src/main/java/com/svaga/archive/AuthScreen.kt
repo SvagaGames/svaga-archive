@@ -119,6 +119,10 @@ fun AuthScreen(vm: AppViewModel) {
                 )
                 Spacer(Modifier.height(24.dp))
                 SocialLoginButtons(vm)
+                Spacer(Modifier.height(8.dp))
+                // look around first: catalog, game pages, statistics — no account needed
+                SvButton(stringResource(R.string.guest_enter), { vm.enterGuest() }, Modifier.fillMaxWidth(), kind = BtnKind.Ghost)
+                Caption(stringResource(R.string.guest_enter_hint), Modifier.padding(top = 6.dp), maxLines = 3)
             }
             Spacer(Modifier.height(32.dp))
             Caption(stringResource(R.string.version, BuildConfig.VERSION_NAME), maxLines = 1)

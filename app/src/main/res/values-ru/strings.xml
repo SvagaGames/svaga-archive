@@ -1204,4 +1204,21 @@
     <string name="web_new_link_confirm">Старая ссылка перестанет работать сразу. У тех, кому ты её отправлял, страница больше не откроется.</string>
     <string name="web_new_link_yes">Заменить</string>
     <string name="web_new_link_done">Готово: старая ссылка больше не работает</string>
+    <string name="guest_enter">Посмотреть без регистрации</string>
+    <string name="guest_enter_hint">Каталог, страницы игр, календарь релизов и статистика доступны сразу. Аккаунт понадобится, чтобы вести свою библиотеку.</string>
+    <string name="guest_banner">Ты смотришь как гость</string>
+    <string name="guest_sign_in">Войти</string>
+    <string name="guest_wall_title">Нужен аккаунт</string>
+    <string name="guest_wall_library">Здесь будет твоя библиотека: статусы, оценки, заметки, часы и коллекция.</string>
+    <string name="guest_wall_feed">Здесь лента друзей: кто что проходит, оценки и отзывы.</string>
+    <string name="guest_wall_profile">Здесь твой профиль: уровень, достижения, сезонный пропуск, бинго и итоги года.</string>
+    <string name="guest_create">Войти или создать аккаунт</string>
+    <string name="guest_need_title">Нужен аккаунт</string>
+    <string name="guest_need_text">Чтобы добавлять игры в библиотеку, ставить оценки и писать комментарии, войди или создай аккаунт — это бесплатно.</string>
+    <string name="guest_later">Позже</string>
+    <string name="theme_amoled">AMOLED</string>
+    <string name="theme_amoled_hint">Чисто чёрный фон: на AMOLED-экранах глубже чёрный цвет и меньше расход батареи.</string>
+    <string name="accent_title">Акцентный цвет</string>
+    <string name="view_shelf">Полка</string>
+    <string name="shelf_no_platform">Без платформы</string>
 </resources>
