@@ -343,7 +343,7 @@ fun UserProfileScreen(vm: AppViewModel, id: String, nav: Nav) {
                     SvButton(stringResource(R.string.friend_decline), { vm.friendAction(p.id, "remove") }, Modifier.weight(1f), kind = BtnKind.Danger)
                 }
                 "friends" -> {
-                    SvButton(stringResource(R.string.friend_in), {}, Modifier.weight(1f), kind = BtnKind.Ghost, accent = Pink, icon = Icons.Filled.Favorite)
+                    SvButton(stringResource(R.string.chat_write), { nav.go(Routes.chat(p.id)) }, Modifier.weight(1f))
                     SvButton(stringResource(R.string.friend_remove), { vm.friendAction(p.id, "remove") }, Modifier.weight(1f), kind = BtnKind.Danger)
                 }
                 else -> {}

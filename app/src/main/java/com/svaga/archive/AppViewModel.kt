@@ -31,6 +31,8 @@ data class UiToast(val kind: String, val code: String, val tier: Int, val sp: In
 
 /** Intent extra: the id of a game page to open (from the widget or a notification). */
 const val EXTRA_OPEN_GAME = "svaga_open_game"
+/** Intent extra: open the chat with this user (from a message notification). */
+const val EXTRA_OPEN_CHAT = "svaga_open_chat"
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = TokenStore(app)
@@ -38,6 +40,48 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val extras by lazy { Extras(this) }
     val play by lazy { Play(this) }
     val flair by lazy { Flair(this) }
+    val chat by lazy { Chat(this) }
+
+    // ---------- play session timer ----------
+    var session by mutableStateOf(SessionTimer.current(app))
+        private set
+    /** A session longer than 12 hours: the player decides what to count. */
+    var longSession by mutableStateOf<Pair<PlaySession, Long>?>(null)
+
+    fun startSession(gameId: Int, name: String) {
+        if (!loggedIn) {
+            askAccount = true
+            return
+        }
+        session = SessionTimer.start(getApplication(), gameId, name)
+        val st = library[gameId]?.status
+        if (st == null || st == "backlog") setStatus(gameId, "playing")
+    }
+
+    fun stopSession() {
+        val r = SessionTimer.stop(getApplication())
+        session = null
+        if (r == null) return
+        if (r.second > SessionTimer.MAX_SECONDS) {
+            longSession = r
+            return
+        }
+        addSessionTime(r.first.gameId, r.second)
+    }
+
+    fun addSessionTime(gameId: Int, seconds: Long) {
+        longSession = null
+        if (seconds < 60) {
+            showNotice(R.string.session_too_short)
+            return
+        }
+        val total = (playtimeByGame[gameId] ?: 0L) + seconds
+        setHoursOffline(gameId, total / 3600.0)
+        showNotice(R.string.session_added)
+    }
+
+    /** Unread private messages (badge on the chat button). */
+    var unreadMessages by mutableStateOf(0)
     private val settings = app.getSharedPreferences("svaga_settings", Context.MODE_PRIVATE)
     internal val offlineStore = OfflineStore(app)
     private val flushMutex = Mutex()
@@ -500,7 +544,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** A game to open, asked by the widget or a notification (EXTRA_OPEN_GAME). */
     var openGameRequest by mutableStateOf<Int?>(null)
 
+    var openChatRequest by mutableStateOf<String?>(null)
+
     fun openFromIntent(intent: android.content.Intent) {
+        if (intent.getBooleanExtra(EXTRA_STOP_SESSION, false)) {
+            intent.removeExtra(EXTRA_STOP_SESSION)
+            stopSession()
+        }
+        intent.getStringExtra(EXTRA_OPEN_CHAT)?.takeIf { it.isNotBlank() }?.let {
+            intent.removeExtra(EXTRA_OPEN_CHAT)
+            openChatRequest = it
+        }
         val id = intent.getIntExtra(EXTRA_OPEN_GAME, 0)
         if (id > 0) {
             intent.removeExtra(EXTRA_OPEN_GAME)
@@ -709,6 +763,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "invalid_image" -> R.string.err_image
             "duplicate" -> R.string.err_duplicate
             "invalid_name" -> R.string.err_game_name
+            "not_friends" -> R.string.err_not_friends
+            "blocked" -> R.string.err_blocked
+            "empty_message" -> R.string.err_empty_message
             "invalid_year" -> R.string.err_game_year
             "invalid_cover", "invalid_url" -> R.string.err_url
             "platform_required" -> R.string.err_platform_required
@@ -821,11 +878,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Re-reads the unread counters (after a chat was read). */
+    fun refreshUnread() {
+        viewModelScope.launch {
+            try {
+                val c = api.notifCount()
+                unread = c.unread
+                unreadMessages = c.messages
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handle(e)
+            }
+        }
+    }
+
     private suspend fun pollNotifications() {
         try {
             val c = api.notifCount()
             offline = false
             unread = c.unread
+            unreadMessages = c.messages
             val key = "notif_toast_" + store.userId
             val seen = settings.getLong(key, -1L)
             if (seen < 0) {
@@ -1122,6 +1195,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 // the series block is optional: prequels and sequels stay on the page
+            }
+        }
+    }
+
+    val speedruns = mutableStateMapOf<Int, Speedruns>()
+
+    fun loadSpeedruns(id: Int) {
+        if (speedruns.containsKey(id) || id >= 900000000) return
+        viewModelScope.launch {
+            try {
+                speedruns[id] = api.speedruns(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handle(e)
             }
         }
     }

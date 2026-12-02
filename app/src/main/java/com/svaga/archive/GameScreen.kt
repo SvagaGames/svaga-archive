@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Checkbox
@@ -60,6 +61,8 @@ import java.util.Locale
 fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
     var addToList by remember { mutableStateOf(false) }
     if (addToList) AddToListDialog(vm, id) { addToList = false }
+    var sendToFriend by remember { mutableStateOf(false) }
+    if (sendToFriend) SendGameDialog(vm, id) { sendToFriend = false }
     LaunchedEffect(id) {
         vm.loadGameDetail(id)
         vm.ensureTranslation(id)
@@ -136,6 +139,8 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
                     IconBtn(Icons.Filled.Menu, { addToList = true }, size = 50.dp)
                     Spacer(Modifier.width(10.dp))
                     IconBtn(Icons.Filled.Share, { share = true }, size = 50.dp)
+                    Spacer(Modifier.width(10.dp))
+                    IconBtn(Icons.Filled.Email, { if (vm.loggedIn) sendToFriend = true else vm.askAccount = true }, size = 50.dp)
                 }
                 if (entry?.status == "completed" && game.platforms.isNotEmpty()) {
                     Row(
@@ -155,6 +160,7 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
                 }
                 Spacer(Modifier.height(10.dp))
                 PlaytimeRow(vm, id)
+                if (vm.loggedIn && !(game.releaseDate != null && game.releaseDate > java.time.LocalDate.now().toString())) SessionCard(vm, id, game.name)
                 TtbRow(vm, id)
 
                 // ---------- my rating ----------
@@ -219,6 +225,9 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
                         }
                     }
                 }
+
+                TrailersBlock(game)
+                SpeedrunBlock(vm, id)
 
                 // ---------- release reminder (games that are not out yet) ----------
                 val upcoming = !game.custom && (game.releaseDate == null || game.releaseDate >= java.time.LocalDate.now().toString())

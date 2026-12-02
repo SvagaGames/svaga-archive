@@ -41,7 +41,12 @@ fun FeedScreen(vm: AppViewModel, nav: Nav) {
         }
     }
     Column(Modifier.fillMaxSize()) {
-        Spacer(Modifier.height(10.dp))
+        // private messages with friends
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            H1(stringResource(R.string.tab_feed), Modifier.weight(1f))
+            IconBtn(androidx.compose.material.icons.Icons.Filled.Email, { nav.go(Routes.MESSAGES) }, badge = vm.unreadMessages)
+        }
+        Spacer(Modifier.height(6.dp))
         UnderlineTabs(
             listOf(
                 stringResource(R.string.feed_news),

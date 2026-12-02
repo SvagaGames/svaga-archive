@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
             intent?.let { vm.openFromIntent(it) }
         }
         Push.schedule(applicationContext)
+        SessionTimer.restore(applicationContext)
         if (android.os.Build.VERSION.SDK_INT >= 33 && !Push.canPost(this) && Push.enabled(this)) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7001)
         }

@@ -34,9 +34,22 @@ data class Game(
     val variantIds: List<Int> = emptyList(),
     val addedBy: String? = null,
     val stores: List<StoreLink> = emptyList(),
+    /** Trailers and gameplay videos (YouTube ids). */
+    val videos: List<GameVideo> = emptyList(),
 ) {
     val year: Int? get() = releaseDate?.take(4)?.toIntOrNull()
 }
+
+data class GameVideo(val id: String, val name: String)
+
+/** Speedrun records (speedrun.com): one per main category. */
+data class SpeedrunRecord(val category: String, val seconds: Double, val runner: String, val date: String?, val url: String?)
+data class Speedruns(val gameName: String?, val gameUrl: String?, val records: List<SpeedrunRecord>)
+
+/** Private messages. */
+data class ChatMessage(val id: Long, val mine: Boolean, val body: String, val gameId: Int?, val createdAt: String, val read: Boolean)
+data class Conversation(val userId: String, val name: String, val avatarVersion: Int, val unread: Int, val last: ChatMessage)
+data class ChatThread(val userId: String, val name: String, val avatarVersion: Int, val items: List<ChatMessage>, val more: Boolean, val canWrite: Boolean, val blockedByMe: Boolean)
 
 data class StoreLink(val store: String, val url: String, val search: Boolean)
 
@@ -131,7 +144,7 @@ data class NotificationItem(val id: Long, val kind: String, val payload: JSONObj
 
 data class NotificationsResult(val unread: Int, val items: List<NotificationItem>)
 
-data class NotifCount(val unread: Int, val lastId: Long, val lastAchievementId: Long)
+data class NotifCount(val unread: Int, val lastId: Long, val lastAchievementId: Long, val messages: Int = 0)
 
 data class StatsResult(
     val period: String,
@@ -499,6 +512,8 @@ fun parseGame(o: JSONObject): Game = Game(
         val u = it.optString("url")
         if (u.startsWith("http")) StoreLink(it.optString("store"), u, it.optBoolean("search")) else null
     },
+    videos = (o.optJSONArray("videos") ?: JSONArray()).objects().map { GameVideo(it.optString("id"), it.optString("name")) }
+        .filter { it.id.isNotBlank() },
 )
 
 fun gameToJson(g: Game): JSONObject = JSONObject()
@@ -991,8 +1006,49 @@ class ApiClient(private val store: TokenStore) {
 
     suspend fun notifCount(): NotifCount = io {
         val o = call("GET", "/v1/notifications/count")
-        NotifCount(o.optInt("unread", 0), o.optLong("lastId", 0), o.optLong("lastAchievementId", 0))
+        NotifCount(o.optInt("unread", 0), o.optLong("lastId", 0), o.optLong("lastAchievementId", 0), o.optInt("messages", 0))
     }
+
+    suspend fun speedruns(gameId: Int): Speedruns = io {
+        val o = call("GET", "/v1/games/$gameId/speedruns")
+        val g = o.optJSONObject("game")
+        Speedruns(
+            g?.str("name"), g?.str("url"),
+            (o.optJSONArray("records") ?: JSONArray()).objects().map {
+                SpeedrunRecord(it.optString("category"), it.optDouble("seconds"), it.optString("runner"), it.str("date"), it.str("url"))
+            },
+        )
+    }
+
+    // ---- private messages ----
+    private fun parseMsg(o: JSONObject) = ChatMessage(o.optLong("id"), o.optBoolean("mine"), o.optString("body"), o.intOrNull("gameId"), o.optString("createdAt"), o.optBoolean("read"))
+
+    suspend fun conversations(): List<Conversation> = io {
+        (call("GET", "/v1/messages").optJSONArray("items") ?: JSONArray()).objects().map {
+            Conversation(it.optString("userId"), it.optString("name"), it.optInt("avatarVersion"), it.optInt("unread"), parseMsg(it.optJSONObject("last") ?: JSONObject()))
+        }
+    }
+
+    suspend fun thread(userId: String, before: Long? = null): ChatThread = io {
+        val o = call("GET", "/v1/messages/$userId" + (before?.let { "?before=$it" } ?: ""))
+        val u = o.optJSONObject("user") ?: JSONObject()
+        ChatThread(
+            u.optString("id"), u.optString("name"), u.optInt("avatarVersion"),
+            (o.optJSONArray("items") ?: JSONArray()).objects().map { parseMsg(it) },
+            o.optBoolean("more"), o.optBoolean("canWrite"), o.optBoolean("blockedByMe"),
+        )
+    }
+
+    suspend fun sendMessage(userId: String, body: String, gameId: Int?): ChatMessage = io {
+        val b = JSONObject().put("body", body)
+        if (gameId != null) b.put("gameId", gameId)
+        parseMsg(call("POST", "/v1/messages/$userId", b))
+    }
+
+    suspend fun readThread(userId: String) = io { call("POST", "/v1/messages/$userId/read", JSONObject()); Unit }
+    suspend fun hideMessage(id: Long) = io { call("DELETE", "/v1/messages/item/$id"); Unit }
+    suspend fun reportMessage(id: Long) = io { call("POST", "/v1/messages/item/$id/report", JSONObject()); Unit }
+    suspend fun setBlocked(userId: String, on: Boolean) = io { call(if (on) "PUT" else "DELETE", "/v1/blocks/$userId"); Unit }
 
     suspend fun markNotificationsRead() = io {
         call("POST", "/v1/notifications/read", JSONObject())

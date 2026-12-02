@@ -152,6 +152,10 @@ fun SettingsScreen(vm: AppViewModel, nav: Nav) {
                         Switch(pushOn, { pushOn = it; Push.setEnabled(ctx, it) }, colors = SwitchDefaults.colors(checkedTrackColor = Cyan, checkedThumbColor = Color.White))
                     },
                 )
+                if (pushOn) {
+                    Divider1()
+                    SettingRow(Icons.Filled.Settings, stringResource(R.string.npref_title), subtitle = stringResource(R.string.npref_row_hint), onClick = { nav.go(Routes.NOTIFY_PREFS) })
+                }
                 Divider1()
                 SettingRow(
                     Icons.Filled.Notifications, stringResource(R.string.comeback_title), subtitle = stringResource(R.string.comeback_hint),
@@ -309,6 +313,7 @@ fun notificationText(n: NotificationItem): String {
         "comment_like" -> stringResource(R.string.n_comment_like, name)
         "release" -> stringResource(R.string.n_release, name)
         "release_soon" -> stringResource(R.string.n_release_soon, name)
+        "message" -> stringResource(R.string.n_message, name, n.payload.optString("text"))
         "news" -> stringResource(R.string.n_news, n.payload.optString("title"))
         "anniversary" -> stringResource(R.string.n_anniversary, name, androidx.compose.ui.platform.LocalContext.current.resources.getQuantityString(R.plurals.years_count, n.payload.optInt("years"), n.payload.optInt("years")))
         "list_like" -> stringResource(R.string.n_list_like, name, n.payload.optString("title"))
@@ -335,7 +340,7 @@ fun NotificationsScreen(vm: AppViewModel, nav: Nav) {
                 val (icon, color) = when (n.kind) {
                     "achievement", "level_up" -> Icons.Filled.Star to Amber
                     "comment_like", "list_like" -> Icons.Filled.Favorite to Pink
-                    "anniversary", "release", "comeback" -> Icons.Filled.DateRange to Amber
+                    "anniversary", "release", "release_soon", "comeback" -> Icons.Filled.DateRange to Amber
                     "bingo_line", "bingo_full" -> Icons.Filled.Star to Green
                     "season_level", "season_start" -> Icons.Filled.Star to Purple
                     else -> Icons.Filled.Person to Cyan
@@ -346,6 +351,7 @@ fun NotificationsScreen(vm: AppViewModel, nav: Nav) {
                         .background(if (n.read) Color.Transparent else Cyan.copy(alpha = 0.06f))
                         .clickable {
                             when (n.kind) {
+                                "message" -> n.payload.optString("userId").takeIf { it.isNotEmpty() }?.let { nav.go(Routes.chat(it)) }
                                 "achievement", "level_up" -> nav.go(Routes.ACHIEVEMENTS)
                                 "friend_request", "friend_accepted", "friend_declined" -> {
                                     val uid = n.payload.optString("userId")
@@ -789,5 +795,70 @@ private fun WebProfileSection(vm: AppViewModel) {
             confirmButton = { androidx.compose.material3.TextButton({ confirmNew = false; ex.newWebLink() }) { Text(stringResource(R.string.web_new_link_yes)) } },
             dismissButton = { androidx.compose.material3.TextButton({ confirmNew = false }) { Text(stringResource(R.string.cancel)) } },
         )
+    }
+}
+
+
+/** Which phone notifications to show, and quiet hours at night. The in-app list keeps everything. */
+@Composable
+fun NotifyPrefsScreen(vm: AppViewModel, nav: Nav) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val labels = mapOf(
+        "messages" to (R.string.npref_messages to R.string.npref_messages_hint),
+        "friends" to (R.string.npref_friends to R.string.npref_friends_hint),
+        "releases" to (R.string.npref_releases to R.string.npref_releases_hint),
+        "achievements" to (R.string.npref_achievements to R.string.npref_achievements_hint),
+        "season" to (R.string.npref_season to R.string.npref_season_hint),
+        "likes" to (R.string.npref_likes to R.string.npref_likes_hint),
+        "news" to (R.string.npref_news to R.string.npref_news_hint),
+        "reminders" to (R.string.npref_reminders to R.string.npref_reminders_hint),
+    )
+    val state = remember { mutableStateMapOf<String, Boolean>().apply { Push.CATEGORIES.forEach { put(it, Push.categoryOn(ctx, it)) } } }
+    var quiet by remember { mutableStateOf(Push.quietOn(ctx)) }
+    var from by remember { mutableIntStateOf(Push.quietFrom(ctx)) }
+    var to by remember { mutableIntStateOf(Push.quietTo(ctx)) }
+    fun saveQuiet() = Push.setQuiet(ctx, quiet, from, to)
+    Column(Modifier.fillMaxSize().background(Bg)) {
+        TopBar(stringResource(R.string.npref_title), nav::back)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Caption(stringResource(R.string.npref_hint), Modifier.padding(horizontal = 20.dp, vertical = 8.dp), maxLines = 4)
+            SvCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp), padding = 0.dp) {
+                Push.CATEGORIES.forEachIndexed { i, cat ->
+                    if (i > 0) Divider1()
+                    val (t, h) = labels.getValue(cat)
+                    SettingRow(
+                        Icons.Filled.Notifications, stringResource(t), subtitle = stringResource(h),
+                        trailing = {
+                            Switch(state[cat] == true, { on -> state[cat] = on; Push.setCategory(ctx, cat, on) },
+                                colors = SwitchDefaults.colors(checkedTrackColor = Cyan, checkedThumbColor = Color.White))
+                        },
+                    )
+                }
+            }
+            Label(stringResource(R.string.npref_quiet))
+            SvCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp), padding = 0.dp) {
+                SettingRow(
+                    Icons.Filled.Lock, stringResource(R.string.npref_quiet_switch), subtitle = stringResource(R.string.npref_quiet_hint),
+                    trailing = {
+                        Switch(quiet, { quiet = it; saveQuiet() }, colors = SwitchDefaults.colors(checkedTrackColor = Cyan, checkedThumbColor = Color.White))
+                    },
+                )
+                if (quiet) {
+                    Divider1()
+                    Column(Modifier.padding(16.dp)) {
+                        Body(stringResource(R.string.npref_quiet_from, "%02d:00".format(from)), size = 15.sp)
+                        ChipRow(Modifier.padding(top = 6.dp)) {
+                            listOf(20, 21, 22, 23, 0, 1).forEach { h -> SvChip("%02d:00".format(h), from == h, { from = h; saveQuiet() }) }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Body(stringResource(R.string.npref_quiet_to, "%02d:00".format(to)), size = 15.sp)
+                        ChipRow(Modifier.padding(top = 6.dp)) {
+                            listOf(6, 7, 8, 9, 10, 11).forEach { h -> SvChip("%02d:00".format(h), to == h, { to = h; saveQuiet() }) }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(32.dp))
+        }
     }
 }

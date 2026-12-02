@@ -57,6 +57,7 @@ fun App(vm: AppViewModel = viewModel()) {
                 else -> MainNav(vm)
             }
             if (vm.askAccount) AccountNeededDialog(vm)
+            vm.longSession?.let { (ses, secs) -> LongSessionDialog(vm, ses, secs) }
             Column(Modifier.align(Alignment.TopCenter).padding(top = 8.dp)) {
                 val t = vm.toast
                 if (t != null) {
@@ -177,6 +178,9 @@ object Routes {
     fun userLists(id: String) = "lists/user/$id"
     fun game(id: Int) = "game/$id"
     fun user(id: String) = "user/$id"
+    fun chat(id: String) = "chat/$id"
+    const val MESSAGES = "messages"
+    const val NOTIFY_PREFS = "notify_prefs"
 }
 
 /** Everything screens need to move around. */
@@ -199,6 +203,13 @@ fun MainNav(vm: AppViewModel) {
             nav.game(want)
         }
     }
+    val wantChat = vm.openChatRequest
+    LaunchedEffect(wantChat, vm.loggedIn) {
+        if (wantChat != null && vm.loggedIn) {
+            vm.openChatRequest = null
+            nav.go(Routes.chat(wantChat))
+        }
+    }
     NavHost(navController = controller, startDestination = Routes.MAIN) {
         composable(Routes.MAIN) { MainScreen(vm, nav) }
         composable("game/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { e ->
@@ -213,6 +224,11 @@ fun MainNav(vm: AppViewModel) {
         composable(Routes.NOTIFICATIONS) { NotificationsScreen(vm, nav) }
         composable(Routes.STATS) { StatsScreen(vm, nav) }
         composable(Routes.COMMUNITY_STATS) { CommunityStatsScreen(vm, nav) }
+        composable(Routes.MESSAGES) { MessagesScreen(vm, nav) }
+        composable(Routes.NOTIFY_PREFS) { NotifyPrefsScreen(vm, nav) }
+        composable("chat/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
+            ChatScreen(vm, e.arguments?.getString("id").orEmpty(), nav)
+        }
         composable(Routes.PLATFORMS) { PlatformsScreen(vm, nav) }
         composable(Routes.ADD_GAME) { AddGameScreen(vm, nav) }
         composable(Routes.ADMIN) { AdminScreen(vm, nav) }
@@ -270,6 +286,7 @@ fun MainScreen(vm: AppViewModel, nav: Nav) {
             }
             UpdateBanner()
             if (vm.guest && !vm.loggedIn) GuestBanner(vm)
+            SessionBar(vm) { nav.game(it) }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     // a guest sees the catalog and the calendar; library, feed and profile need an account
@@ -393,5 +410,25 @@ private fun AccountNeededDialog(vm: AppViewModel) {
         text = { Text(stringResource(R.string.guest_need_text)) },
         confirmButton = { androidx.compose.material3.TextButton({ vm.leaveGuest() }) { Text(stringResource(R.string.guest_sign_in)) } },
         dismissButton = { androidx.compose.material3.TextButton({ vm.askAccount = false }) { Text(stringResource(R.string.guest_later)) } },
+    )
+}
+
+
+/** A timer that ran more than 12 hours was probably forgotten: count all of it, a few hours, or nothing. */
+@Composable
+private fun LongSessionDialog(vm: AppViewModel, s: PlaySession, secs: Long) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { vm.longSession = null },
+        title = { Text(stringResource(R.string.session_long_title)) },
+        text = { Text(stringResource(R.string.session_long_text, s.name, (secs / 3600).toInt())) },
+        confirmButton = {
+            androidx.compose.material3.TextButton({ vm.addSessionTime(s.gameId, secs) }) { Text(stringResource(R.string.session_long_all)) }
+        },
+        dismissButton = {
+            Row {
+                androidx.compose.material3.TextButton({ vm.addSessionTime(s.gameId, 2 * 3600L) }) { Text(stringResource(R.string.session_long_two)) }
+                androidx.compose.material3.TextButton({ vm.longSession = null }) { Text(stringResource(R.string.session_long_none)) }
+            }
+        },
     )
 }
