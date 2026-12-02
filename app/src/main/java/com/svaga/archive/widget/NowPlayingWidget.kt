@@ -6,6 +6,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import com.svaga.archive.EXTRA_OPEN_GAME
+import androidx.glance.appwidget.action.actionStartActivity as startGame
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.runtime.Composable
@@ -119,7 +120,7 @@ class NowPlayingWidget : GlanceAppWidget() {
                 Row(GlanceModifier.fillMaxWidth()) {
                     games.forEachIndexed { i, g ->
                         if (i > 0) Spacer(GlanceModifier.width(10.dp))
-                        Column(GlanceModifier.width(76.dp).clickable(actionStartActivity(openGame(context, g.id)))) {
+                        Column(GlanceModifier.width(76.dp).clickable(startGame(openGame(context, g.id)))) {
                             Box(GlanceModifier.size(76.dp, 100.dp).background(Color(0xFF1C2029)).cornerRadius(10.dp)) {
                                 if (g.cover != null) {
                                     Image(ImageProvider(g.cover), g.name, GlanceModifier.fillMaxSize().cornerRadius(10.dp), contentScale = ContentScale.Crop)
@@ -134,7 +135,7 @@ class NowPlayingWidget : GlanceAppWidget() {
             }
             if (next != null) {
                 Spacer(GlanceModifier.height(8.dp))
-                val mod = if (next.third > 0) GlanceModifier.clickable(actionStartActivity(openGame(context, next.third))) else GlanceModifier
+                val mod = if (next.third > 0) GlanceModifier.clickable(startGame(openGame(context, next.third))) else GlanceModifier
                 Text(
                     context.getString(R.string.widget_next, next.first, next.second),
                     style = TextStyle(color = muted, fontSize = 11.sp), maxLines = 1, modifier = mod,
