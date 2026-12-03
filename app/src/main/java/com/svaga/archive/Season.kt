@@ -189,6 +189,7 @@ fun SeasonScreen(vm: AppViewModel, nav: Nav) {
             )
             val top = f.seasonTop
             when {
+                top == null && f.seasonTopError != null -> ErrorState(stringResource(f.seasonTopError!!), { f.loadSeasonTop(friends) })
                 top == null -> LoadingBox()
                 top.isEmpty() -> Caption(stringResource(R.string.season_top_empty), Modifier.padding(20.dp))
                 else -> top.forEach { r -> TopRow(r) { nav.user(r.userId) } }

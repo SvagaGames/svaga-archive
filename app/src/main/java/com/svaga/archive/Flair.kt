@@ -90,6 +90,9 @@ class Flair(private val vm: AppViewModel) {
         private set
     var seasonTop by mutableStateOf<List<SeasonTopRow>?>(null)
         private set
+    var seasonTopError by mutableStateOf<Int?>(null)
+        private set
+    private var seasonTopReq = 0
 
     fun loadSeason(fresh: Boolean = false) = run({ seasonError = it }) {
         seasonError = null
@@ -103,9 +106,15 @@ class Flair(private val vm: AppViewModel) {
         }
     }
 
-    fun loadSeasonTop(friends: Boolean) = run {
+    fun loadSeasonTop(friends: Boolean) {
+        val req = ++seasonTopReq
         seasonTop = null
-        seasonTop = vm.api.seasonTop(friends)
+        seasonTopError = null
+        // only the latest tab's answer counts: a slow reply for the other tab must not overwrite it
+        run({ if (req == seasonTopReq) seasonTopError = it }) {
+            val r = vm.api.seasonTop(friends)
+            if (req == seasonTopReq) seasonTop = r
+        }
     }
 
     fun equip(frame: String? = null, background: String? = null, badge: String? = null) = run({ vm.showNotice(it) }) {
