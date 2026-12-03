@@ -271,6 +271,8 @@ fun ProfileScreen(vm: AppViewModel, nav: Nav, standalone: Boolean, openLibrary: 
             Divider1()
             SettingRow(Icons.Filled.ThumbUp, stringResource(R.string.cs_title), onClick = { nav.go(Routes.COMMUNITY_STATS) })
             Divider1()
+            SettingRow(Icons.Filled.Star, stringResource(R.string.levels_title), subtitle = stringResource(R.string.levels_row_hint), onClick = { nav.go(Routes.LEVELS) })
+            Divider1()
             SettingRow(Icons.Filled.Home, stringResource(R.string.collection_mine), onClick = { nav.go(Routes.COLLECTION) })
             Divider1(Modifier.padding(start = 64.dp))
             SettingRow(Icons.Filled.Menu, stringResource(R.string.lists_mine), onClick = { nav.go(Routes.LISTS) })

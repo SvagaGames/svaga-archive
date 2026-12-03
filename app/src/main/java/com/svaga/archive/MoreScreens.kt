@@ -324,6 +324,8 @@ fun notificationText(n: NotificationItem): String {
         "friend_request" -> stringResource(R.string.n_friend_request, name)
         "friend_accepted" -> stringResource(R.string.n_friend_accepted, name)
         "invite_joined" -> stringResource(R.string.n_invite_joined, name)
+        "season_bonus" -> stringResource(R.string.n_season_bonus, n.payload.optInt("sp"))
+        "monthly_drop" -> stringResource(R.string.n_monthly_drop, n.payload.optString(if (java.util.Locale.getDefault().language == "ru") "name" else "nameEn"), n.payload.optInt("from"), n.payload.optInt("to"))
         "friend_declined" -> stringResource(R.string.n_friend_declined, name)
         "comment_like" -> stringResource(R.string.n_comment_like, name)
         "release" -> stringResource(R.string.n_release, name)
@@ -368,6 +370,7 @@ fun NotificationsScreen(vm: AppViewModel, nav: Nav) {
                             when (n.kind) {
                                 "message" -> n.payload.optString("userId").takeIf { it.isNotEmpty() }?.let { nav.go(Routes.chat(it)) }
                                 "achievement", "level_up" -> nav.go(Routes.ACHIEVEMENTS)
+                                "monthly_drop" -> nav.go(Routes.LEVELS)
                                 "friend_request", "friend_accepted", "friend_declined", "invite_joined" -> {
                                     val uid = n.payload.optString("userId")
                                     if (uid.isNotEmpty()) nav.user(uid)

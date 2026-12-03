@@ -1372,4 +1372,22 @@
     <string name="child_empty_hint">Укажи год рождения — покажем самые популярные игры каждого года, когда тебе было от 6 до 14 лет.</string>
     <string name="child_none">Для этих лет ничего не нашлось</string>
     <string name="child_year">%1$d — тебе %2$d</string>
+    <string name="levels_title">Уровни профиля</string>
+    <string name="levels_subtitle">Все уровни, названия и сколько SP нужно</string>
+    <string name="levels_row_hint">Лестница уровней и новые уровни каждый месяц</string>
+    <string name="levels_how">SP дают достижения и бонусы сезонного пропуска. Каждое 1-е число открываются 10 новых уровней со своим названием, а также новые рамка, фон и значок месяца.</string>
+    <string name="levels_me">Ты на уровне %1$d · %2$d SP</string>
+    <string name="levels_you">Ты здесь</string>
+    <string name="levels_all">Все уровни и названия →</string>
+    <string name="levels_next_title">Новые уровни — %1$s</string>
+    <string name="levels_next_text">Откроются уровни %1$d–%2$d «%3$s» (от %4$s SP).</string>
+    <string name="unlock_active_days">Активных дней всего: %1$d</string>
+    <string name="unlock_month_days">Заходи %1$d дней в этом месяце (только в свой месяц)</string>
+    <string name="pass_rules_level">Уровень в этом сезоне стоит %1$d очков, всего %2$d уровней.</string>
+    <string name="pass_rules_daily">За день засчитывается не больше: %1$d пройденных игр, %2$d оценок, %3$d достижений и %4$d отзывов — чтобы пропуск проходили по ходу сезона, а не за один день.</string>
+    <string name="pass_bonus_rule">После %3$d уровня — +%2$d SP к уровню профиля за каждые %1$d очков.</string>
+    <string name="pass_bonus_state">Получено бонусов: %1$d (+%2$d SP). До следующего: %3$d очков.</string>
+    <string name="pass_rules_harder">Каждый новый сезон уровень пропуска стоит больше очков.</string>
+    <string name="n_season_bonus">Сезонный пропуск: +%1$d SP к уровню профиля!</string>
+    <string name="n_monthly_drop">Новый месяц — «%1$s»: открыты уровни %2$d–%3$d, новые рамка, фон и значок!</string>
 </resources>

@@ -190,6 +190,7 @@ object Routes {
     const val MESSAGES = "messages"
     const val NOTIFY_PREFS = "notify_prefs"
     const val MODERATION = "moderation"
+    const val LEVELS = "levels"
     const val INVITE = "invite"
     const val CHILDHOOD = "childhood"
 }
@@ -239,6 +240,7 @@ fun MainNav(vm: AppViewModel) {
         composable(Routes.MESSAGES) { MessagesScreen(vm, nav) }
         composable(Routes.NOTIFY_PREFS) { NotifyPrefsScreen(vm, nav) }
         composable(Routes.MODERATION) { ModerationScreen(vm, nav) }
+        composable(Routes.LEVELS) { LevelsScreen(vm, nav) }
         composable(Routes.INVITE) { InviteScreen(vm, nav) }
         composable(Routes.CHILDHOOD) { ChildhoodScreen(vm, nav) }
         composable("chat/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->

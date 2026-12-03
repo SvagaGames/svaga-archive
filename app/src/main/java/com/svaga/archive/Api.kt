@@ -228,12 +228,16 @@ data class NextSeason(val number: Int, val season: String, val startsAt: String)
 data class Ttb(val main: Double?, val extra: Double?, val full: Double?)
 data class Forecast(val games: Int, val known: Int, val hours: Int)
 data class Compat(val hidden: Boolean, val percent: Int, val shared: Int, val lovedBoth: List<Int>, val theyHave: List<Int>, val iHave: List<Int>)
-data class CosItem(val code: String, val unlocked: Boolean, val kind: String?, val progress: Int, val goal: Int)
+data class CosItem(val code: String, val unlocked: Boolean, val kind: String?, val progress: Int, val goal: Int, val month: String? = null)
 data class Cosmetics(val frame: String, val background: String, val frames: List<CosItem>, val backgrounds: List<CosItem>, val badge: String = "none", val badges: List<CosItem> = emptyList())
 data class SeasonQuest(val id: String, val title: String, val emoji: String, val goal: Int, val progress: Int, val done: Boolean, val xp: Int)
 data class SeasonSource(val kind: String, val count: Int, val xp: Int)
 data class SeasonReward(val level: Int, val kind: String, val code: String, val unlocked: Boolean)
-data class SeasonPass(val number: Int, val started: Boolean, val startsAt: String, val season: String, val endsAt: String, val xp: Int, val level: Int, val levelXp: Int, val maxLevel: Int, val sources: List<SeasonSource>, val quests: List<SeasonQuest>, val weekEndsAt: String, val rewards: List<SeasonReward>, val next: NextSeason? = null)
+data class SeasonPass(val number: Int, val started: Boolean, val startsAt: String, val season: String, val endsAt: String, val xp: Int, val level: Int, val levelXp: Int, val maxLevel: Int, val sources: List<SeasonSource>, val quests: List<SeasonQuest>, val weekEndsAt: String, val rewards: List<SeasonReward>, val next: NextSeason? = null,
+    /** Daily limits of this season (null in season 1): completed, rated, achievements, comments. */
+    val perDay: Map<String, Int>? = null,
+    /** Profile SP past the last level: every [bonusEvery] XP gives [bonusSp] SP. */
+    val bonusEvery: Int = 5000, val bonusSp: Int = 250, val bonusGot: Int = 0, val bonusToNext: Int? = null)
 data class SeasonTopRow(val rank: Int, val userId: String, val name: String, val avatarVersion: Int, val badge: String?, val xp: Int, val level: Int, val me: Boolean)
 
 // ---- 1.0.1: Svaga Archive statistics (the whole community) ----
@@ -466,7 +470,7 @@ class TokenStore(context: Context) {
     }
 }
 
-private fun JSONObject.str(name: String): String? = if (isNull(name)) null else optString(name)
+internal fun JSONObject.str(name: String): String? = if (isNull(name)) null else optString(name)
 
 /** completedOnList from the server; older servers and caches send one platform as a string. */
 fun JSONObject.completedOnOf(): List<String> =
@@ -1345,7 +1349,7 @@ class ApiClient(private val store: TokenStore) {
 
     private fun parseCos(o: JSONObject): Cosmetics {
         fun items(a: JSONArray?) = (a ?: JSONArray()).objects().map {
-            CosItem(it.optString("code"), it.optBoolean("unlocked"), it.str("kind"), it.optInt("progress"), it.optInt("goal"))
+            CosItem(it.optString("code"), it.optBoolean("unlocked"), it.str("kind"), it.optInt("progress"), it.optInt("goal"), it.optJSONObject("meta")?.str("month"))
         }
         return Cosmetics(
             o.optString("frame", "none"), o.optString("background", "none"), items(o.optJSONArray("frames")), items(o.optJSONArray("backgrounds")),
@@ -1375,8 +1379,15 @@ class ApiClient(private val store: TokenStore) {
             o.optString("weekEndsAt"),
             (o.optJSONArray("rewards") ?: JSONArray()).objects().map { SeasonReward(it.optInt("level"), it.optString("kind"), it.optString("code"), it.optBoolean("unlocked")) },
             nextSeason(o),
+            o.optJSONObject("perDay")?.let { pd -> pd.keys().asSequence().associateWith { pd.optInt(it) } },
+            o.optJSONObject("bonus")?.optInt("every", 5000) ?: 5000, o.optJSONObject("bonus")?.optInt("sp", 250) ?: 250,
+            o.optJSONObject("bonus")?.optInt("got") ?: 0,
+            o.optJSONObject("bonus")?.let { b -> if (b.isNull("toNext")) null else b.optInt("toNext") },
         )
     }
+
+    suspend fun dropsRaw(): JSONObject = io { call("GET", "/v1/drops") }
+    suspend fun levelsRaw(): JSONObject = io { call("GET", "/v1/levels") }
 
     suspend fun seasonTop(friends: Boolean): List<SeasonTopRow> = io {
         (call("GET", "/v1/season/top?scope=" + if (friends) "friends" else "all").optJSONArray("items") ?: JSONArray()).objects().map {

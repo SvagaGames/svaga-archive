@@ -80,6 +80,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         showNotice(R.string.session_added)
     }
 
+    /** Monthly drops (frames, backgrounds, badges, level names): loaded at start, kept on the phone. */
+    fun loadDrops() {
+        viewModelScope.launch {
+            try { Drops.save(getApplication(), api.dropsRaw()) } catch (e: CancellationException) { throw e } catch (e: Exception) { /* the saved copy is used */ }
+        }
+    }
+
     /** Unread private messages (badge on the chat button). */
     var unreadMessages by mutableStateOf(0)
     private val settings = app.getSharedPreferences("svaga_settings", Context.MODE_PRIVATE)
@@ -483,6 +490,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } else if (guest) {
             loadPlatforms()
         }
+        Drops.load(app)
+        loadDrops()
     }
 
     // ---------- auth ----------

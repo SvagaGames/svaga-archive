@@ -158,6 +158,7 @@ fun SeasonScreen(vm: AppViewModel, nav: Nav) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             SeasonHero(s)
             NextSeasonLine(s.next, Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            SeasonRulesCard(s)
             // ----- weekly quests -----
             val wd = daysUntil(s.weekEndsAt)
             SectionHeader(stringResource(R.string.season_quests), Modifier.padding(top = 8.dp))
@@ -344,5 +345,27 @@ private fun TopRow(r: SeasonTopRow, onClick: () -> Unit) {
         Caption(stringResource(R.string.level_n, r.level), maxLines = 1)
         Spacer(Modifier.width(10.dp))
         Body("${r.xp}", color = Amber, weight = FontWeight.Bold)
+    }
+}
+
+
+/** What a level costs this season, the daily limits (from season 2) and the SP past level 30. */
+@Composable
+private fun SeasonRulesCard(s: SeasonPass) {
+    SvCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Body(stringResource(R.string.pass_rules_level, s.levelXp, s.maxLevel), size = 14.sp)
+        s.perDay?.let { pd ->
+            Spacer(Modifier.height(4.dp))
+            Caption(stringResource(R.string.pass_rules_daily, pd["completed"] ?: 0, pd["rated"] ?: 0, pd["achievements"] ?: 0, pd["comments"] ?: 0), maxLines = 3)
+        }
+        Spacer(Modifier.height(6.dp))
+        Body("💎 " + stringResource(R.string.pass_bonus_rule, s.bonusEvery, s.bonusSp, s.maxLevel), size = 14.sp, color = Amber)
+        if (s.level >= s.maxLevel) {
+            Caption(
+                stringResource(R.string.pass_bonus_state, s.bonusGot, s.bonusGot * s.bonusSp, s.bonusToNext ?: s.bonusEvery),
+                maxLines = 2,
+            )
+        }
+        Caption(stringResource(R.string.pass_rules_harder), maxLines = 3)
     }
 }

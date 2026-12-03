@@ -41,7 +41,8 @@ object Push {
         "friend_request", "friend_accepted", "invite_joined" -> "friends"
         "release", "release_soon" -> "releases"
         "achievement", "level_up" -> "achievements"
-        "season_level", "season_start", "bingo_line", "bingo_full" -> "season"
+        "season_level", "season_start", "bingo_line", "bingo_full", "season_bonus" -> "season"
+        "monthly_drop" -> "news"
         "comment_like", "list_like" -> "likes"
         "news" -> "news"
         else -> "reminders" // anniversary, comeback
@@ -102,6 +103,8 @@ object Push {
             "friend_request" -> ctx.getString(R.string.n_friend_request, name)
             "friend_accepted" -> ctx.getString(R.string.n_friend_accepted, name)
             "invite_joined" -> ctx.getString(R.string.n_invite_joined, name)
+            "season_bonus" -> ctx.getString(R.string.n_season_bonus, p.optInt("sp"))
+            "monthly_drop" -> ctx.getString(R.string.n_monthly_drop, p.optString(if (java.util.Locale.getDefault().language == "ru") "name" else "nameEn"), p.optInt("from"), p.optInt("to"))
             "comment_like" -> ctx.getString(R.string.n_comment_like, name)
             "release" -> ctx.getString(R.string.n_release, name)
             "release_soon" -> ctx.getString(R.string.n_release_soon, name)

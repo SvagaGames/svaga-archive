@@ -90,6 +90,9 @@ fun AchievementsScreen(vm: AppViewModel, nav: Nav) {
                         ProgressLine(if (ach.levelTo > ach.levelFrom) (ach.sp - ach.levelFrom).toFloat() / (ach.levelTo - ach.levelFrom) else 1f, Cyan)
                         Spacer(Modifier.height(6.dp))
                         Caption(stringResource(R.string.level_progress, ach.sp, ach.levelTo))
+                        Spacer(Modifier.height(6.dp))
+                        Text(stringResource(R.string.levels_all), color = Cyan, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { nav.go(Routes.LEVELS) })
                     }
                     Spacer(Modifier.height(6.dp))
                     ChipRow(Modifier.padding(horizontal = 0.dp)) {

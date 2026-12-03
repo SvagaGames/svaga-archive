@@ -249,7 +249,7 @@ private val ROMAN10 = listOf("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "
 fun levelName(level: Int): String = when {
     level <= LEVEL_NAMES.size -> stringResource(LEVEL_NAMES[(level - 1).coerceAtLeast(0)])
     level <= 100 -> stringResource(RANK_NAMES[(level - 11) / 10]) + " " + ROMAN10[(level - 11) % 10]
-    else -> stringResource(R.string.rank_beyond, level - 100)
+    else -> Drops.levelName(level) ?: stringResource(R.string.rank_beyond, level - 100)
 }
 
 @Composable

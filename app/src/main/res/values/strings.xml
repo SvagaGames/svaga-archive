@@ -1364,4 +1364,22 @@
     <string name="child_empty_hint">Enter your year of birth and see the most popular games of every year when you were 6 to 14.</string>
     <string name="child_none">Nothing found for those years</string>
     <string name="child_year">%1$d — you were %2$d</string>
+    <string name="levels_title">Profile levels</string>
+    <string name="levels_subtitle">Every level, its name and the SP it takes</string>
+    <string name="levels_row_hint">The level ladder and new levels every month</string>
+    <string name="levels_how">SP comes from achievements and season pass bonuses. On the 1st of every month 10 new levels with their own name open, plus a new frame, background and badge of the month.</string>
+    <string name="levels_me">You are level %1$d · %2$d SP</string>
+    <string name="levels_you">You are here</string>
+    <string name="levels_all">All levels and names →</string>
+    <string name="levels_next_title">New levels — %1$s</string>
+    <string name="levels_next_text">Levels %1$d–%2$d "%3$s" open (from %4$s SP).</string>
+    <string name="unlock_active_days">Active days in total: %1$d</string>
+    <string name="unlock_month_days">Visit on %1$d days this month (only in its month)</string>
+    <string name="pass_rules_level">A level costs %1$d XP this season, %2$d levels in all.</string>
+    <string name="pass_rules_daily">A day counts at most %1$d completed games, %2$d ratings, %3$d achievements and %4$d reviews — so the pass is played through the season, not in one day.</string>
+    <string name="pass_bonus_rule">After level %3$d: +%2$d profile SP for every %1$d XP.</string>
+    <string name="pass_bonus_state">Bonuses: %1$d (+%2$d SP). Next one in %3$d XP.</string>
+    <string name="pass_rules_harder">Every new season a pass level costs more XP.</string>
+    <string name="n_season_bonus">Season pass: +%1$d profile SP!</string>
+    <string name="n_monthly_drop">A new month — "%1$s": levels %2$d–%3$d are open, plus a new frame, background and badge!</string>
 </resources>

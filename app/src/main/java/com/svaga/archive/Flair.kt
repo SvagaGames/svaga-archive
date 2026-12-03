@@ -154,7 +154,13 @@ val BADGES = mapOf(
 
 @Composable
 fun NickBadge(code: String?, size: androidx.compose.ui.unit.TextUnit = 15.sp) {
-    val b = BADGES[code ?: return] ?: return
+    val c = code ?: return
+    Drops.badges[c]?.emoji?.let { e ->
+        Spacer(Modifier.width(5.dp))
+        Text(e, fontSize = size, maxLines = 1)
+        return
+    }
+    val b = BADGES[c] ?: return
     Spacer(Modifier.width(5.dp))
     Text(b.first, fontSize = size, maxLines = 1)
 }
@@ -162,13 +168,14 @@ fun NickBadge(code: String?, size: androidx.compose.ui.unit.TextUnit = 15.sp) {
 /** Avatar in the chosen frame. "none" is the usual accent ring. */
 @Composable
 fun FramedAvatar(userId: String, version: Int, name: String, size: Dp, frame: String, modifier: Modifier = Modifier) {
-    if (frame == "none" || frame !in FRAME_NAMES) {
+    val dyn = Drops.frames[frame]
+    if (frame == "none" || (frame !in FRAME_NAMES && dyn == null)) {
         Avatar(userId, version, name, size, modifier, ring = true)
         return
     }
     val spin by rememberInfiniteTransition(label = "frame").animateFloat(0f, 360f, infiniteRepeatable(tween(6000, easing = LinearEasing)), label = "spin")
     val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(0.55f, 1f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "pulse")
-    Box(modifier.size(size).drawBehind { drawFrame(frame, spin, pulse) }, contentAlignment = Alignment.Center) {
+    Box(modifier.size(size).drawBehind { if (dyn != null) drawDynFrame(dyn, spin, pulse) else drawFrame(frame, spin, pulse) }, contentAlignment = Alignment.Center) {
         Avatar(userId, version, name, size - 14.dp)
     }
 }
@@ -245,7 +252,14 @@ private fun DrawScope.drawFrame(frame: String, spin: Float, pulse: Float) {
 private fun SolidColorBrush(c: Color) = androidx.compose.ui.graphics.SolidColor(c)
 
 /** Profile background behind the header; "none" draws nothing. */
-fun Modifier.profileBackground(code: String): Modifier = if (code == "none" || code !in BG_NAMES) this else drawBehind { drawBg(code) }
+fun Modifier.profileBackground(code: String): Modifier {
+    val dyn = Drops.backgrounds[code]
+    return when {
+        dyn != null -> drawBehind { drawDynBg(dyn) }
+        code == "none" || code !in BG_NAMES -> this
+        else -> drawBehind { drawBg(code) }
+    }
+}
 
 private fun DrawScope.drawBg(code: String) {
     when (code) {
@@ -322,6 +336,20 @@ private fun DrawScope.stars(n: Int, seed: Int) {
 // Cosmetics screen
 // =====================================================================
 
+/** Name of a frame (0), background (1) or badge (2): built-in or a monthly drop. */
+@Composable
+fun cosName(tab: Int, code: String): String {
+    val dyn = when (tab) { 0 -> Drops.frames[code]; 1 -> Drops.backgrounds[code]; else -> Drops.badges[code] }
+    if (dyn != null) return Drops.name(dyn)
+    return stringResource(when (tab) { 0 -> FRAME_NAMES[code]; 1 -> BG_NAMES[code]; else -> BADGES[code]?.second } ?: R.string.frame_none)
+}
+
+/** "2026-12" -> "декабрь 2026". */
+fun monthLabel(key: String): String = runCatching {
+    val ym = java.time.YearMonth.parse(key)
+    ym.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, java.util.Locale.getDefault()) + " " + ym.year
+}.getOrDefault(key)
+
 @Composable
 private fun unlockHint(it: CosItem): String = when (it.kind) {
     "level" -> stringResource(R.string.unlock_level, it.goal)
@@ -338,6 +366,8 @@ private fun unlockHint(it: CosItem): String = when (it.kind) {
     "lists" -> stringResource(R.string.unlock_lists, it.goal)
     "early" -> stringResource(R.string.unlock_early)
     "inviteLinks" -> stringResource(R.string.unlock_invite_links)
+    "activeDays" -> stringResource(R.string.unlock_active_days, it.goal)
+    "monthDays" -> stringResource(R.string.unlock_month_days, it.goal)
     "invites" -> stringResource(R.string.unlock_invites, it.goal)
     else -> ""
 }
@@ -363,7 +393,7 @@ fun CosmeticsScreen(vm: AppViewModel, nav: Nav) {
                     H2(vm.displayName.ifBlank { stringResource(R.string.app_name) })
                     NickBadge(c.badge, 20.sp)
                 }
-                Caption(stringResource(FRAME_NAMES[c.frame] ?: R.string.frame_none) + " · " + stringResource(BG_NAMES[c.background] ?: R.string.bg_none))
+                Caption(cosName(0, c.frame) + " · " + cosName(1, c.background))
             }
         }
         Segmented(listOf(stringResource(R.string.flair_frames), stringResource(R.string.flair_backgrounds), stringResource(R.string.flair_badges)), tab, { tab = it }, Modifier.padding(16.dp))
@@ -384,7 +414,7 @@ fun CosmeticsScreen(vm: AppViewModel, nav: Nav) {
                     Box(contentAlignment = Alignment.Center) {
                         if (tab == 2) {
                             Box(Modifier.size(64.dp).clip(CircleShape).background(Panel2), contentAlignment = Alignment.Center) {
-                                Text(BADGES[it.code]?.first ?: "∅", fontSize = 30.sp, color = Muted)
+                                Text(Drops.badges[it.code]?.emoji ?: BADGES[it.code]?.first ?: "∅", fontSize = 30.sp, color = Muted)
                             }
                         } else if (tab == 0) {
                             FramedAvatar(vm.userId, vm.avatarVersion, vm.displayName, 64.dp, it.code)
@@ -399,11 +429,10 @@ fun CosmeticsScreen(vm: AppViewModel, nav: Nav) {
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        stringResource(
-                            when (tab) { 0 -> FRAME_NAMES[it.code]; 1 -> BG_NAMES[it.code]; else -> BADGES[it.code]?.second } ?: R.string.frame_none,
-                        ),
+                        cosName(tab, it.code),
                         color = if (selected) Cyan else Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, textAlign = TextAlign.Center,
                     )
+                    it.month?.let { m -> Text("🗓 " + monthLabel(m), color = Amber, fontSize = 11.sp, maxLines = 1) }
                     if (!it.unlocked) {
                         Text(unlockHint(it), color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 2, lineHeight = 13.sp)
                         if (it.goal > 1) {
