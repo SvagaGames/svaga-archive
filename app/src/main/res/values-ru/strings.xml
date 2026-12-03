@@ -686,6 +686,11 @@
     <string name="wheel_empty">Пока нечего крутить</string>
     <string name="wheel_empty_hint">Добавь игры в «Отложено» или поменяй фильтры.</string>
     <string name="anniv_title">В этот день</string>
+    <string name="anniv_console_launch">Вышла: %1$s, %2$d</string>
+    <string name="anniv_region_jp">Япония</string>
+    <string name="anniv_region_na">Северная Америка</string>
+    <string name="anniv_region_eu">Европа</string>
+    <string name="anniv_region_ww">весь мир</string>
     <string name="anniv_years">%1$s назад</string>
     <string name="lists_title">Подборки</string>
     <string name="lists_popular">Подборки игроков</string>

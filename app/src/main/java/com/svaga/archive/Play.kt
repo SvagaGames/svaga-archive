@@ -79,14 +79,17 @@ class Play(private val vm: AppViewModel) {
     // ---------- on this day ----------
     var anniv by mutableStateOf<List<AnnivGame>>(emptyList())
         private set
+    var annivConsoles by mutableStateOf<List<AnnivConsole>>(emptyList())
+        private set
     private var annivDay: LocalDate? = null
 
     fun loadAnniv() {
         if (annivDay == LocalDate.now()) return
         run {
-            val list = api.onThisDay()
-            cache(list.map { it.game })
-            anniv = list
+            val r = api.onThisDay()
+            cache(r.games.map { it.game })
+            anniv = r.games
+            annivConsoles = r.consoles
             annivDay = LocalDate.now()
         }
     }
@@ -275,9 +278,15 @@ fun HomePlayBlock(vm: AppViewModel, nav: Nav) {
     SeasonTile(vm, nav, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
     BingoTile(vm, nav, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
     val an = play.anniv
-    if (an.isNotEmpty()) {
+    val consoles = play.annivConsoles
+    if (an.isNotEmpty() || consoles.isNotEmpty()) {
         SectionHeader(stringResource(R.string.anniv_title), Modifier.padding(top = 8.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(consoles, key = { "c" + it.name + it.region + it.year }) { c ->
+                ConsoleAnnivCard(c) {
+                    c.platformId?.let { vm.applyFilter(GameFilter(platform = it)); nav.go(Routes.CATALOG) }
+                }
+            }
             items(an, key = { it.game.id }) { a ->
                 Box {
                     PosterCard(a.game, { nav.game(a.game.id) }, status = vm.library[a.game.id]?.status, caption = a.game.year?.toString(), width = 124.dp)
@@ -292,6 +301,40 @@ fun HomePlayBlock(vm: AppViewModel, nav: Nav) {
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(lists.take(10), key = { it.id }) { l -> ListCard(vm, l, Modifier.width(240.dp)) { nav.go(Routes.list(l.id)) } }
         }
+    }
+}
+
+/** A console's launch anniversary in "On this day": logo, name, region and years. */
+@Composable
+private fun ConsoleAnnivCard(c: AnnivConsole, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val round = c.yearsAgo % 5 == 0
+    val accent = if (round) Amber else Cyan
+    val region = when (c.region) {
+        "JP" -> stringResource(R.string.anniv_region_jp)
+        "NA" -> stringResource(R.string.anniv_region_na)
+        "EU" -> stringResource(R.string.anniv_region_eu)
+        else -> stringResource(R.string.anniv_region_ww)
+    }
+    Column(
+        Modifier.width(124.dp).clip(shape)
+            .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.28f), Panel)))
+            .border(1.dp, accent.copy(alpha = 0.5f), shape).clickable(onClick = onClick).padding(10.dp),
+    ) {
+        Box(Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(12.dp)).background(Panel), contentAlignment = Alignment.Center) {
+            if (c.logo != null) {
+                coil.compose.AsyncImage(model = c.logo, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().padding(10.dp))
+            } else {
+                Text("🎮", fontSize = 40.sp)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Body(c.name, weight = FontWeight.Bold, maxLines = 2)
+        Caption(stringResource(R.string.anniv_console_launch, region, c.year), maxLines = 2)
+        Spacer(Modifier.height(6.dp))
+        Pill(stringResource(R.string.anniv_years, ctx.resources.getQuantityString(R.plurals.years_count, c.yearsAgo, c.yearsAgo)), accent, filled = true)
     }
 }
 

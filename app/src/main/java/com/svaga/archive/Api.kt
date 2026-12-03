@@ -625,6 +625,8 @@ private fun tzMinutes(): Int = TimeZone.getDefault().getOffset(System.currentTim
 
 // ---- 1.7: on this day, daily quiz, game lists ----
 data class AnnivGame(val game: Game, val yearsAgo: Int, val inLibrary: Boolean)
+data class AnnivConsole(val name: String, val region: String, val year: Int, val yearsAgo: Int, val platformId: Int?, val logo: String?)
+data class OnThisDay(val games: List<AnnivGame>, val consoles: List<AnnivConsole>)
 data class QuizGuess(val gameId: Int, val name: String)
 data class QuizState(
     val day: String, val image: String, val fx: Float, val fy: Float, val maxAttempts: Int, val attempts: Int,
@@ -1784,10 +1786,17 @@ class ApiClient(private val store: TokenStore) {
     }
 
     // ---- 1.7: on this day, daily quiz, game lists ----
-    suspend fun onThisDay(): List<AnnivGame> = io {
-        (call("GET", "/v1/onthisday").optJSONArray("items") ?: JSONArray()).objects().map {
-            AnnivGame(parseGame(it), it.optInt("yearsAgo"), it.optBoolean("inLibrary"))
-        }
+    suspend fun onThisDay(): OnThisDay = io {
+        val o = call("GET", "/v1/onthisday")
+        OnThisDay(
+            (o.optJSONArray("items") ?: JSONArray()).objects().map {
+                AnnivGame(parseGame(it), it.optInt("yearsAgo"), it.optBoolean("inLibrary"))
+            },
+            (o.optJSONArray("platforms") ?: JSONArray()).objects().map {
+                AnnivConsole(it.optString("name"), it.optString("region"), it.optInt("year"), it.optInt("yearsAgo"),
+                    if (it.has("platformId") && !it.isNull("platformId")) it.optInt("platformId") else null, it.str("logo"))
+            },
+        )
     }
 
     private fun parseQuiz(o: JSONObject): QuizState {
