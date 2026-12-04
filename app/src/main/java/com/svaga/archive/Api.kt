@@ -464,6 +464,11 @@ class TokenStore(context: Context) {
         get() = prefs.getString("refresh", null)
         set(value) { prefs.edit().putString("refresh", value).apply() }
 
+    /** One-time secret of a sign-in started in the browser (see ApiClient.oauthStartUrl). */
+    var oauthVerifier: String?
+        get() = prefs.getString("oauth_verifier", null)
+        set(value) { prefs.edit().apply { if (value == null) remove("oauth_verifier") else putString("oauth_verifier", value) }.apply() }
+
     var email: String
         get() = prefs.getString("email", "") ?: ""
         set(value) { prefs.edit().putString("email", value).apply() }
@@ -786,7 +791,7 @@ class ApiClient(private val store: TokenStore) {
     fun oauthStartUrl(provider: String): String {
         val verifier = android.util.Base64.encodeToString(ByteArray(32).also { java.security.SecureRandom().nextBytes(it) },
             android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP)
-        prefs.edit().putString("oauth_verifier", verifier).apply()
+        store.oauthVerifier = verifier
         val challenge = android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()),
             android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP)
         return "$BASE_URL/v1/auth/oauth/$provider/start?cc=$challenge"
@@ -794,11 +799,11 @@ class ApiClient(private val store: TokenStore) {
 
     suspend fun oauthExchange(code: String) = io {
         val body = JSONObject().put("code", code)
-        prefs.getString("oauth_verifier", null)?.let { body.put("verifier", it) }
+        store.oauthVerifier?.let { body.put("verifier", it) }
         try {
             saveSession(execute("POST", "/v1/auth/oauth/exchange", body, false))
         } finally {
-            prefs.edit().remove("oauth_verifier").apply()
+            store.oauthVerifier = null
         }
     }
 
