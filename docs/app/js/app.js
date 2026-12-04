@@ -5,6 +5,7 @@ import {
   STATUSES, statusName, STATUS_COLOR, levelName, achTitle, achDesc, achLook, errorText,
 } from './core.js';
 import { Spinner, ErrorBox, Empty, Chip, Cover, Avatar, GameTile, Progress } from './ui.js';
+import { Season, Bingo, Events, Quest, Predict, Friends, User } from './wave2.js';
 
 const blank = (id) => ({ id, name: `#${id}`, platforms: [], genres: [], screenshots: [], developers: [] });
 
@@ -166,6 +167,8 @@ function Catalog() {
   const [err, setErr] = useState(null);
   const sentinel = useRef(null);
   useEffect(() => { api.platforms().then((p) => setPlatforms(p.sort((x, y) => (y.games || 0) - (x.games || 0)))).catch(() => {}); }, []);
+  const pending = sessionStorage.getItem('svaga.platform');
+  if (pending) { sessionStorage.removeItem('svaga.platform'); catState.platform = Number(pending); catState.q = ''; }
   useEffect(() => {
     const h = setTimeout(() => { if (catState.q !== typed.trim()) { catState.q = typed.trim(); force((x) => x + 1); } }, 400);
     return () => clearTimeout(h);
@@ -429,13 +432,27 @@ function Settings() {
 
 // =============================== shell ===============================
 
+// all sections (sidebar on wide screens, the "More" page on phones)
 const NAV = [
   ['library', '📚', 'library'],
   ['catalog', '🔍', 'catalog'],
   ['profile', '👤', 'profile'],
   ['achievements', '🏆', 'achievements'],
+  ['season', '⭐', 'season'],
+  ['bingo', '🎱', 'bingo'],
+  ['events', '🎉', 'events'],
+  ['friends', '👥', 'friends'],
   ['settings', '⚙️', 'settings'],
 ];
+// bottom tabs on phones
+const TABS_MOBILE = [['library', '📚', 'library'], ['catalog', '🔍', 'catalog'], ['events', '🎉', 'events'], ['profile', '👤', 'profile'], ['more', '☰', 'more']];
+const MAIN_TABS = new Set(TABS_MOBILE.map((x) => x[0]));
+
+function More() {
+  return html`<div class="page narrow"><h1>${t('more')}</h1>
+    <div class="list">${NAV.filter(([k]) => !MAIN_TABS.has(k)).map(([k, icon, label]) => html`<a class="lrow big" href=${`#/${k}`}><span>${icon}</span><b class="grow">${t(label)}</b><span class="muted">›</span></a>`)}</div>
+  </div>`;
+}
 
 function App() {
   const s = useStore();
@@ -457,9 +474,18 @@ function App() {
     case 'profile': page = html`<${Profile} />`; break;
     case 'achievements': page = html`<${Achievements} />`; break;
     case 'settings': page = html`<${Settings} />`; break;
+    case 'season': page = html`<${Season} />`; break;
+    case 'bingo': page = html`<${Bingo} />`; break;
+    case 'events': page = html`<${Events} />`; break;
+    case 'quest': page = html`<${Quest} key=${route.arg} id=${route.arg} />`; break;
+    case 'predict': page = html`<${Predict} key=${route.arg} id=${route.arg} />`; break;
+    case 'friends': page = html`<${Friends} />`; break;
+    case 'user': page = html`<${User} key=${route.arg} id=${route.arg} />`; break;
+    case 'more': page = html`<${More} />`; break;
     default: page = html`<${Library} />`;
   }
-  const section = route.name === 'game' ? null : route.name;
+  const section = ['game', 'quest', 'predict', 'user'].includes(route.name) ? null : route.name;
+  const tabOn = (k) => section === k || (k === 'more' && section && !MAIN_TABS.has(section));
   return html`<div class="shell">
     <nav class="side">
       <${Logo} />
@@ -470,7 +496,7 @@ function App() {
     </nav>
     <main>${page}</main>
     <nav class="tabs">
-      ${NAV.map(([k, icon, label]) => html`<a class=${`tab${section === k ? ' on' : ''}`} href=${`#/${k}`}><span>${icon}</span><small>${t(label)}</small></a>`)}
+      ${TABS_MOBILE.map(([k, icon, label]) => html`<a class=${`tab${tabOn(k) ? ' on' : ''}`} href=${`#/${k}`}><span>${icon}</span><small>${t(label)}</small></a>`)}
     </nav>
     ${s.toast && html`<div class="toast">${s.toast}</div>`}
   </div>`;

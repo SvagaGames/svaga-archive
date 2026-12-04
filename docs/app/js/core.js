@@ -8,10 +8,12 @@ export const ru = () => lang.code === 'ru';
 
 function format(raw, args) {
   let i = 0;
-  return raw.replace(/%(?:(\d+)\$)?([sd%])/g, (m, n, k) => {
+  return raw.replace(/%(?:(\d+)\$)?(0?)(\d*)([sd%])/g, (m, n, zero, width, k) => {
     if (k === '%') return '%';
     const v = n ? args[Number(n) - 1] : args[i++];
-    return v === undefined ? '' : String(v);
+    if (v === undefined) return '';
+    const str = String(v);
+    return width ? str.padStart(Number(width), zero ? '0' : ' ') : str;
   });
 }
 
@@ -60,6 +62,20 @@ const T = {
     android: 'Svaga Archive для Android', windows: 'Svaga Archive для Windows',
     sync_hint: 'Данные хранятся на сервере Svaga: всё, что меняешь здесь, сразу видно в приложении на телефоне и на ПК.',
     change_photo: 'Сменить фото', remove_photo: 'Удалить фото',
+    season: 'Сезон', bingo: 'Бинго', events: 'События', friends: 'Друзья', more: 'Ещё',
+    bonus_next: '+%1$d SP через %2$d очков', bonus_got: 'бонусов получено: %1$d',
+    per_day: 'В этом сезоне за день засчитываются: пройденные игры — до %1$d, оценки — до %2$d, достижения — до %3$d, отзывы — до %4$d.',
+    feed: 'Лента', requests: 'Заявки', find: 'Найти игроков', nick_search: 'Ник игрока', type2: 'Введи хотя бы 2 буквы ника',
+    add: 'Добавить', accept: 'Принять', decline: 'Отклонить', cancel_req: 'Отменить заявку', unfriend: 'Удалить из друзей',
+    incoming: 'Входящие', outgoing: 'Исходящие', no_requests: 'Заявок нет', lib_closed: 'Игрок скрыл свою библиотеку',
+    games_n: 'игр: %1$d · пройдено: %2$d', ach_n: 'Достижений: %1$d', show_more: 'Показать ещё',
+    ev_now: 'Идут сейчас', ev_soon: 'Скоро', ev_past: 'Прошедшие', ev_none: 'Сейчас нет событий', ev_left: 'ещё %1$d дн.', ev_from: 'с %1$s',
+    ev_ended: 'завершилось %1$s', ev_tba: 'дата уточняется', ev_tasks: 'Задания', ev_tasks_n: 'заданий %1$d/%2$d', ev_rewards: 'Награды',
+    ev_players: 'Наград получили: %1$d', ev_hint: 'Засчитываются игры, пройденные, добавленные и оценённые во время события.',
+    goal_of: '%1$d из %2$d игр пройдено всем сообществом', goal_reached: 'Цель достигнута! Награду получают все, кто внёс вклад.',
+    goal_people: 'Участников: %1$d · твой вклад: %2$d', pred_lock: 'Приём прогнозов до %1$s (МСК)', pred_locked: 'Прогнозы закрыты',
+    pred_stats: 'Мои прогнозы: %1$d/%2$d · очков: %3$d · угадано: %4$d', pts: '%1$d очк.', platform_games: 'Игры этой платформы',
+    just_now: 'только что', min_ago: '%1$d мин назад', h_ago: '%1$d ч назад', d_ago: '%1$d дн. назад', rare: 'Редкое',
   },
   en: {
     library: 'Library', catalog: 'Catalog', profile: 'Profile', achievements: 'Achievements', settings: 'Settings',
@@ -84,6 +100,20 @@ const T = {
     android: 'Svaga Archive for Android', windows: 'Svaga Archive for Windows',
     sync_hint: 'Your data lives on the Svaga server: whatever you change here shows up in the phone and PC apps right away.',
     change_photo: 'Change photo', remove_photo: 'Remove photo',
+    season: 'Season', bingo: 'Bingo', events: 'Events', friends: 'Friends', more: 'More',
+    bonus_next: '+%1$d SP in %2$d points', bonus_got: 'bonuses earned: %1$d',
+    per_day: 'This season counts per day: up to %1$d completed games, %2$d ratings, %3$d achievements, %4$d reviews.',
+    feed: 'Feed', requests: 'Requests', find: 'Find players', nick_search: 'Player nickname', type2: 'Type at least 2 letters',
+    add: 'Add', accept: 'Accept', decline: 'Decline', cancel_req: 'Cancel request', unfriend: 'Remove friend',
+    incoming: 'Incoming', outgoing: 'Outgoing', no_requests: 'No requests', lib_closed: 'This player hides their library',
+    games_n: 'games: %1$d · completed: %2$d', ach_n: 'Achievements: %1$d', show_more: 'Show more',
+    ev_now: 'On now', ev_soon: 'Coming soon', ev_past: 'Finished', ev_none: 'No events right now', ev_left: '%1$d d left', ev_from: 'from %1$s',
+    ev_ended: 'ended %1$s', ev_tba: 'date TBA', ev_tasks: 'Tasks', ev_tasks_n: 'tasks %1$d/%2$d', ev_rewards: 'Rewards',
+    ev_players: 'Rewards earned by: %1$d', ev_hint: 'Games completed, added and rated during the event count.',
+    goal_of: '%1$d of %2$d games completed by the community', goal_reached: 'Goal reached! Everyone who contributed gets the reward.',
+    goal_people: 'Players: %1$d · your contribution: %2$d', pred_lock: 'Predictions close at %1$s (Moscow)', pred_locked: 'Predictions are closed',
+    pred_stats: 'My picks: %1$d/%2$d · points: %3$d · guessed: %4$d', pts: '%1$d pts', platform_games: 'Games for this platform',
+    just_now: 'just now', min_ago: '%1$d min ago', h_ago: '%1$d h ago', d_ago: '%1$d d ago', rare: 'Rare',
   },
 };
 export const t = (key, ...args) => {
@@ -230,3 +260,39 @@ export function useRoute() {
 }
 export const go = (path) => { location.hash = path; };
 export const back = () => (history.length > 1 ? history.back() : go('#/library'));
+
+// ---------- dates ----------
+export function mskDate(iso, withTime = false) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const o = { timeZone: 'Europe/Moscow', day: 'numeric', month: '2-digit', year: 'numeric' };
+  if (withTime) Object.assign(o, { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleString(ru() ? 'ru-RU' : 'en-GB', o);
+}
+export const daysLeft = (iso) => (iso ? Math.floor((new Date(iso) - Date.now()) / 86400000) : null);
+export function ago(iso) {
+  const ms = Date.now() - new Date(iso);
+  if (Number.isNaN(ms)) return '';
+  const m = Math.floor(ms / 60000);
+  if (m < 1) return t('just_now');
+  if (m < 60) return t('min_ago', m);
+  if (m < 1440) return t('h_ago', Math.floor(m / 60));
+  if (m < 43200) return t('d_ago', Math.floor(m / 1440));
+  return mskDate(iso);
+}
+export function seasonLabel(key) {
+  const y = Number(String(key).slice(0, 4));
+  if (!y) return key;
+  const part = String(key).split('-')[1];
+  if (part === 'winter') return a('pass_winter', y, (y + 1) % 100);
+  if (['spring', 'summer', 'autumn'].includes(part)) return a(`pass_${part}`, y);
+  return key;
+}
+export function rewardName(r) {
+  const nm = (k) => (has(k) ? a(k) : r.code);
+  if (r.kind === 'frame') return a('season_reward_frame', nm(`frame_${r.code}`));
+  if (r.kind === 'background' || r.kind === 'bg') return a('season_reward_bg', nm(`bg_${r.code}`));
+  if (r.kind === 'badge') return a('season_reward_badge', nm(`badge_${r.code}`));
+  return r.code;
+}

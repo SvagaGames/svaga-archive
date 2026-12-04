@@ -135,6 +135,29 @@ export const api = {
   removeFromLibrary: (id) => call('DELETE', `/v1/library/${id}`),
   playtime: () => call('GET', '/v1/me/playtime').then((o) => o.items || []),
   setHours: (id, hours) => call('PUT', `/v1/me/playtime/${id}/total`, { hours }),
+
+  // ---- season, bingo ----
+  season: () => call('GET', '/v1/season'),
+  seasonTop: (friends) => call('GET', `/v1/season/top?scope=${friends ? 'friends' : 'all'}`).then((o) => o.items || []),
+  bingo: () => call('GET', '/v1/bingo'),
+
+  // ---- friends ----
+  friends: () => call('GET', '/v1/friends'),
+  users: (text) => call('GET', `/v1/users?q=${q(text)}&offset=0`).then((o) => o.items || []),
+  friendAction(id, action) {
+    if (action === 'add') return call('POST', `/v1/friends/${id}`);
+    if (action === 'accept') return call('POST', `/v1/friends/${id}/accept`);
+    return call('DELETE', `/v1/friends/${id}`);
+  },
+  feed: (offset) => call('GET', `/v1/feed/friends?offset=${offset}`).then((o) => o.items || []),
+  publicProfile: (id) => call('GET', `/v1/users/${id}/profile`),
+
+  // ---- events ----
+  quests: () => call('GET', '/v1/quests').then((o) => o.items || []),
+  quest: (id) => call('GET', `/v1/quests/${id}`),
+  event: (id) => call('GET', `/v1/events/${id}`),
+  eventVisit: (id) => call('POST', `/v1/events/${id}/visit`).catch(() => {}),
+  predict: (id, cat, nominee) => (nominee ? call('PUT', `/v1/events/${id}/predictions/${cat}`, { nomineeId: nominee }) : call('DELETE', `/v1/events/${id}/predictions/${cat}`)),
 };
 
 export const avatarUrl = (id, v) => `${BASE}/v1/users/${id}/avatar?v=${v}`;
