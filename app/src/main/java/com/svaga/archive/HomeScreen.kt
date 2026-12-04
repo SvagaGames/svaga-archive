@@ -85,6 +85,7 @@ fun HomeScreen(vm: AppViewModel, nav: Nav, openLibrary: (String) -> Unit, openCa
                     })
                 }
                 SvChip(stringResource(R.string.platforms_screen), false, { nav.go(Routes.PLATFORMS) }, accent = Amber)
+                SvChip("🎉 " + stringResource(R.string.evq_hub_title), false, { nav.go(Routes.QUESTS) }, accent = Amber)
                 SvChip("🧸 " + stringResource(R.string.child_title), false, { nav.go(Routes.CHILDHOOD) }, accent = Pink)
             }
         }

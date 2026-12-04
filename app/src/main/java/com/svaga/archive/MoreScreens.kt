@@ -326,6 +326,8 @@ fun notificationText(n: NotificationItem): String {
         "invite_joined" -> stringResource(R.string.n_invite_joined, name)
         "season_bonus" -> stringResource(R.string.n_season_bonus, n.payload.optInt("sp"))
         "monthly_drop" -> stringResource(R.string.n_monthly_drop, n.payload.optString(if (java.util.Locale.getDefault().language == "ru") "name" else "nameEn"), n.payload.optInt("from"), n.payload.optInt("to"))
+        "event_achievement" -> stringResource(R.string.n_event_achievement, n.payload.optString("emoji"), n.payload.optString(if (isRussian()) "title" else "titleEn").ifBlank { n.payload.optString("title") })
+        "quest_start" -> stringResource(R.string.n_quest_start, n.payload.optString("emoji"), n.payload.optString(if (isRussian()) "title" else "titleEn").ifBlank { n.payload.optString("title") })
         "friend_declined" -> stringResource(R.string.n_friend_declined, name)
         "comment_like" -> stringResource(R.string.n_comment_like, name)
         "release" -> stringResource(R.string.n_release, name)
@@ -360,6 +362,7 @@ fun NotificationsScreen(vm: AppViewModel, nav: Nav) {
                     "anniversary", "release", "release_soon", "comeback" -> Icons.Filled.DateRange to Amber
                     "bingo_line", "bingo_full" -> Icons.Filled.Star to Green
                     "season_level", "season_start" -> Icons.Filled.Star to Purple
+                    "event_achievement", "quest_start" -> Icons.Filled.Star to Amber
                     else -> Icons.Filled.Person to Cyan
                 }
                 Row(
@@ -371,6 +374,14 @@ fun NotificationsScreen(vm: AppViewModel, nav: Nav) {
                                 "message" -> n.payload.optString("userId").takeIf { it.isNotEmpty() }?.let { nav.go(Routes.chat(it)) }
                                 "achievement", "level_up" -> nav.go(Routes.ACHIEVEMENTS)
                                 "monthly_drop" -> nav.go(Routes.LEVELS)
+                                "event_achievement", "quest_start" -> {
+                                    val ev = n.payload.optString("event")
+                                    when {
+                                        ev.isEmpty() -> nav.go(Routes.EVENT_ACH)
+                                        ev.startsWith("tga") || ev.startsWith("sgf") -> nav.go(Routes.event(ev))
+                                        else -> nav.go(Routes.quest(ev))
+                                    }
+                                }
                                 "friend_request", "friend_accepted", "friend_declined", "invite_joined" -> {
                                     val uid = n.payload.optString("userId")
                                     if (uid.isNotEmpty()) nav.user(uid)

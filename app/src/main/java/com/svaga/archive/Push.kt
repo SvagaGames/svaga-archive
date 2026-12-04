@@ -42,7 +42,8 @@ object Push {
         "release", "release_soon" -> "releases"
         "achievement", "level_up" -> "achievements"
         "season_level", "season_start", "bingo_line", "bingo_full", "season_bonus" -> "season"
-        "monthly_drop" -> "news"
+        "monthly_drop", "quest_start" -> "news"
+        "event_achievement" -> "achievements"
         "comment_like", "list_like" -> "likes"
         "news" -> "news"
         else -> "reminders" // anniversary, comeback
@@ -105,6 +106,8 @@ object Push {
             "invite_joined" -> ctx.getString(R.string.n_invite_joined, name)
             "season_bonus" -> ctx.getString(R.string.n_season_bonus, p.optInt("sp"))
             "monthly_drop" -> ctx.getString(R.string.n_monthly_drop, p.optString(if (java.util.Locale.getDefault().language == "ru") "name" else "nameEn"), p.optInt("from"), p.optInt("to"))
+            "event_achievement" -> ctx.getString(R.string.n_event_achievement, p.optString("emoji"), p.optString(if (java.util.Locale.getDefault().language == "ru") "title" else "titleEn").ifBlank { p.optString("title") })
+            "quest_start" -> ctx.getString(R.string.n_quest_start, p.optString("emoji"), p.optString(if (java.util.Locale.getDefault().language == "ru") "title" else "titleEn").ifBlank { p.optString("title") })
             "comment_like" -> ctx.getString(R.string.n_comment_like, name)
             "release" -> ctx.getString(R.string.n_release, name)
             "release_soon" -> ctx.getString(R.string.n_release_soon, name)

@@ -347,15 +347,33 @@ data class NewsItem(
 
 // ---- events (The Game Awards predictions) ----
 data class EventBannerInfo(val id: String, val title: String, val subtitle: String, val lockAt: String, val ceremonyAt: String,
-    val locked: Boolean, val predicted: Int, val total: Int, val decided: Int)
-data class EventNominee(val id: String, val name: String, val studio: String?, val gameId: Int?, val picks: Int?)
+    val locked: Boolean, val predicted: Int, val total: Int, val decided: Int, val series: String = "awards")
+data class EventNominee(val id: String, val name: String, val studio: String?, val gameId: Int?, val picks: Int?, val nameEn: String = name) {
+    val label: String get() = if (isRussian()) name else nameEn
+}
 data class EventCategory(val id: String, val name: String, val nameEn: String, val points: Int, val kind: String,
     val myPick: String?, val winner: String?, val nominees: List<EventNominee>)
 data class EventScore(val predicted: Int, val total: Int, val points: Int, val guessed: Int, val decided: Int, val accuracy: Int?)
 data class EventAch(val code: String, val gold: Boolean, val title: String, val titleEn: String, val description: String,
-    val descriptionEn: String, val emoji: String, val unlockedAt: String?, val event: String = "", val eventTitle: String = "")
+    val descriptionEn: String, val emoji: String, val unlockedAt: String?, val event: String = "", val eventTitle: String = "", val eventTitleEn: String = eventTitle)
 data class EventInfo(val id: String, val title: String, val subtitle: String, val place: String, val lockAt: String, val ceremonyAt: String,
-    val locked: Boolean, val participants: Int, val categories: List<EventCategory>, val me: EventScore, val achievements: List<EventAch>)
+    val locked: Boolean, val participants: Int, val categories: List<EventCategory>, val me: EventScore, val achievements: List<EventAch>,
+    val series: String = "awards", val dateConfirmed: Boolean = true) {
+    val isShow: Boolean get() = series == "show"
+}
+
+// ---- seasonal quest events (Halloween, jubilees, community goal...) and the events list ----
+data class QuestSummary(val id: String, val kind: String, val type: String, val emoji: String, val colors: List<Long>, val title: String,
+    val titleEn: String, val subtitle: String, val subtitleEn: String, val startsAt: String?, val endsAt: String?, val phase: String,
+    val dateConfirmed: Boolean, val tasksDone: Int, val tasksTotal: Int, val achievementsGot: Int, val achievementsTotal: Int?) {
+    val name: String get() = if (isRussian()) title else titleEn
+    val sub: String get() = if (isRussian()) subtitle else subtitleEn
+}
+data class QuestTask(val id: String, val title: String, val titleEn: String, val need: Int, val have: Int, val done: Boolean)
+data class QuestGoalRow(val rank: Int, val userId: String, val name: String, val avatarVersion: Int, val badge: String?, val count: Int, val me: Boolean)
+data class QuestGoal(val target: Int, val done: Int, val people: Int, val reached: Boolean, val mine: Int, val top: List<QuestGoalRow>)
+data class QuestDetail(val summary: QuestSummary, val platformId: Int?, val players: Int, val tasks: List<QuestTask>,
+    val achievements: List<EventAch>, val goal: QuestGoal?)
 data class EventBoardRow(val userId: String, val name: String, val avatarVersion: Int, val badge: String?, val place: Int,
     val predicted: Int, val points: Int, val guessed: Int, val decided: Int, val accuracy: Int?, val me: Boolean)
 data class EventBoard(val locked: Boolean, val decided: Int, val total: Int, val items: List<EventBoardRow>, val me: EventBoardRow?)
@@ -1498,33 +1516,75 @@ class ApiClient(private val store: TokenStore) {
     // ---- events ----
     suspend fun activeEvent(): EventBannerInfo? = io {
         call("GET", "/v1/events/active").optJSONObject("event")?.let {
-            EventBannerInfo(it.optString("id"), it.optString("title"), it.optString("subtitle"), it.optString("lockAt"), it.optString("ceremonyAt"),
-                it.optBoolean("locked"), it.optInt("predicted"), it.optInt("total"), it.optInt("decided"))
+            EventBannerInfo(it.optString("id"), it.optString("title"), if (isRussian()) it.optString("subtitle") else it.optString("subtitleEn", it.optString("subtitle")),
+                it.optString("lockAt"), it.optString("ceremonyAt"),
+                it.optBoolean("locked"), it.optInt("predicted"), it.optInt("total"), it.optInt("decided"), it.optString("series", "awards"))
         }
     }
 
     private fun parseEventAch(a: JSONObject) = EventAch(
         a.optString("code"), a.optBoolean("gold"), a.optString("title"), a.optString("titleEn"), a.optString("description"),
         a.optString("descriptionEn"), a.optString("emoji", "🏅"), a.str("unlockedAt"), a.optString("event"), a.optString("eventTitle"),
+        a.optString("eventTitleEn", a.optString("eventTitle")),
     )
 
     suspend fun event(id: String): EventInfo = io {
         val o = call("GET", "/v1/events/$id")
         val me = o.optJSONObject("me") ?: JSONObject()
         EventInfo(
-            o.optString("id"), o.optString("title"), o.optString("subtitle"), o.optString("place"), o.optString("lockAt"), o.optString("ceremonyAt"),
+            o.optString("id"), o.optString("title"), if (isRussian()) o.optString("subtitle") else o.optString("subtitleEn", o.optString("subtitle")),
+            o.optString("place"), o.optString("lockAt"), o.optString("ceremonyAt"),
             o.optBoolean("locked"), o.optInt("participants"),
             (o.optJSONArray("categories") ?: JSONArray()).objects().map { c ->
                 EventCategory(
                     c.optString("id"), c.optString("name"), c.optString("nameEn"), c.optInt("points"), c.optString("kind"),
                     c.str("myPick"), c.str("winner"),
                     (c.optJSONArray("nominees") ?: JSONArray()).objects().map { n ->
-                        EventNominee(n.optString("id"), n.optString("name"), n.str("studio"), n.intOrNull("gameId"), n.intOrNull("picks"))
+                        EventNominee(n.optString("id"), n.optString("name"), n.str("studio"), n.intOrNull("gameId"), n.intOrNull("picks"),
+                            n.optString("nameEn", n.optString("name")))
                     },
                 )
             },
             EventScore(me.optInt("predicted"), me.optInt("total"), me.optInt("points"), me.optInt("guessed"), me.optInt("decided"), me.intOrNull("accuracy")),
             (o.optJSONArray("achievements") ?: JSONArray()).objects().map { parseEventAch(it) },
+            o.optString("series", "awards"), o.optBoolean("dateConfirmed", true),
+        )
+    }
+
+    suspend fun setEventSchedule(id: String, lockAtIso: String) = io {
+        call("PUT", "/v1/events/$id/schedule", JSONObject().put("lockAt", lockAtIso)); Unit
+    }
+
+    private fun parseQuestSummary(o: JSONObject): QuestSummary {
+        val colors = (o.optJSONArray("colors") ?: JSONArray()).let { a ->
+            (0 until a.length()).mapNotNull { i -> runCatching { 0xFF000000L or a.optString(i).removePrefix("#").toLong(16) }.getOrNull() }
+        }.ifEmpty { listOf(0xFF4F7CFFL, 0xFFB98BFFL) }
+        return QuestSummary(
+            o.optString("id"), o.optString("kind"), o.optString("type"), o.optString("emoji", "🎉"), colors,
+            o.optString("title"), o.optString("titleEn", o.optString("title")), o.optString("subtitle"), o.optString("subtitleEn", o.optString("subtitle")),
+            o.str("startsAt"), o.str("endsAt"), o.optString("phase"), o.optBoolean("dateConfirmed", true),
+            o.optInt("tasksDone"), o.optInt("tasksTotal"), o.optInt("achievementsGot"), o.intOrNull("achievementsTotal"),
+        )
+    }
+
+    suspend fun quests(): List<QuestSummary> = io {
+        (call("GET", "/v1/quests").optJSONArray("items") ?: JSONArray()).objects().map { parseQuestSummary(it) }
+    }
+
+    suspend fun quest(id: String): QuestDetail = io {
+        val o = call("GET", "/v1/quests/$id")
+        QuestDetail(
+            parseQuestSummary(o), o.intOrNull("platformId"), o.optInt("players"),
+            (o.optJSONArray("tasks") ?: JSONArray()).objects().map {
+                QuestTask(it.optString("id"), it.optString("title"), it.optString("titleEn"), it.optInt("need"), it.optInt("have"), it.optBoolean("done"))
+            },
+            (o.optJSONArray("achievements") ?: JSONArray()).objects().map { parseEventAch(it) },
+            o.optJSONObject("goal")?.let { g ->
+                QuestGoal(g.optInt("target"), g.optInt("done"), g.optInt("people"), g.optBoolean("reached"), g.optInt("mine"),
+                    (g.optJSONArray("top") ?: JSONArray()).objects().map { x ->
+                        QuestGoalRow(x.optInt("rank"), x.optString("userId"), x.optString("name"), x.optInt("avatarVersion"), x.str("badge"), x.optInt("count"), x.optBoolean("me"))
+                    })
+            },
         )
     }
 

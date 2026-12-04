@@ -86,13 +86,13 @@ fun EventBanner(vm: AppViewModel, nav: Nav, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(22.dp)
     Column(
         modifier.fillMaxWidth().clip(shape)
-            .background(Brush.linearGradient(listOf(Color(0xFF3A2A0A), Color(0xFF1A1E2B), Panel)))
+            .background(Brush.linearGradient(listOf(if (e.series == "show") Color(0xFF3A0F2A) else Color(0xFF3A2A0A), Color(0xFF1A1E2B), Panel)))
             .border(1.dp, GoldFrame.copy(alpha = 0.6f), shape)
             .clickable { nav.go(Routes.event(e.id)) }
             .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("🏆", fontSize = 36.sp)
+            Text(if (e.series == "show") "🎬" else "🏆", fontSize = 36.sp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Body(e.title, weight = FontWeight.Bold, maxLines = 1)
@@ -102,7 +102,7 @@ fun EventBanner(vm: AppViewModel, nav: Nav, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!e.locked) {
-                Pill(stringResource(R.string.ev_until_badge), Orange, filled = true)
+                Pill(stringResource(if (e.series == "show") R.string.evs_open_badge else R.string.ev_until_badge), Orange, filled = true)
                 untilText(e.lockAt, now)?.let { Pill(it, Cyan) }
             } else if (e.decided < e.total) {
                 Pill(stringResource(R.string.ev_locked_badge), LockedGray, filled = true, icon = Icons.Filled.Lock)
@@ -185,10 +185,11 @@ fun EventScreen(vm: AppViewModel, nav: Nav, id: String) {
     LaunchedEffect(tab) { if (tab == 3) st.loadBoard() }
     val e = st.info
     Column(Modifier.fillMaxSize().background(Bg)) {
-        TopBar(e?.title ?: "The Game Awards", nav::back, subtitle = stringResource(R.string.ev_topbar_sub))
+        val show = e?.isShow == true || id.startsWith("sgf")
+        TopBar(e?.title ?: "", nav::back, subtitle = stringResource(if (show) R.string.evs_topbar_sub else R.string.ev_topbar_sub))
         UnderlineTabs(
             listOf(
-                stringResource(R.string.ev_tab_event), stringResource(R.string.ev_tab_nominations), stringResource(R.string.ev_tab_mine),
+                stringResource(R.string.ev_tab_event), stringResource(if (show) R.string.evs_tab_questions else R.string.ev_tab_nominations), stringResource(R.string.ev_tab_mine),
                 stringResource(R.string.ev_tab_board), stringResource(R.string.ev_tab_results), stringResource(R.string.ev_tab_ach),
             ),
             tab, { tab = it },
@@ -198,7 +199,7 @@ fun EventScreen(vm: AppViewModel, nav: Nav, id: String) {
             e == null && st.error -> ErrorState(stringResource(R.string.err_network), { scope.launch { st.load() } })
             e == null -> LoadingBox()
             else -> when (tab) {
-                0 -> EventOverview(e) { first ->
+                0 -> EventOverview(vm, e, { scope.launch { st.load() } }) { first ->
                     tab = 1
                     open = first
                 }
@@ -217,31 +218,42 @@ fun EventScreen(vm: AppViewModel, nav: Nav, id: String) {
 }
 
 @Composable
-private fun EventOverview(e: EventInfo, onStart: (String?) -> Unit) {
+private fun EventOverview(vm: AppViewModel, e: EventInfo, onChanged: () -> Unit, onStart: (String?) -> Unit) {
     val now = rememberNow()
+    val show = e.isShow
+    var dateDialog by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
         Column(
             Modifier.fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(24.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFF4A3510), Color(0xFF1A1E2B))))
+                .background(Brush.verticalGradient(listOf(if (show) Color(0xFF4A1030) else Color(0xFF4A3510), Color(0xFF1A1E2B))))
                 .border(1.dp, GoldFrame.copy(alpha = 0.7f), RoundedCornerShape(24.dp))
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("🏆", fontSize = 56.sp)
+            Text(if (show) "🎬" else "🏆", fontSize = 56.sp)
             Text(e.title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
             Text(e.subtitle, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp)
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!e.locked) {
-                    Pill(stringResource(R.string.ev_until_badge), Orange, filled = true)
+                if (!e.dateConfirmed) {
+                    Pill(stringResource(R.string.evs_date_tba), Orange, filled = true)
+                } else if (!e.locked) {
+                    Pill(stringResource(if (show) R.string.evs_open_badge else R.string.ev_until_badge), Orange, filled = true)
                     untilText(e.lockAt, now)?.let { Pill(it, Cyan, filled = true) }
                 } else {
                     Pill(stringResource(R.string.ev_locked_badge), LockedGray, filled = true, icon = Icons.Filled.Lock)
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Caption(stringResource(R.string.ev_ceremony, mskTime(e.ceremonyAt), e.place), color = Color.White.copy(alpha = 0.8f), maxLines = 3)
-            Caption(stringResource(R.string.ev_lock_at, mskTime(e.lockAt)), color = Color.White.copy(alpha = 0.8f), maxLines = 2)
+            if (e.dateConfirmed) {
+                Caption(stringResource(if (show) R.string.evs_show_at else R.string.ev_ceremony, mskTime(e.ceremonyAt), e.place), color = Color.White.copy(alpha = 0.8f), maxLines = 3)
+                Caption(stringResource(R.string.ev_lock_at, mskTime(e.lockAt)), color = Color.White.copy(alpha = 0.8f), maxLines = 2)
+            } else {
+                Caption(stringResource(R.string.evs_date_tba_hint), color = Color.White.copy(alpha = 0.8f), maxLines = 3)
+            }
+        }
+        if (vm.role == "creator" && show) {
+            SvButton(stringResource(R.string.evs_set_date), { dateDialog = true }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), kind = BtnKind.Secondary)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatTile("${e.me.predicted}/${e.me.total}", stringResource(R.string.ev_stat_mine), Modifier.weight(1f), accent = Cyan)
@@ -259,19 +271,64 @@ private fun EventOverview(e: EventInfo, onStart: (String?) -> Unit) {
         }
         SectionHeader(stringResource(R.string.ev_rules_title), Modifier.padding(top = 14.dp))
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(R.string.ev_rule_1, R.string.ev_rule_2, R.string.ev_rule_3, R.string.ev_rule_4, R.string.ev_rule_5, R.string.ev_rule_6).forEach {
+            (if (show) listOf(R.string.evs_rule_1, R.string.evs_rule_2, R.string.evs_rule_3, R.string.ev_rule_5, R.string.evs_rule_5)
+            else listOf(R.string.ev_rule_1, R.string.ev_rule_2, R.string.ev_rule_3, R.string.ev_rule_4, R.string.ev_rule_5, R.string.ev_rule_6)).forEach {
                 Body("• " + stringResource(it), size = 14.sp, maxLines = 4)
             }
         }
         SectionHeader(stringResource(R.string.ev_points_title), Modifier.padding(top = 14.dp))
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Body(stringResource(R.string.ev_points_goty), size = 14.sp, maxLines = 3)
-            Body(stringResource(R.string.ev_points_voice), size = 14.sp, maxLines = 3)
-            Body(stringResource(R.string.ev_points_craft), size = 14.sp, maxLines = 3)
-            Body(stringResource(R.string.ev_points_other), size = 14.sp, maxLines = 3)
+            if (show) {
+                Body(stringResource(R.string.evs_points), size = 14.sp, maxLines = 4)
+            } else {
+                Body(stringResource(R.string.ev_points_goty), size = 14.sp, maxLines = 3)
+                Body(stringResource(R.string.ev_points_voice), size = 14.sp, maxLines = 3)
+                Body(stringResource(R.string.ev_points_craft), size = 14.sp, maxLines = 3)
+                Body(stringResource(R.string.ev_points_other), size = 14.sp, maxLines = 3)
+            }
             Caption(stringResource(R.string.ev_points_max, e.categories.sumOf { it.points }), maxLines = 3)
         }
     }
+    if (dateDialog) ShowDateDialog(vm, e, onDone = { dateDialog = false; onChanged() }, onDismiss = { dateDialog = false })
+}
+
+/** The Creator enters the show's start (Moscow time) once it is announced. */
+@Composable
+private fun ShowDateDialog(vm: AppViewModel, e: EventInfo, onDone: () -> Unit, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
+    val msk = ZoneId.of("Europe/Moscow")
+    var text by remember { mutableStateOf(instantOf(e.lockAt)?.let { fmt.withZone(msk).format(it) } ?: "") }
+    var bad by remember { mutableStateOf(false) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Panel,
+        title = { Body(stringResource(R.string.evs_set_date), weight = FontWeight.Bold) },
+        text = {
+            Column {
+                Caption(stringResource(R.string.evs_set_date_hint), maxLines = 4)
+                Spacer(Modifier.height(8.dp))
+                SvField(text, { text = it; bad = false }, "ДД.ММ.ГГГГ ЧЧ:ММ")
+                if (bad) Caption(stringResource(R.string.evs_set_date_bad), color = Red)
+            }
+        },
+        confirmButton = {
+            SvButton(stringResource(R.string.save), {
+                val t = runCatching { java.time.LocalDateTime.parse(text.trim(), fmt).atZone(msk).toInstant() }.getOrNull()
+                if (t == null) bad = true else scope.launch {
+                    try {
+                        vm.api.setEventSchedule(e.id, t.toString())
+                        onDone()
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (ex: Exception) {
+                        vm.handle(ex)
+                    }
+                }
+            })
+        },
+        dismissButton = { SvButton(stringResource(R.string.cancel), onDismiss, kind = BtnKind.Secondary) },
+    )
 }
 
 @Composable
@@ -282,7 +339,7 @@ private fun NomineeCover(vm: AppViewModel, n: EventNominee, kind: String, size: 
     } else {
         Box(Modifier.width(size).aspectRatio(0.75f).clip(RoundedCornerShape(8.dp)).background(Panel2), contentAlignment = Alignment.Center) {
             Text(
-                when (kind) { "person" -> "🎤"; "team" -> "🎮"; "adaptation" -> "🎬"; "ugc" -> "🛠️"; else -> "🕹️" },
+                when (kind) { "person" -> "🎤"; "team" -> "🎮"; "adaptation" -> "🎬"; "ugc" -> "🛠️"; "option" -> "❔"; else -> "🕹️" },
                 fontSize = 22.sp,
             )
         }
@@ -313,7 +370,7 @@ private fun NominationsTab(vm: AppViewModel, e: EventInfo, onOpen: (String) -> U
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Body(catName(c), weight = FontWeight.SemiBold, maxLines = 2)
-                        Caption(pick?.name ?: stringResource(R.string.ev_not_picked), color = if (pick != null) Cyan else Muted, maxLines = 1)
+                        Caption(pick?.label ?: stringResource(R.string.ev_not_picked), color = if (pick != null) Cyan else Muted, maxLines = 1)
                     }
                     Pill("${c.points}", GoldFrame)
                     if (e.locked) {
@@ -366,7 +423,7 @@ private fun CategorySheet(vm: AppViewModel, e: EventInfo, c: EventCategory, onPi
                         NomineeCover(vm, n, c.kind)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Body(n.name, weight = FontWeight.SemiBold, maxLines = 2)
+                            Body(n.label, weight = FontWeight.SemiBold, maxLines = 2)
                             n.studio?.let { Caption(it, maxLines = 2) }
                             if (won) Caption(stringResource(R.string.ev_winner), color = GoldFrame)
                         }
@@ -421,8 +478,8 @@ private fun MyPicksTab(vm: AppViewModel, e: EventInfo, onOpen: (String) -> Unit)
             ) {
                 Column(Modifier.weight(1f)) {
                     Caption(catName(c), maxLines = 1)
-                    Body(pick?.name ?: stringResource(R.string.ev_not_picked), size = 15.sp, weight = FontWeight.SemiBold, color = if (pick == null) Muted else Ink, maxLines = 2)
-                    if (miss) Caption(stringResource(R.string.ev_won_instead, c.nominees.firstOrNull { it.id == c.winner }?.name ?: ""), color = Red, maxLines = 2)
+                    Body(pick?.label ?: stringResource(R.string.ev_not_picked), size = 15.sp, weight = FontWeight.SemiBold, color = if (pick == null) Muted else Ink, maxLines = 2)
+                    if (miss) Caption(stringResource(R.string.ev_won_instead, c.nominees.firstOrNull { it.id == c.winner }?.label ?: ""), color = Red, maxLines = 2)
                 }
                 when {
                     hit -> Pill("+${c.points}", GoldFrame, filled = true)
@@ -490,7 +547,7 @@ private fun BoardTab(vm: AppViewModel, nav: Nav, st: EventState) {
         ConfirmDialog(
             stringResource(R.string.ev_peek_title, p.name),
             e?.categories?.joinToString("\n") { c ->
-                val n = c.nominees.firstOrNull { it.id == p.picks[c.id] }?.name ?: "—"
+                val n = c.nominees.firstOrNull { it.id == p.picks[c.id] }?.label ?: "—"
                 val mark = when { c.winner == null -> ""; c.winner == p.picks[c.id] -> " ✓"; else -> " ✗" }
                 "${catName(c)}: $n$mark"
             } ?: "",
@@ -536,7 +593,7 @@ private fun ResultsTab(vm: AppViewModel, st: EventState, e: EventInfo) {
                     ) {
                         Text(if (won) "🏆" else if (c.myPick == n.id) "•" else " ", fontSize = 16.sp, modifier = Modifier.width(26.dp))
                         Column(Modifier.weight(1f)) {
-                            Body(n.name, size = 14.sp, weight = if (won) FontWeight.Bold else FontWeight.Normal, color = if (won) GoldFrame else Ink, maxLines = 1)
+                            Body(n.label, size = 14.sp, weight = if (won) FontWeight.Bold else FontWeight.Normal, color = if (won) GoldFrame else Ink, maxLines = 1)
                             if (n.picks != null) {
                                 ProgressLine((n.picks.toFloat() / total), if (won) GoldFrame else Cyan.copy(alpha = 0.5f), Modifier.padding(top = 2.dp))
                             }
@@ -550,7 +607,7 @@ private fun ResultsTab(vm: AppViewModel, st: EventState, e: EventInfo) {
     }
     confirm?.let { (c, n) ->
         ConfirmDialog(
-            if (n != null) stringResource(R.string.ev_set_winner, n.name) else stringResource(R.string.ev_clear_winner),
+            if (n != null) stringResource(R.string.ev_set_winner, n.label) else stringResource(R.string.ev_clear_winner),
             catName(c),
             { scope.launch { st.setWinner(c.id, n?.id) }; confirm = null },
             { confirm = null },
@@ -564,31 +621,34 @@ fun EventAchievementsList(items: List<EventAch>, modifier: Modifier = Modifier, 
     LazyColumn(modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         header?.let { item { Caption(it, maxLines = 4) } }
         if (items.isEmpty()) item { EmptyState(stringResource(R.string.ev_ach_empty)) }
-        items(items, key = { it.event + it.code }) { a ->
-            val got = a.unlockedAt != null
-            val frame = if (a.gold) GoldFrame else Cyan
-            val shape = RoundedCornerShape(18.dp)
-            Row(
-                Modifier.fillMaxWidth().alpha(if (got) 1f else 0.55f).clip(shape)
-                    .background(if (got && a.gold) GoldFrame.copy(alpha = 0.10f) else Panel)
-                    .border(if (a.gold) 2.dp else 1.dp, if (got) frame else Stroke, shape).padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier.size(48.dp).clip(CircleShape).background(Panel2).border(2.dp, if (got) frame else Faint, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (got) Text(a.emoji, fontSize = 22.sp) else Icon(Icons.Filled.Lock, null, tint = Faint, modifier = Modifier.size(20.dp))
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Body(if (isRussian()) a.title else a.titleEn, weight = FontWeight.SemiBold, maxLines = 1)
-                    Caption(if (isRussian()) a.description else a.descriptionEn, maxLines = 2)
-                    if (a.eventTitle.isNotBlank()) Caption(a.eventTitle, color = frame, maxLines = 1)
-                }
-                if (a.gold) Pill(stringResource(R.string.ev_ach_rare), GoldFrame, filled = got)
-            }
+        items(items, key = { it.event + it.code }) { a -> EventAchRow(a) }
+    }
+}
+
+@Composable
+fun EventAchRow(a: EventAch) {
+    val got = a.unlockedAt != null
+    val frame = if (a.gold) GoldFrame else Cyan
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        Modifier.fillMaxWidth().alpha(if (got) 1f else 0.55f).clip(shape)
+            .background(if (got && a.gold) GoldFrame.copy(alpha = 0.10f) else Panel)
+            .border(if (a.gold) 2.dp else 1.dp, if (got) frame else Stroke, shape).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).background(Panel2).border(2.dp, if (got) frame else Faint, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (got) Text(a.emoji, fontSize = 22.sp) else Icon(Icons.Filled.Lock, null, tint = Faint, modifier = Modifier.size(20.dp))
         }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Body(if (isRussian()) a.title else a.titleEn, weight = FontWeight.SemiBold, maxLines = 1)
+            Caption(if (isRussian()) a.description else a.descriptionEn, maxLines = 2)
+            if (a.eventTitle.isNotBlank()) Caption(if (isRussian()) a.eventTitle else a.eventTitleEn, color = frame, maxLines = 1)
+        }
+        if (a.gold) Pill(stringResource(R.string.ev_ach_rare), GoldFrame, filled = got)
     }
 }
 
@@ -598,7 +658,9 @@ fun EventAchievementsScreen(vm: AppViewModel, nav: Nav) {
     var list by remember { mutableStateOf<List<EventAch>?>(null) }
     LaunchedEffect(Unit) { list = runCatching { vm.api.eventAchievements() }.getOrDefault(emptyList()) }
     Column(Modifier.fillMaxSize().background(Bg)) {
-        TopBar(stringResource(R.string.ev_ach_profile_title), nav::back, subtitle = "Svaga Archive Awards Predictions")
+        TopBar(stringResource(R.string.ev_ach_profile_title), nav::back, subtitle = stringResource(R.string.evq_ach_sub)) {
+            SvChip(stringResource(R.string.evq_all_events), false, { nav.go(Routes.QUESTS) }, accent = Amber)
+        }
         val l = list
         if (l == null) LoadingBox() else EventAchievementsList(l, Modifier.fillMaxSize(), header = stringResource(R.string.ev_ach_profile_hint))
     }

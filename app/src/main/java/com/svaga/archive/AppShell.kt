@@ -178,6 +178,8 @@ object Routes {
     const val YEAR = "year"
     const val USER_GAMES = "user_games"
     const val EVENT_ACH = "event_achievements"
+    const val QUESTS = "quests"
+    fun quest(id: String) = "quest/$id"
     fun event(id: String) = "event/$id"
     fun news(id: Long) = "news/$id"
     fun series(id: Int) = "series/$id"
@@ -266,6 +268,10 @@ fun MainNav(vm: AppViewModel) {
         composable(Routes.YEAR) { YearScreen(vm, nav) }
         composable(Routes.USER_GAMES) { UserGamesQueueScreen(vm, nav) }
         composable(Routes.EVENT_ACH) { EventAchievementsScreen(vm, nav) }
+        composable(Routes.QUESTS) { EventsHubScreen(vm, nav) }
+        composable("quest/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
+            QuestScreen(vm, nav, e.arguments?.getString("id") ?: "")
+        }
         composable("event/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
             EventScreen(vm, nav, e.arguments?.getString("id") ?: "tga2026")
         }
