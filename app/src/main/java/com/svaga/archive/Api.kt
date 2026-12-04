@@ -296,6 +296,8 @@ data class RuTranslation(
 
 data class IdentityItem(val provider: String, val name: String?, val email: String?)
 
+data class DeviceStart(val code: String, val pollToken: String, val interval: Int, val expiresIn: Int)
+
 data class IdentitiesResult(val hasPassword: Boolean, val available: List<String>, val items: List<IdentityItem>, val paused: List<String> = emptyList())
 
 data class AdminUser(
@@ -794,6 +796,26 @@ class ApiClient(private val store: TokenStore) {
             t
         }
         execute("POST", "/v1/auth/oauth/yandex/jwt", JSONObject().put("state", state).put("jwt", jwt), false)
+    }
+
+    // ---- Telegram: the phone shows a code, the Svaga Archive bot in Telegram confirms it ----
+    /** The bot's @name when Telegram is on at the server, else null. */
+    suspend fun telegramBot(): String? = io {
+        val o = execute("GET", "/v1/telegram/info", null, false)
+        if (o.optBoolean("enabled")) o.str("bot") else null
+    }
+
+    suspend fun deviceStart(name: String): DeviceStart = io {
+        val o = execute("POST", "/v1/auth/device/start", JSONObject().put("name", name), false)
+        DeviceStart(o.getString("code"), o.getString("pollToken"), o.optInt("interval", 3), o.optInt("expiresIn", 600))
+    }
+
+    /** "pending", "expired" or "ok" (then the session is saved). */
+    suspend fun devicePoll(pollToken: String): String = io {
+        val o = execute("POST", "/v1/auth/device/poll", JSONObject().put("pollToken", pollToken), false)
+        val st = o.optString("status", "pending")
+        if (st == "ok") saveSession(o)
+        st
     }
 
     /** Confirms a sign-in on the PC app by the code it shows; returns the PC's name. */

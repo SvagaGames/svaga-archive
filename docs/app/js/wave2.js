@@ -140,11 +140,11 @@ function EventAch({ x }) {
 
 export function Quest({ id }) {
   const [d, err, retry] = useLoad(() => api.quest(id), [id]);
-  if (!d) return html`<div class="page"><button class="btn sec small" onClick=${back}>← ${t('back')}</button>${err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`}</div>`;
+  if (!d) return html`<div class="page"><button class="btn sec small pgback" onClick=${back}>← ${t('back')}</button>${err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`}</div>`;
   const g = d.goal;
   return html`<div class="page two">
     <div>
-      <button class="btn sec small" onClick=${back}>← ${t('back')}</button>
+      <button class="btn sec small pgback" onClick=${back}>← ${t('back')}</button>
       <div class="hero" style=${`--h1:${hex(d.colors?.[0])};--h2:${hex(d.colors?.[1] || d.colors?.[0])}`}>
         <span class="big-emoji">${d.emoji}</span><h1>${qt(d, 'title')}</h1><p>${qt(d, 'subtitle')}</p>
         <div class="row gap wrap"><span class="pill">${d.phase === 'active' ? t('ev_left', Math.max(0, daysLeft(d.endsAt) ?? 0)) : d.phase === 'upcoming' ? t('ev_from', mskDate(d.startsAt)) : t('ev_ended', mskDate(d.endsAt))}</span>
@@ -171,7 +171,7 @@ export function Predict({ id }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => { api.eventVisit(id); }, [id]);
   useEffect(() => { if (e) fillGames(e.categories.flatMap((c) => c.nominees.map((n) => n.gameId))).then(() => setLocal((l) => ({ ...l }))); }, [e]);
-  if (!e) return html`<div class="page"><button class="btn sec small" onClick=${back}>← ${t('back')}</button>${err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`}</div>`;
+  if (!e) return html`<div class="page"><button class="btn sec small pgback" onClick=${back}>← ${t('back')}</button>${err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`}</div>`;
   const pickOf = (c) => (c.id in local ? local[c.id] : c.myPick);
   const choose = async (c, n) => {
     if (e.locked || busy) return;
@@ -184,7 +184,7 @@ export function Predict({ id }) {
   const me = e.me || {};
   return html`<div class="page two">
     <div>
-      <button class="btn sec small" onClick=${back}>← ${t('back')}</button>
+      <button class="btn sec small pgback" onClick=${back}>← ${t('back')}</button>
       <div class="hero" style=${`--h1:${e.series === 'show' ? '#FF5A6A' : '#FFC94D'};--h2:#3A2A0A`}>
         <span class="big-emoji">${e.series === 'show' ? '🎬' : '🏆'}</span><h1>${e.title}</h1><p>${qt(e, 'subtitle')}</p>
         <p class="small">${e.dateConfirmed === false || !mskDate(e.lockAt) ? t('ev_tba') : e.locked ? t('pred_locked') : t('pred_lock', mskDate(e.lockAt, true))}</p>
@@ -306,11 +306,11 @@ export function User({ id }) {
   const [p, err, retry] = useLoad(() => api.publicProfile(id), [id, n]);
   const [tab, setTab] = useState('all');
   useEffect(() => { if (p?.library) fillGames(p.library.map((x) => x.gameId)).then(() => setN((x) => x)); }, [p]);
-  if (!p) return html`<div class="page"><button class="btn sec small" onClick=${back}>← ${t('back')}</button>${err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`}</div>`;
+  if (!p) return html`<div class="page"><button class="btn sec small pgback" onClick=${back}>← ${t('back')}</button>${err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`}</div>`;
   const lib = p.library;
   const shown = lib && lib.filter((x) => (tab === 'all' ? x.status : x.status === tab)).sort((x, y) => (y.updatedAt || '').localeCompare(x.updatedAt || ''));
   return html`<div class="page">
-    <button class="btn sec small" onClick=${back}>← ${t('back')}</button>
+    <button class="btn sec small pgback" onClick=${back}>← ${t('back')}</button>
     <div class="card row gap wrap">
       <${Avatar} id=${p.person.id} v=${p.person.avatarVersion} name=${p.person.name} size=${80} />
       <div class="grow"><h1>${p.person.name}</h1>

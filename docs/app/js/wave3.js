@@ -254,9 +254,9 @@ export function ListPage({ id }) {
   const [d, err, retry] = useLoad(() => api.gameList(id), [id, n]);
   const [, force] = useState(0);
   useEffect(() => { if (d) fillGames((d.items || []).map((x) => x.gameId)).then(() => force((x) => x + 1)); }, [d]);
-  if (!d) return html`<div class="page"><button class="btn sec small" onClick=${back}>← ${t('back')}</button>${err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`}</div>`;
+  if (!d) return html`<div class="page"><button class="btn sec small pgback" onClick=${back}>← ${t('back')}</button>${err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`}</div>`;
   return html`<div class="page">
-    <button class="btn sec small" onClick=${back}>← ${t('back')}</button>
+    <button class="btn sec small pgback" onClick=${back}>← ${t('back')}</button>
     <div class="head"><div><h1>${d.title}</h1><p class="muted small">${a('list_meta', d.owner?.name || '', d.count)}</p>${d.description && html`<p>${d.description}</p>`}</div>
       ${d.mine ? html`<button class="btn danger small" onClick=${async () => { try { await api.deleteList(d.id); back(); } catch (e) { toast(errorText(e)); } }}>${t('delete')}</button>`
         : html`<button class="btn sec small" onClick=${async () => { try { await api.likeList(d.id); setN(n + 1); } catch (e) { toast(errorText(e)); } }}>${d.liked ? '♥' : '♡'} ${d.likes}</button>`}</div>

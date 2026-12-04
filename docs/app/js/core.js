@@ -78,6 +78,18 @@ const T = {
     quiz: 'Викторина', wheel: 'Колесо', year: 'Мой год', collection: 'Коллекция', lists: 'Подборки', comments: 'Комментарии',
     notifications: 'Уведомления', cancel: 'Отмена', create_btn: 'Создать', remove_short: 'Убрать', delete: 'Удалить',
     copy_platform: 'Платформа', copy_region: 'Регион', currency: 'Валюта',
+    tg_hello: 'Привет, %1$s!', tg_unlinked: 'Этот Telegram ещё не связан с аккаунтом Svaga Archive.',
+    tg_new: 'Создать аккаунт через Telegram', tg_new_hint: 'Новый профиль с твоим именем из Telegram. Позже его можно открыть на Android, ПК и в браузере.',
+    tg_have: 'Уже есть аккаунт', tg_have_hint: 'Войди один раз — дальше Telegram будет входить в него сам.',
+    tg_tab: 'Telegram', tg_steps: '1. Нажми «Открыть Telegram».\n2. В чате с ботом Svaga Archive нажми «Старт» и «Подтвердить».',
+    tg_open: 'Открыть Telegram', tg_taken: 'Этот Telegram уже привязан к другому аккаунту Svaga Archive.',
+    tg_title: 'Telegram', tg_linked: 'Привязан: %1$s', tg_not_linked: 'Не привязан', tg_notify: 'Уведомления в Telegram',
+    tg_notify_hint: 'Бот пришлёт сообщение о новых друзьях, сообщениях, достижениях и событиях. Кнопка под ним откроет нужный экран.',
+    tg_write_denied: 'Telegram не разрешил боту писать тебе. Открой чат с ботом и нажми «Старт».',
+    tg_link_here: 'Привязать этот Telegram', tg_only_inside: 'Привязать Telegram можно в мини-приложении: открой бота Svaga Archive в Telegram и войди в этот аккаунт.',
+    approve_title: 'Войти на другом устройстве', approve_hint: 'Введи код, который показывает Svaga Archive на компьютере или в браузере.',
+    approve_btn: 'Подтвердить', approve_ok: 'Вход на устройстве «%1$s» подтверждён', approve_bad: 'Код не найден или устарел',
+    approve_ask: 'Подтвердить вход в Svaga Archive на другом устройстве (код %1$s)? Подтверждай, только если вход начал ты сам.',
     messages: 'Сообщения', news: 'Новости', flair: 'Оформление', integrations: 'Steam и RA', creator: 'Панель создателя', moderation: 'Модерация',
     write: 'Написать', cr_dups: 'Игры от игроков', cr_dups_empty: 'Новых игр от игроков нет', cr_hidden: 'Скрытые игры', cr_hidden_empty: 'Скрытых игр нет',
     cr_users: 'Игроки', cr_keep: 'Оставить', cr_merge: 'Объединить', cr_restore: 'Вернуть', cr_in_libs: 'В библиотеках: %1$d',
@@ -123,6 +135,18 @@ const T = {
     quiz: 'Quiz', wheel: 'Wheel', year: 'My year', collection: 'Collection', lists: 'Lists', comments: 'Comments',
     notifications: 'Notifications', cancel: 'Cancel', create_btn: 'Create', remove_short: 'Remove', delete: 'Delete',
     copy_platform: 'Platform', copy_region: 'Region', currency: 'Currency',
+    tg_hello: 'Hi, %1$s!', tg_unlinked: 'This Telegram account is not linked to Svaga Archive yet.',
+    tg_new: 'Create an account with Telegram', tg_new_hint: 'A new profile with your Telegram name. Later you can open it on Android, PC and the web.',
+    tg_have: 'I already have an account', tg_have_hint: 'Sign in once — after that Telegram signs you in by itself.',
+    tg_tab: 'Telegram', tg_steps: '1. Tap “Open Telegram”.\n2. In the Svaga Archive bot chat tap “Start” and “Confirm”.',
+    tg_open: 'Open Telegram', tg_taken: 'This Telegram account is already linked to another Svaga Archive account.',
+    tg_title: 'Telegram', tg_linked: 'Linked: %1$s', tg_not_linked: 'Not linked', tg_notify: 'Notifications in Telegram',
+    tg_notify_hint: 'The bot will message you about new friends, messages, achievements and events. The button under it opens the right screen.',
+    tg_write_denied: 'Telegram did not let the bot write to you. Open the bot chat and tap “Start”.',
+    tg_link_here: 'Link this Telegram', tg_only_inside: 'Telegram is linked in the Mini App: open the Svaga Archive bot in Telegram and sign in to this account.',
+    approve_title: 'Sign in on another device', approve_hint: 'Enter the code Svaga Archive shows on the computer or in the browser.',
+    approve_btn: 'Confirm', approve_ok: 'Signed in on “%1$s”', approve_bad: 'The code is wrong or expired',
+    approve_ask: 'Confirm signing in to Svaga Archive on another device (code %1$s)? Confirm only if you started it yourself.',
     messages: 'Messages', news: 'News', flair: 'Profile look', integrations: 'Steam and RA', creator: 'Creator panel', moderation: 'Moderation',
     write: 'Message', cr_dups: 'Player-added games', cr_dups_empty: 'No new player-added games', cr_hidden: 'Hidden games', cr_hidden_empty: 'No hidden games',
     cr_users: 'Players', cr_keep: 'Keep', cr_merge: 'Merge', cr_restore: 'Restore', cr_in_libs: 'In libraries: %1$d',
@@ -170,6 +194,9 @@ export function errorText(e) {
     case 'email_taken': return t('err_taken');
     case 'invalid_password': return t('err_password');
     case 'banned': return t('err_banned');
+    case 'taken': return t('tg_taken');
+    case 'write_denied': return t('tg_write_denied');
+    case 'invalid_code': return t('approve_bad');
     default: return t('err_generic', e?.code || e?.message || '?');
   }
 }

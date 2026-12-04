@@ -144,6 +144,7 @@ fun providerTitle(provider: String): String = when (provider) {
     "google" -> "Google"
     "yandex" -> "Яндекс ID"
     "vk" -> "VK ID"
+    "telegram" -> "Telegram"
     else -> provider
 }
 
@@ -152,7 +153,7 @@ fun providerTitle(provider: String): String = when (provider) {
 fun SocialLoginButtons(vm: AppViewModel) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { vm.loadProviders() }
-    if (vm.providers.isEmpty() && vm.pausedProviders.isEmpty()) return
+    if (vm.providers.isEmpty() && vm.pausedProviders.isEmpty() && vm.tgBot == null) return
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).height(1.dp).background(Stroke))
@@ -160,6 +161,20 @@ fun SocialLoginButtons(vm: AppViewModel) {
             Box(Modifier.weight(1f).height(1.dp).background(Stroke))
         }
         Spacer(Modifier.height(14.dp))
+        if (vm.tgBot != null) {
+            val waiting = vm.tgCode
+            if (waiting == null) {
+                SvButton("Telegram", { vm.startTelegramLogin() }, Modifier.fillMaxWidth().padding(bottom = 10.dp), kind = BtnKind.Secondary)
+            } else {
+                SvCard(Modifier.fillMaxWidth().padding(bottom = 10.dp), border = Cyan.copy(alpha = 0.6f), padding = 14.dp) {
+                    Body(stringResource(R.string.tg_login_wait, waiting), color = Ink, size = 14.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Text2(stringResource(R.string.tg_login_again)) { vm.startTelegramLogin() }
+                        Text2(stringResource(R.string.cancel)) { vm.cancelTelegramLogin() }
+                    }
+                }
+            }
+        }
         vm.providers.forEach { p ->
             SvButton(providerTitle(p), { vm.startOauth(ctx, p) }, Modifier.fillMaxWidth().padding(bottom = 10.dp), kind = BtnKind.Secondary)
         }

@@ -56,7 +56,7 @@ function Thread({ uid }) {
   const u = th.user || {};
   const msgs = [...(th.items || [])].sort((x, y) => x.id - y.id);
   return html`<div class="chat-thread">
-    <div class="row gap chat-head"><button class="btn sec small show-narrow" onClick=${() => go('#/messages')}>←</button>
+    <div class="row gap chat-head"><button class="btn sec small show-narrow pgback" onClick=${() => go('#/messages')}>←</button>
       <a class="row gap" href=${`#/user/${u.id}`}><${Avatar} id=${u.id} v=${u.avatarVersion} name=${u.name} size=${36} /><b>${u.name}</b></a></div>
     <div class="msgs">
       ${!msgs.length && html`<p class="muted small">${a('chat_first')}</p>`}

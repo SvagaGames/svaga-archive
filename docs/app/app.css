@@ -215,3 +215,19 @@ a.card { color: inherit; }
 .fl-pic.t1 { background: linear-gradient(135deg, var(--purple), var(--cyan)); }
 .ra-ava { width: 56px; height: 56px; border-radius: 12px; } .ra-ico { width: 34px; height: 34px; border-radius: 6px; flex: none; }
 .lrow.wrap { flex-wrap: wrap; }
+
+/* ---------- Telegram Mini App ---------- */
+html.tg { --safe-b: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px));
+  --safe-t: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)); }
+html.tg .login { min-height: var(--tg-viewport-stable-height, 100vh); }
+.tgbtn { background: #2AABEE; color: #fff; text-decoration: none; }
+.toggle { cursor: pointer; padding: 4px 0; }
+.toggle input { width: 46px; height: 26px; accent-color: var(--cyan); }
+.code-in { font: 700 18px ui-monospace, Menlo, monospace; letter-spacing: 2px; text-transform: uppercase; min-width: 0; }
+.toggle input[type=checkbox] { appearance: none; -webkit-appearance: none; flex: none; width: 48px; height: 28px; border-radius: 14px;
+  background: var(--panel2); border: 1px solid var(--stroke); position: relative; transition: background .15s; margin: 0; }
+.toggle input[type=checkbox]::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+  background: #8b93a7; transition: transform .15s, background .15s; }
+.toggle input[type=checkbox]:checked { background: rgba(62, 224, 255, .25); border-color: var(--cyan); }
+.toggle input[type=checkbox]:checked::after { transform: translateX(20px); background: var(--cyan); }
+html.tg .pgback { display: none !important; }

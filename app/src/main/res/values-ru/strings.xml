@@ -1450,4 +1450,7 @@
     <string name="pc_confirm">Подтвердить</string>
     <string name="pc_bad_code">Код не найден или устарел. Получи новый на компьютере.</string>
     <string name="pc_done">Готово! «%1$s» входит в твой аккаунт.</string>
+    <string name="tg_login_wait">Подтверди вход в чате с ботом Svaga Archive в Telegram: нажми «Старт», затем «Подтвердить». Код: %1$s</string>
+    <string name="tg_login_again">ОТКРЫТЬ СНОВА</string>
+    <string name="tg_login_expired">Код входа через Telegram устарел. Попробуй ещё раз.</string>
 </resources>

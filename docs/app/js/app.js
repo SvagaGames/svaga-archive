@@ -9,6 +9,9 @@ import { Season, Bingo, Events, Quest, Predict, Friends, User } from './wave2.js
 import { Quiz, Wheel, Year, Collection, Lists, ListPage, AllComments, GameComments, GameExtras, Notifications, pollUnread } from './wave3.js';
 import { Messages, News, Flair, Integrations, Creator, DeleteGame } from './wave4.js';
 import { isStaff, isCreator } from './core.js';
+import { inTg, initData, tgUser, pending, setupTelegram, syncBackButton, haptic, askWriteAccess, confirmTg } from './tg.js';
+
+setupTelegram();
 
 const blank = (id) => ({ id, name: `#${id}`, platforms: [], genres: [], screenshots: [], developers: [] });
 
@@ -28,8 +31,65 @@ function useLoad(fn, deps) {
 // =============================== sign-in ===============================
 
 function Login() {
+  return inTg ? html`<${TgLogin} />` : html`<${WebLogin} />`;
+}
+
+/** Inside Telegram: a linked account signs in by itself; otherwise create one or sign in once. */
+function TgLogin() {
+  const [st, setSt] = useState({ phase: 'check' });
   const [tab, setTab] = useState(0);
+  const [busy, setBusy] = useState(false);
   useStore();
+  const check = async () => {
+    setSt({ phase: 'check' });
+    try {
+      const r = await api.tgSignIn(initData());
+      if (r === 'ok') { update({ signedIn: true }); return; }
+      setSt({ phase: 'unlinked', name: r.name });
+    } catch (e) { setSt({ phase: 'error', err: errorText(e) }); }
+  };
+  useEffect(() => { check(); }, []);
+  const create = async () => {
+    if (busy) return;
+    setBusy(true);
+    try { if ((await api.tgSignIn(initData(), true)) === 'ok') { haptic('success'); update({ signedIn: true }); go('#/library'); } } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
+  };
+  if (st.phase === 'check') return html`<div class="login"><div class="login-box"><${Logo} /><${Spinner} /></div></div>`;
+  if (st.phase === 'error') return html`<div class="login"><div class="login-box"><${Logo} /><${ErrorBox} text=${st.err} retry=${check} /></div></div>`;
+  const name = st.name || tgUser()?.first_name || '';
+  return html`<div class="login">
+    <div class="login-box">
+      <${Logo} />
+      <h1>${t('tg_hello', name)}</h1>
+      <p class="muted">${t('tg_unlinked')}</p>
+      <div class="card col center">
+        <button class="btn" disabled=${busy} onClick=${create}>${busy ? '…' : t('tg_new')}</button>
+        <p class="muted small">${t('tg_new_hint')}</p>
+      </div>
+      <h3>${t('tg_have')}</h3>
+      <p class="muted small">${t('tg_have_hint')}</p>
+      <div class="row gap center wrap">
+        <${Chip} label=${t('with_phone')} on=${tab === 0} onClick=${() => setTab(0)} />
+        <${Chip} label=${t('with_email')} on=${tab === 1} onClick=${() => setTab(1)} />
+      </div>
+      <div class="card">${tab === 0 ? html`<${PhoneLogin} />` : html`<${EmailLogin} register=${false} />`}</div>
+      <div class="row gap center">
+        <${Chip} label="Русский" on=${ru()} onClick=${() => setLang('ru')} />
+        <${Chip} label="English" on=${!ru()} onClick=${() => setLang('en')} />
+      </div>
+    </div>
+  </div>`;
+}
+
+let tgInfoCache = null;
+const loadTgInfo = () => (tgInfoCache ??= api.tgInfo().catch(() => ({ enabled: false })));
+
+function WebLogin() {
+  const [tab, setTab] = useState(0);
+  const [tgi, setTgi] = useState(null);
+  useEffect(() => { loadTgInfo().then(setTgi); }, []);
+  useStore();
+  const tgOn = Boolean(tgi?.enabled && tgi.bot);
   return html`<div class="login">
     <div class="login-box">
       <${Logo} />
@@ -38,9 +98,10 @@ function Login() {
       <div class="row gap center wrap">
         <${Chip} label=${t('with_phone')} on=${tab === 0} onClick=${() => setTab(0)} />
         <${Chip} label=${t('with_email')} on=${tab === 1} onClick=${() => setTab(1)} />
+        ${tgOn && html`<${Chip} label=${t('tg_tab')} on=${tab === 3} onClick=${() => setTab(3)} />`}
         <${Chip} label=${t('sign_up')} on=${tab === 2} onClick=${() => setTab(2)} />
       </div>
-      <div class="card">${tab === 0 ? html`<${PhoneLogin} />` : html`<${EmailLogin} register=${tab === 2} />`}</div>
+      <div class="card">${tab === 0 ? html`<${PhoneLogin} key="phone" />` : tab === 3 ? html`<${PhoneLogin} key="tg" bot=${tgi.bot} />` : html`<${EmailLogin} register=${tab === 2} />`}</div>
       <div class="row gap center">
         <${Chip} label="Русский" on=${ru()} onClick=${() => setLang('ru')} />
         <${Chip} label="English" on=${!ru()} onClick=${() => setLang('en')} />
@@ -51,7 +112,7 @@ function Login() {
 
 const Logo = () => html`<div class="logo"><img src="icon-192.png" alt="" /><div><b>SVAGA</b><span>ARCHIVE</span></div></div>`;
 
-function PhoneLogin() {
+function PhoneLogin({ bot }) {
   const [code, setCode] = useState(null);
   const [err, setErr] = useState(null);
   const [expired, setExpired] = useState(false);
@@ -77,13 +138,15 @@ function PhoneLogin() {
     })();
     return () => { live = false; };
   }, [attempt]);
+  const link = bot && code ? `https://t.me/${bot}?start=login_${code.replace('-', '')}` : null;
   return html`<div class="col center">
-    <p class="pre">${t('phone_steps')}</p>
+    <p class="pre">${t(bot ? 'tg_steps' : 'phone_steps')}</p>
     ${err ? html`<p class="red">${err}</p><button class="btn sec" onClick=${() => setAttempt(attempt + 1)}>${t('retry')}</button>`
       : expired ? html`<p class="amber">${t('phone_expired')}</p><button class="btn" onClick=${() => setAttempt(attempt + 1)}>${t('new_code')}</button>`
       : !code ? html`<${Spinner} />`
+      : bot ? html`<a class="btn tgbtn" href=${link} target="_blank" rel="noopener">✈️ ${t('tg_open')}</a><p class="muted small">${t('phone_waiting')} · ${code}</p>`
       : html`<div class="code">${code}</div><p class="muted small">${t('phone_waiting')}</p>`}
-    <p class="muted small">${t('phone_hint')}</p>
+    ${!bot && html`<p class="muted small">${t('phone_hint')}</p>`}
   </div>`;
 }
 
@@ -240,13 +303,13 @@ function Game({ id }) {
     if (ru()) api.translation(id, 'ru').then(setSummaryRu);
     api.similar(id).then((l) => { remember(l); setSimilar(l); });
   }, [id, n]);
-  if (!g && err) return html`<div class="page"><button class="btn sec" onClick=${back}>← ${t('back')}</button><${ErrorBox} text=${err} retry=${() => setN(n + 1)} /></div>`;
+  if (!g && err) return html`<div class="page"><button class="btn sec pgback" onClick=${back}>← ${t('back')}</button><${ErrorBox} text=${err} retry=${() => setN(n + 1)} /></div>`;
   if (!g) return html`<div class="page"><${Spinner} /></div>`;
   const lib = s.library.get(id);
   const sec = s.playtime.get(id) || 0;
   const text = summaryRu || g.summary;
   return html`<div class="page game">
-    <button class="btn sec small" onClick=${back}>← ${t('back')}</button>
+    <button class="btn sec small pgback" onClick=${back}>← ${t('back')}</button>
     <div class="game-top">
       <${Cover} src=${g.cover} name=${g.name} cls="big" />
       <div class="grow">
@@ -404,12 +467,12 @@ function Settings() {
   };
   return html`<div class="page narrow">
     <h1>${t('settings')}</h1>
-    ${ios && !standalone && html`<div class="card install"><b>📲 ${t('install')}</b><p class="small">${t('install_hint')}</p></div>`}
+    ${ios && !standalone && !inTg && html`<div class="card install"><b>📲 ${t('install')}</b><p class="small">${t('install_hint')}</p></div>`}
     <h3>${t('account')}</h3>
     <div class="card col">
       <div class="row gap">
         ${p && html`<${Avatar} id=${p.id} v=${p.avatarVersion} name=${p.displayName || p.email} size=${56} />`}
-        <div class="grow"><b>${p?.displayName || p?.email || ''}</b><p class="muted small">${p?.email || ''}</p></div>
+        <div class="grow"><b>${p?.displayName || p?.email || ''}</b><p class="muted small">${p?.email && !p.email.endsWith('@id.svaga.invalid') ? p.email : ''}</p></div>
       </div>
       <div class="row gap wrap">
         <button class="btn sec" onClick=${() => file.current.click()}>${t('change_photo')}</button>
@@ -425,6 +488,8 @@ function Settings() {
       <p class="muted small">${t('sync_hint')}</p>
       <button class="btn danger" onClick=${async () => { await api.logout(); update({ signedIn: false, profile: null, library: new Map(), libraryLoaded: false }); }}>${t('logout')}</button>
     </div>
+    <${TelegramSection} />
+    <${ApproveSection} />
     <h3>${t('language')}</h3>
     <div class="chips"><${Chip} label="Русский" on=${ru()} onClick=${() => setLang('ru')} /><${Chip} label="English" on=${!ru()} onClick=${() => setLang('en')} /></div>
     <div class="card col">
@@ -434,6 +499,59 @@ function Settings() {
       <a class="btn sec" href="https://github.com/SvagaGames/svaga-archive/releases/download/desktop-latest/SvagaArchive-Setup.exe">${t('windows')}</a>
     </div>
   </div>`;
+}
+
+/** Telegram link and bot notifications. Outside the Mini App it only shows the state. */
+function TelegramSection() {
+  const [me, setMe] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => api.tgMe().then(setMe).catch(() => setMe(null));
+  useEffect(() => { load(); }, []);
+  if (!me || !me.enabled) return null;
+  const link = async () => {
+    setBusy(true);
+    try { await api.tgLink(initData()); await load(); haptic('success'); } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
+  };
+  const toggle = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const on = !me.notify;
+      try { await api.tgNotify(on); } catch (e) {
+        if (!(on && e.code === 'write_denied' && inTg && (await askWriteAccess()))) throw e;
+        await api.tgNotify(true);
+      }
+      setMe({ ...me, notify: on });
+      haptic('light');
+    } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
+  };
+  return html`<h3>${t('tg_title')}</h3>
+    <div class="card col">
+      <div class="row gap"><span style="font-size:22px">✈️</span>
+        <div class="grow"><b>Telegram</b><p class=${`small ${me.linked ? 'green' : 'muted'}`}>${me.linked ? t('tg_linked', me.name || '') : t('tg_not_linked')}</p></div></div>
+      ${me.linked ? html`<label class="row gap toggle"><span class="grow">${t('tg_notify')}</span>
+          <input type="checkbox" checked=${me.notify} disabled=${busy} onChange=${toggle} /></label>
+          <p class="muted small">${t('tg_notify_hint')}</p>`
+        : inTg ? html`<button class="btn" disabled=${busy} onClick=${link}>${t('tg_link_here')}</button>`
+        : html`<p class="muted small">${t('tg_only_inside')}${me.bot ? html` <a href=${`https://t.me/${me.bot}`} target="_blank" rel="noopener">@${me.bot}</a>` : ''}</p>`}
+    </div>`;
+}
+
+/** Confirms a sign-in started on a computer or in a browser (the same as "Sign in on a computer" on Android). */
+function ApproveSection() {
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const clean = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const go2 = async () => {
+    setBusy(true);
+    try { const r = await api.deviceApprove(clean); toast(t('approve_ok', r.name || '')); haptic('success'); setCode(''); } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
+  };
+  return html`<h3>${t('approve_title')}</h3>
+    <div class="card col">
+      <p class="muted small">${t('approve_hint')}</p>
+      <div class="row gap"><input class="grow code-in" maxlength="9" placeholder="XXXX-XXXX" value=${code} onInput=${(e) => setCode(e.target.value)} />
+        <button class="btn" disabled=${busy || clean.length !== 8} onClick=${go2}>${t('approve_btn')}</button></div>
+    </div>`;
 }
 
 // =============================== shell ===============================
@@ -487,6 +605,20 @@ function App() {
     document.addEventListener('visibilitychange', vis);
     return () => { clearInterval(iv); clearInterval(pu); document.removeEventListener('visibilitychange', vis); };
   }, [s.signedIn]);
+  // in Telegram: tie this Telegram account to the account just signed in, then confirm a pending sign-in elsewhere
+  useEffect(() => {
+    if (!s.signedIn || !inTg) return;
+    (async () => {
+      try { await api.tgLink(initData()); } catch (e) { if (e.code === 'taken') toast(t('tg_taken')); }
+      const code = pending.login;
+      pending.login = null;
+      if (code && (await confirmTg(t('approve_ask', `${code.slice(0, 4)}-${code.slice(4)}`)))) {
+        try { const r = await api.deviceApprove(code); haptic('success'); toast(t('approve_ok', r.name || '')); } catch (e) { toast(errorText(e)); }
+      }
+    })();
+  }, [s.signedIn]);
+  const isMain = !route.name || MAIN_TABS.has(route.name) || route.name === 'library';
+  useEffect(() => { syncBackButton(!s.signedIn || isMain); }, [s.signedIn, isMain]);
   if (!s.signedIn) return html`<${Login} />${s.toast && html`<div class="toast">${s.toast}</div>`}`;
   let page;
   switch (route.name) {
@@ -530,7 +662,7 @@ function App() {
     </nav>
     <main>${page}</main>
     <nav class="tabs">
-      ${TABS_MOBILE.map(([k, icon, label]) => html`<a class=${`tab${tabOn(k) ? ' on' : ''}`} href=${`#/${k}`}><span>${icon}${k === 'more' && s.unread + s.unreadMessages > 0 ? html`<b class="count">${s.unread + s.unreadMessages}</b>` : ''}</span><small>${t(label)}</small></a>`)}
+      ${TABS_MOBILE.map(([k, icon, label]) => html`<a class=${`tab${tabOn(k) ? ' on' : ''}`} href=${`#/${k}`} onClick=${() => haptic('light')}><span>${icon}${k === 'more' && s.unread + s.unreadMessages > 0 ? html`<b class="count">${s.unread + s.unreadMessages}</b>` : ''}</span><small>${t(label)}</small></a>`)}
     </nav>
     ${s.toast && html`<div class="toast">${s.toast}</div>`}
   </div>`;
@@ -538,4 +670,4 @@ function App() {
 
 document.documentElement.lang = ru() ? 'ru' : 'en';
 render(html`<${App} />`, document.getElementById('app'));
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && !inTg) navigator.serviceWorker.register('sw.js').catch(() => {});

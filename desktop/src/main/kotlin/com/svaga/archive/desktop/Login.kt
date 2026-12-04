@@ -86,6 +86,8 @@ private fun PhoneLogin(app: AppState) {
     var error by remember { mutableStateOf<String?>(null) }
     var expired by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
+    var bot by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { bot = runCatching { app.api.telegramBot() }.getOrNull() }
     LaunchedEffect(attempt) {
         code = null
         error = null
@@ -141,6 +143,12 @@ private fun PhoneLogin(app: AppState) {
                     CircularProgressIndicator(Modifier.size(16.dp), color = Muted, strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
                     Caption(L.t("phone_waiting"))
+                }
+                bot?.let { b ->
+                    Spacer(Modifier.height(14.dp))
+                    SvButton("✈ " + L.t("tg_confirm"), { browse("https://t.me/$b?start=login_${c.code.replace("-", "")}") }, kind = BtnKind.Secondary)
+                    Spacer(Modifier.height(6.dp))
+                    Caption(L.t("tg_confirm_hint"), maxLines = 2)
                 }
             }
         }

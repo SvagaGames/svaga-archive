@@ -100,6 +100,17 @@ export const api = {
     if (o.status === 'ok') saveSession(o);
     return o.status;
   },
+  /** Telegram Mini App: a linked Telegram account signs in at once. Returns 'ok' or { name } when not linked yet. */
+  async tgSignIn(initData, create = false) {
+    const o = await execute('POST', '/v1/auth/telegram', { initData, create }, false);
+    if (o.status === 'ok') { saveSession(o); return 'ok'; }
+    return o;
+  },
+  tgInfo: () => execute('GET', '/v1/telegram/info', undefined, false),
+  tgLink: (initData) => call('POST', '/v1/telegram/link', { initData }),
+  tgMe: () => call('GET', '/v1/telegram/me'),
+  tgNotify: (on) => call('PUT', '/v1/telegram/notify', { on }),
+  deviceApprove: (code) => call('POST', '/v1/auth/device/approve', { code }),
   async logout() {
     const s = session.get();
     try { if (s.refresh) await execute('POST', '/v1/auth/logout', { refreshToken: s.refresh }, false); } catch { /* local logout anyway */ }

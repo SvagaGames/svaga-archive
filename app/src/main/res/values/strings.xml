@@ -1442,4 +1442,7 @@
     <string name="pc_confirm">Confirm</string>
     <string name="pc_bad_code">Code not found or expired. Get a new one on the computer.</string>
     <string name="pc_done">Done! “%1$s” is signing in to your account.</string>
+    <string name="tg_login_wait">Confirm the sign-in in the Svaga Archive bot chat in Telegram: tap “Start”, then “Confirm”. Code: %1$s</string>
+    <string name="tg_login_again">OPEN AGAIN</string>
+    <string name="tg_login_expired">The Telegram sign-in code has expired. Try again.</string>
 </resources>

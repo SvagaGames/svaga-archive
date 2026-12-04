@@ -278,6 +278,12 @@ class Api {
         DeviceCode(o.getString("code"), o.getString("pollToken"), o.optInt("expiresIn", 600), o.optInt("interval", 3))
     }
 
+    /** The Telegram bot's @name when Telegram is on at the server: the code can be confirmed there too. */
+    suspend fun telegramBot(): String? = io {
+        val o = execute("GET", "/v1/telegram/info", null, false)
+        if (o.optBoolean("enabled")) o.str("bot") else null
+    }
+
     /** "pending", "expired" or "ok" (the session is saved). */
     suspend fun devicePoll(token: String): String = io {
         val o = execute("POST", "/v1/auth/device/poll", JSONObject().put("pollToken", token), false)
