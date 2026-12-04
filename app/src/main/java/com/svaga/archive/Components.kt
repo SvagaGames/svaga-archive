@@ -415,7 +415,7 @@ fun ActivityHeatmap(days: List<ActivityDay>, modifier: Modifier = Modifier, week
         val d = byDay[p.toString()]
         Text(
             if (d == null || d.count == 0) stringResource(R.string.act_day_empty, p.format(dayFmt))
-            else stringResource(R.string.act_day, p.format(dayFmt), d.library, d.friends, d.comments, d.likes),
+            else stringResource(R.string.act_day, p.format(dayFmt), d.library, d.friends, d.comments, d.likes) + playedText(d.seconds),
             color = Ink, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
         )
     }
@@ -482,5 +482,18 @@ fun GenreTile(title: String, emoji: String, colors: List<Color>, onClick: () -> 
 fun IconDot(icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color, modifier: Modifier = Modifier) {
     Box(modifier.size(36.dp).background(color.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = color, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** " · в игре 1 ч 30 мин" for the daily statistics, empty when no time was logged that day. */
+@Composable
+fun playedText(seconds: Long): String {
+    if (seconds < 60) return ""
+    val h = (seconds / 3600).toInt()
+    val m = ((seconds % 3600) / 60).toInt()
+    return " · " + when {
+        h > 0 && m > 0 -> stringResource(R.string.act_time_hm, h, m)
+        h > 0 -> stringResource(R.string.act_time_h, h)
+        else -> stringResource(R.string.act_time_m, m)
     }
 }

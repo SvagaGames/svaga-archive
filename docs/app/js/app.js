@@ -448,6 +448,14 @@ function Profile() {
 const dayName = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(ru() ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'long' });
 const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+/** " · в игре 1 ч 30 мин" for a day with time logged. */
+const played = (sec) => {
+  const n = Number(sec) || 0;
+  if (n < 60) return '';
+  const h = Math.floor(n / 3600); const m = Math.floor((n % 3600) / 60);
+  return ' · ' + (h && m ? a('act_time_hm', h, m) : h ? a('act_time_h', h) : a('act_time_m', m));
+};
+
 /** Daily statistics: a square per day; a tap tells what it was — games, friends, comments, likes. */
 function DayStats() {
   const [days] = useLoad(() => api.activity(182), []);
@@ -478,7 +486,7 @@ function DayStats() {
       })}</div>`)}</div>
       <p class="small">${!picked ? html`<span class="muted">${a('act_tap_hint')}</span>`
         : !p || !p.count ? a('act_day_empty', dayName(picked))
-        : a('act_day', dayName(picked), p.library || 0, p.friends || 0, p.comments || 0, p.likes || 0)}</p>
+        : a('act_day', dayName(picked), p.library || 0, p.friends || 0, p.comments || 0, p.likes || 0) + played(p.seconds)}</p>
     </div>`;
 }
 

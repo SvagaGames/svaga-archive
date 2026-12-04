@@ -51,12 +51,19 @@ main { padding: calc(10px + var(--safe-t)) 16px calc(90px + var(--safe-b)); }
 .tab.on { color: var(--cyan); }
 @media (min-width: 900px) {
   .tabs { display: none; }
-  .side { display: flex; flex-direction: column; position: fixed; top: 0; bottom: 0; width: 232px; background: var(--panel); padding: 16px 14px; gap: 2px; }
+  .side { display: flex; flex-direction: column; position: fixed; top: 0; bottom: 0; width: 232px; background: var(--panel); padding: 16px 14px; gap: 2px;
+    overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .side > * { flex: none; }
   .side .logo { margin: 4px 6px 18px; }
   main { margin-left: 232px; padding: 20px 28px 40px; }
   .nav { display: flex; gap: 12px; padding: 11px 12px; border-radius: 12px; font-weight: 500; }
   .nav.on { background: rgba(62, 224, 255, .14); color: var(--cyan); font-weight: 700; }
   .toast { bottom: 24px; }
+}
+/* low screens (laptops): a tighter section list so more of it fits; the rest scrolls */
+@media (min-width: 900px) and (max-height: 860px) {
+  .nav { padding: 7px 12px; }
+  .side .logo { margin: 0 6px 10px; }
 }
 .me { display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 12px; } .me b { display: block; font-size: 14px; }
 .logo { display: flex; align-items: center; gap: 12px; } .logo img { width: 46px; height: 46px; border-radius: 12px; }

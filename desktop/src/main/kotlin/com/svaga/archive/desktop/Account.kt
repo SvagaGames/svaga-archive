@@ -162,7 +162,7 @@ fun DayStats(app: AppState) {
             val x = by[p.toString()]
             Body(
                 if (x == null || x.count == 0) L.a("act_day_empty", p.format(fmt))
-                else L.a("act_day", p.format(fmt), x.library, x.friends, x.comments, x.likes),
+                else L.a("act_day", p.format(fmt), x.library, x.friends, x.comments, x.likes) + played(x.seconds),
                 size = 14.sp,
             )
         }
@@ -240,5 +240,17 @@ private fun EventRow(
             Body(title, weight = FontWeight.SemiBold, maxLines = 2)
             sub?.let { Caption(it, color = subColor, maxLines = 2) }
         }
+    }
+}
+
+/** " · в игре 1 ч 30 мин" for a day with time logged. */
+private fun played(seconds: Long): String {
+    if (seconds < 60) return ""
+    val h = (seconds / 3600).toInt()
+    val m = ((seconds % 3600) / 60).toInt()
+    return " · " + when {
+        h > 0 && m > 0 -> L.a("act_time_hm", h, m)
+        h > 0 -> L.a("act_time_h", h)
+        else -> L.a("act_time_m", m)
     }
 }

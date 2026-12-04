@@ -1459,7 +1459,10 @@
     <string name="myev_like_comment">Лайк комментарию %1$s к игре %2$s</string>
     <string name="myev_like_list">Лайк подборке «%1$s»</string>
     <string name="myev_like_news">Лайк новости «%1$s»</string>
-    <string name="act_tap_hint">Нажми на день, чтобы увидеть, что было: игры, друзья, комментарии, лайки.</string>
+    <string name="act_tap_hint">Нажми на день, чтобы увидеть, что было: игры, время в играх, друзья, комментарии, лайки.</string>
     <string name="act_day">%1$s: игры %2$d · друзья %3$d · комментарии %4$d · лайки %5$d</string>
     <string name="act_day_empty">%1$s: в этот день ничего</string>
+    <string name="act_time_hm">в игре %1$d ч %2$d мин</string>
+    <string name="act_time_h">в игре %1$d ч</string>
+    <string name="act_time_m">в игре %1$d мин</string>
 </resources>

@@ -320,7 +320,7 @@ data class NewGame(
     val platformIds: List<Int>,
 )
 
-data class ActivityDay(val day: String, val count: Int, val library: Int = 0, val friends: Int = 0, val comments: Int = 0, val likes: Int = 0)
+data class ActivityDay(val day: String, val count: Int, val library: Int = 0, val friends: Int = 0, val comments: Int = 0, val likes: Int = 0, val seconds: Long = 0)
 
 /** "My events" besides the library: friend, comment, news_comment, like_comment, like_list, like_news. */
 data class MyEvent(val kind: String, val at: String, val userId: String?, val name: String?, val gameId: Int?, val ref: Long?, val text: String?)
@@ -1492,7 +1492,7 @@ class ApiClient(private val store: TokenStore) {
     suspend fun activity(userId: String?, days: Int = 182): List<ActivityDay> = io {
         val path = if (userId == null) "/v1/me/activity?days=$days" else "/v1/users/$userId/activity?days=$days"
         (call("GET", path).optJSONArray("days") ?: JSONArray()).objects().map {
-            ActivityDay(it.optString("day"), it.optInt("count"), it.optInt("library"), it.optInt("friends"), it.optInt("comments"), it.optInt("likes"))
+            ActivityDay(it.optString("day"), it.optInt("count"), it.optInt("library"), it.optInt("friends"), it.optInt("comments"), it.optInt("likes"), it.optLong("seconds"))
         }
     }
 

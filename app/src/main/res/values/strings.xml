@@ -1451,7 +1451,10 @@
     <string name="myev_like_comment">Liked %1$s’s comment on %2$s</string>
     <string name="myev_like_list">Liked the list “%1$s”</string>
     <string name="myev_like_news">Liked the news “%1$s”</string>
-    <string name="act_tap_hint">Tap a day to see what happened: games, friends, comments, likes.</string>
+    <string name="act_tap_hint">Tap a day to see what happened: games, time played, friends, comments, likes.</string>
     <string name="act_day">%1$s: games %2$d · friends %3$d · comments %4$d · likes %5$d</string>
     <string name="act_day_empty">%1$s: nothing that day</string>
+    <string name="act_time_hm">played %1$d h %2$d min</string>
+    <string name="act_time_h">played %1$d h</string>
+    <string name="act_time_m">played %1$d min</string>
 </resources>

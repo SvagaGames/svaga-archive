@@ -46,7 +46,7 @@ data class LibraryItem(
     val updatedAt: String,
 )
 
-data class ActivityDay(val day: String, val count: Int, val library: Int, val friends: Int, val comments: Int, val likes: Int)
+data class ActivityDay(val day: String, val count: Int, val library: Int, val friends: Int, val comments: Int, val likes: Int, val seconds: Long = 0)
 data class MyEvent(val kind: String, val at: String, val userId: String?, val name: String?, val gameId: Int?, val ref: Long?, val text: String?)
 data class Identity(val provider: String, val name: String?, val email: String?)
 data class Identities(val hasPassword: Boolean, val items: List<Identity>)
@@ -313,7 +313,7 @@ class Api {
 
     suspend fun activity(days: Int = 182): List<ActivityDay> = io {
         call("GET", "/v1/me/activity?days=$days").optJSONArray("days").objects().map {
-            ActivityDay(it.optString("day"), it.optInt("count"), it.optInt("library"), it.optInt("friends"), it.optInt("comments"), it.optInt("likes"))
+            ActivityDay(it.optString("day"), it.optInt("count"), it.optInt("library"), it.optInt("friends"), it.optInt("comments"), it.optInt("likes"), it.optLong("seconds"))
         }
     }
 
