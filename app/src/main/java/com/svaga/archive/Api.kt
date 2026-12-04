@@ -320,7 +320,10 @@ data class NewGame(
     val platformIds: List<Int>,
 )
 
-data class ActivityDay(val day: String, val count: Int)
+data class ActivityDay(val day: String, val count: Int, val library: Int = 0, val friends: Int = 0, val comments: Int = 0, val likes: Int = 0)
+
+/** "My events" besides the library: friend, comment, news_comment, like_comment, like_list, like_news. */
+data class MyEvent(val kind: String, val at: String, val userId: String?, val name: String?, val gameId: Int?, val ref: Long?, val text: String?)
 
 data class FriendEvent(
     val userId: String,
@@ -804,6 +807,9 @@ class ApiClient(private val store: TokenStore) {
         val o = execute("GET", "/v1/telegram/info", null, false)
         if (o.optBoolean("enabled")) o.str("bot") else null
     }
+
+    /** A one-time t.me link: pressing "Start" in the bot links that Telegram account to this one. */
+    suspend fun telegramLinkUrl(): String = io { call("POST", "/v1/telegram/link-start", JSONObject()).getString("url") }
 
     suspend fun deviceStart(name: String): DeviceStart = io {
         val o = execute("POST", "/v1/auth/device/start", JSONObject().put("name", name), false)
@@ -1485,7 +1491,16 @@ class ApiClient(private val store: TokenStore) {
     // ---- activity calendar, friends' feed, news, play time (server 0.8.0; older servers answer 404) ----
     suspend fun activity(userId: String?, days: Int = 182): List<ActivityDay> = io {
         val path = if (userId == null) "/v1/me/activity?days=$days" else "/v1/users/$userId/activity?days=$days"
-        (call("GET", path).optJSONArray("days") ?: JSONArray()).objects().map { ActivityDay(it.optString("day"), it.optInt("count")) }
+        (call("GET", path).optJSONArray("days") ?: JSONArray()).objects().map {
+            ActivityDay(it.optString("day"), it.optInt("count"), it.optInt("library"), it.optInt("friends"), it.optInt("comments"), it.optInt("likes"))
+        }
+    }
+
+    suspend fun myEvents(limit: Int = 20): List<MyEvent> = io {
+        (call("GET", "/v1/me/events?limit=$limit").optJSONArray("items") ?: JSONArray()).objects().map {
+            MyEvent(it.optString("kind"), it.optString("at"), it.str("userId"), it.str("name"), it.intOrNull("gameId"),
+                if (it.isNull("ref")) null else it.optLong("ref"), it.str("text"))
+        }
     }
 
     suspend fun friendsFeed(offset: Int = 0): List<FriendEvent> = io {

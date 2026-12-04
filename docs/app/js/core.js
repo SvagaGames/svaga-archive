@@ -45,7 +45,7 @@ const T = {
     with_phone: 'С телефона', with_email: 'E-mail', sign_up: 'Регистрация',
     phone_steps: '1. Открой Svaga Archive на Android.\n2. Настройки → «Войти на компьютере».\n3. Введи этот код.',
     phone_waiting: 'Ждём подтверждения…', phone_expired: 'Код устарел.', new_code: 'Новый код',
-    phone_hint: 'Подходит для любого аккаунта — и с паролем, и с входом через Google, VK или Яндекс.',
+    phone_hint: 'Подходит для любого аккаунта — и с паролем, и с входом через Google, VK или Telegram.',
     email: 'E-mail', password: 'Пароль', nick: 'Ник (необязательно)', sign_in: 'Войти', create: 'Создать аккаунт',
     err_network: 'Нет связи с сервером. Проверь интернет.', err_login: 'Неверный e-mail или пароль.', err_taken: 'Этот e-mail уже занят.',
     err_password: 'Пароль — минимум 8 символов.', err_banned: 'Аккаунт заблокирован.', err_generic: 'Что-то пошло не так (%1$s).',
@@ -78,6 +78,12 @@ const T = {
     quiz: 'Викторина', wheel: 'Колесо', year: 'Мой год', collection: 'Коллекция', lists: 'Подборки', comments: 'Комментарии',
     notifications: 'Уведомления', cancel: 'Отмена', create_btn: 'Создать', remove_short: 'Убрать', delete: 'Удалить',
     copy_platform: 'Платформа', copy_region: 'Регион', currency: 'Валюта',
+    sign_with: 'Войти через %1$s', quick_title: 'Быстрый вход', quick_hint: 'Откроется окно входа. Когда войдёшь там, вернись сюда — вход завершится сам.',
+    quick_wait: 'Ждём входа… Код: %1$s', or_other: 'Другие способы', svaga_id: 'Svaga ID — способы входа',
+    svaga_id_hint: 'Привяжи Google, VK или Telegram, чтобы входить в один клик на всех устройствах.',
+    link: 'Привязать', unlink: 'Отвязать', linked_ok: 'Привязано', not_linked: 'Не привязан',
+    link_wait: 'Заверши привязку в открывшемся окне и вернись сюда.', email_pass: 'E-mail и пароль', has_pass: 'Задан', no_pass: 'Не задан',
+    day_stats: 'Статистика по дням', my_events: 'Мои события', ev_empty: 'Здесь появятся твои действия: игры, друзья, комментарии и лайки.',
     tg_hello: 'Привет, %1$s!', tg_unlinked: 'Этот Telegram ещё не связан с аккаунтом Svaga Archive.',
     tg_new: 'Создать аккаунт через Telegram', tg_new_hint: 'Новый профиль с твоим именем из Telegram. Позже его можно открыть на Android, ПК и в браузере.',
     tg_have: 'Уже есть аккаунт', tg_have_hint: 'Войди один раз — дальше Telegram будет входить в него сам.',
@@ -102,7 +108,7 @@ const T = {
     with_phone: 'With phone', with_email: 'E-mail', sign_up: 'Sign up',
     phone_steps: '1. Open Svaga Archive on Android.\n2. Settings → “Sign in on a computer”.\n3. Enter this code.',
     phone_waiting: 'Waiting for confirmation…', phone_expired: 'The code has expired.', new_code: 'New code',
-    phone_hint: 'Works for any account — with a password or with Google, VK or Yandex sign-in.',
+    phone_hint: 'Works for any account — with a password or with Google, VK or Telegram sign-in.',
     email: 'E-mail', password: 'Password', nick: 'Nickname (optional)', sign_in: 'Sign in', create: 'Create account',
     err_network: "Can't reach the server. Check your connection.", err_login: 'Wrong e-mail or password.', err_taken: 'This e-mail is already taken.',
     err_password: 'Password must be at least 8 characters.', err_banned: 'The account is blocked.', err_generic: 'Something went wrong (%1$s).',
@@ -135,6 +141,12 @@ const T = {
     quiz: 'Quiz', wheel: 'Wheel', year: 'My year', collection: 'Collection', lists: 'Lists', comments: 'Comments',
     notifications: 'Notifications', cancel: 'Cancel', create_btn: 'Create', remove_short: 'Remove', delete: 'Delete',
     copy_platform: 'Platform', copy_region: 'Region', currency: 'Currency',
+    sign_with: 'Sign in with %1$s', quick_title: 'Quick sign-in', quick_hint: 'A sign-in window opens. When you are done there, come back — it finishes by itself.',
+    quick_wait: 'Waiting for sign-in… Code: %1$s', or_other: 'Other ways', svaga_id: 'Svaga ID — sign-in methods',
+    svaga_id_hint: 'Link Google, VK or Telegram to sign in with one tap on every device.',
+    link: 'Link', unlink: 'Unlink', linked_ok: 'Linked', not_linked: 'Not linked',
+    link_wait: 'Finish linking in the window that opened and come back here.', email_pass: 'E-mail and password', has_pass: 'Set', no_pass: 'Not set',
+    day_stats: 'Daily statistics', my_events: 'My events', ev_empty: 'Your actions will show here: games, friends, comments and likes.',
     tg_hello: 'Hi, %1$s!', tg_unlinked: 'This Telegram account is not linked to Svaga Archive yet.',
     tg_new: 'Create an account with Telegram', tg_new_hint: 'A new profile with your Telegram name. Later you can open it on Android, PC and the web.',
     tg_have: 'I already have an account', tg_have_hint: 'Sign in once — after that Telegram signs you in by itself.',
@@ -197,6 +209,8 @@ export function errorText(e) {
     case 'taken': return t('tg_taken');
     case 'write_denied': return t('tg_write_denied');
     case 'invalid_code': return t('approve_bad');
+    case 'steam_not_configured': return a('err_steam_off');
+    case 'last_method': return a('err_last_method');
     default: return t('err_generic', e?.code || e?.message || '?');
   }
 }

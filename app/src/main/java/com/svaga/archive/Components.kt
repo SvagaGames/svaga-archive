@@ -366,6 +366,9 @@ fun ConfirmDialog(title: String, text: String?, onConfirm: () -> Unit, onDismiss
 @Composable
 fun ActivityHeatmap(days: List<ActivityDay>, modifier: Modifier = Modifier, weeks: Int = 26) {
     val counts = remember(days) { days.associate { it.day to it.count } }
+    val byDay = remember(days) { days.associateBy { it.day } }
+    var picked by remember { mutableStateOf<LocalDate?>(null) }
+    Column(modifier.fillMaxWidth()) {
     val today = remember { LocalDate.now() }
     // Monday of the current week, then go back
     val lastMonday = today.minusDays((today.dayOfWeek.value - 1).toLong())
@@ -375,7 +378,7 @@ fun ActivityHeatmap(days: List<ActivityDay>, modifier: Modifier = Modifier, week
     val gap = 4.dp
     val monthFmt = remember { DateTimeFormatter.ofPattern("LLL", Locale(Lang.code)) }
     val dayLabels = listOf(stringResource(R.string.weekday_mon), "", stringResource(R.string.weekday_wed), "", stringResource(R.string.weekday_fri), "", stringResource(R.string.weekday_sun))
-    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState(Int.MAX_VALUE)).padding(horizontal = 16.dp)) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState(Int.MAX_VALUE)).padding(horizontal = 16.dp)) {
         Column(Modifier.padding(top = 18.dp, end = 6.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
             dayLabels.forEach { Box(Modifier.height(cell), contentAlignment = Alignment.CenterStart) { Text(it, color = Muted, fontSize = 10.sp) } }
         }
@@ -394,10 +397,28 @@ fun ActivityHeatmap(days: List<ActivityDay>, modifier: Modifier = Modifier, week
                         n == 0 -> Panel2
                         else -> Green.copy(alpha = 0.3f + 0.7f * (n.toFloat() / max).coerceIn(0f, 1f))
                     }
-                    Box(Modifier.size(cell).clip(RoundedCornerShape(4.dp)).background(color))
+                    Box(
+                        Modifier.size(cell).clip(RoundedCornerShape(4.dp)).background(color)
+                            .then(if (date == picked) Modifier.border(1.5.dp, Cyan, RoundedCornerShape(4.dp)) else Modifier)
+                            .clickable(enabled = !date.isAfter(today)) { picked = if (picked == date) null else date },
+                    )
                 }
             }
         }
+    }
+    // what happened on the tapped day: library, friends, comments, likes
+    val p = picked
+    val dayFmt = remember { DateTimeFormatter.ofPattern("d MMMM", Locale(Lang.code)) }
+    if (p == null) {
+        Caption(stringResource(R.string.act_tap_hint), Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), maxLines = 2)
+    } else {
+        val d = byDay[p.toString()]
+        Text(
+            if (d == null || d.count == 0) stringResource(R.string.act_day_empty, p.format(dayFmt))
+            else stringResource(R.string.act_day, p.format(dayFmt), d.library, d.friends, d.comments, d.likes),
+            color = Ink, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+        )
+    }
     }
 }
 

@@ -30,8 +30,8 @@ android {
         applicationId = "com.svaga.archive"
         minSdk = 26
         targetSdk = 36
-        versionCode = 62
-        versionName = "1.0.1"
+        versionCode = 63
+        versionName = "1.0.2"
     }
 
     // One code base, two builds: the GitHub APK updates itself, the RuStore build updates through RuStore.

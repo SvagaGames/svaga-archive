@@ -171,6 +171,64 @@ private fun EventsList(items: List<LibraryItem>, vm: AppViewModel, nav: Nav) {
     }
 }
 
+/** Library changes and friends / comments / likes together, newest first. */
+@Composable
+private fun MixedEvents(lib: List<LibraryItem>, social: List<MyEvent>, vm: AppViewModel, nav: Nav) {
+    val all = remember(lib, social) {
+        (lib.map { (parseInstant(it.updatedAt)?.toInstant()?.toEpochMilli() ?: 0L) to (it as Any) } +
+            social.map { (parseInstant(it.at)?.toInstant()?.toEpochMilli() ?: 0L) to (it as Any) })
+            .sortedByDescending { it.first }.take(8).map { it.second }
+    }
+    all.forEach { x ->
+        when (x) {
+            is LibraryItem -> EventsList(listOf(x), vm, nav)
+            is MyEvent -> SocialEventRow(x, vm, nav)
+        }
+    }
+}
+
+@Composable
+private fun SocialEventRow(e: MyEvent, vm: AppViewModel, nav: Nav) {
+    val fmt = remember { DateTimeFormatter.ofPattern("d MMM", Locale(Lang.code)) }
+    val game = e.gameId?.let { vm.gamesCache[it] }
+    val gameName = game?.name ?: e.gameId?.let { "#$it" } ?: ""
+    val (icon, title) = when (e.kind) {
+        "friend" -> "👥" to stringResource(R.string.myev_friend, e.name ?: "")
+        "comment" -> "💬" to stringResource(R.string.myev_comment, gameName)
+        "news_comment" -> "💬" to stringResource(R.string.myev_news_comment, e.name ?: "")
+        "like_comment" -> "❤️" to stringResource(R.string.myev_like_comment, e.name ?: "", gameName)
+        "like_list" -> "❤️" to stringResource(R.string.myev_like_list, e.name ?: "")
+        "like_news" -> "❤️" to stringResource(R.string.myev_like_news, e.name ?: "")
+        else -> "•" to e.kind
+    }
+    val open: () -> Unit = {
+        when (e.kind) {
+            "friend" -> e.userId?.let { nav.user(it) }
+            "comment", "like_comment" -> e.gameId?.let { nav.game(it) }
+            "news_comment", "like_news" -> e.ref?.let { nav.go(Routes.news(it)) }
+            "like_list" -> e.ref?.let { nav.go(Routes.list(it)) }
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = open).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(parseInstant(e.at)?.format(fmt) ?: "", color = Muted, fontSize = 14.sp, modifier = Modifier.width(64.dp))
+        if (game != null && (e.kind == "comment" || e.kind == "like_comment")) {
+            Cover(game.cover, Modifier.width(48.dp).aspectRatio(0.75f), RoundedCornerShape(10.dp))
+        } else {
+            Box(Modifier.width(48.dp).aspectRatio(0.75f).clip(RoundedCornerShape(10.dp)).background(Panel2), contentAlignment = Alignment.Center) {
+                Text(icon, fontSize = 20.sp)
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Body(title, size = 15.sp, weight = FontWeight.SemiBold, maxLines = 2)
+            e.text?.takeIf { it.isNotBlank() }?.let { Caption("«$it»", maxLines = 2) }
+        }
+    }
+}
+
 // ======================= my profile =======================
 
 @Composable
@@ -252,11 +310,11 @@ fun ProfileScreen(vm: AppViewModel, nav: Nav, standalone: Boolean, openLibrary: 
         })
         StatusGrid(lib, onOpen = openLibrary)
 
-        val recent = lib.sortedByDescending { it.updatedAt }.take(6)
-        if (recent.isNotEmpty()) {
+        val recent = lib.sortedByDescending { it.updatedAt }.take(8)
+        if (recent.isNotEmpty() || vm.myEvents.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
             SectionHeader(stringResource(R.string.my_events), onMore = { openLibrary("all") })
-            EventsList(recent, vm, nav)
+            MixedEvents(recent, vm.myEvents, vm, nav)
         }
 
         val raState = vm.extras.ra

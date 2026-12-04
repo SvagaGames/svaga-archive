@@ -186,6 +186,7 @@ export function Integrations() {
   const s = ra?.summary;
   return html`<div class="page two">
     <div><h1>${a('steam_title')}</h1><p class="muted small">${a('steam_subtitle')}</p>
+      ${st && st.configured === false && html`<div class="card warn"><p class="amber small">${a('err_steam_off')}</p></div>`}
       <div class="card col"><p class="small">${a('steam_hint')}</p>
         <input placeholder=${a('steam_profile')} value=${profile} onInput=${(e) => setProfile(e.target.value)} />
         <label class="check small"><input type="checkbox" checked=${hours} onChange=${(e) => setHours(e.target.checked)} /> ${a('steam_playtime')}</label>

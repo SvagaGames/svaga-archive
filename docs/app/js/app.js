@@ -68,11 +68,7 @@ function TgLogin() {
       </div>
       <h3>${t('tg_have')}</h3>
       <p class="muted small">${t('tg_have_hint')}</p>
-      <div class="row gap center wrap">
-        <${Chip} label=${t('with_phone')} on=${tab === 0} onClick=${() => setTab(0)} />
-        <${Chip} label=${t('with_email')} on=${tab === 1} onClick=${() => setTab(1)} />
-      </div>
-      <div class="card">${tab === 0 ? html`<${PhoneLogin} />` : html`<${EmailLogin} register=${false} />`}</div>
+      <${TgHave} />
       <div class="row gap center">
         <${Chip} label="Русский" on=${ru()} onClick=${() => setLang('ru')} />
         <${Chip} label="English" on=${!ru()} onClick=${() => setLang('en')} />
@@ -81,27 +77,94 @@ function TgLogin() {
   </div>`;
 }
 
+/** Inside Telegram, for an account that already exists: Google / VK in the browser, the phone code, or e-mail. */
+function TgHave() {
+  const [tab, setTab] = useState(0);
+  const dev = useDeviceCode();
+  return html`<${QuickLogin} dev=${dev} noTg=${true} />
+    <div class="row gap center wrap">
+      <${Chip} label=${t('with_email')} on=${tab === 0} onClick=${() => setTab(0)} />
+      <${Chip} label=${t('with_phone')} on=${tab === 1} onClick=${() => setTab(1)} />
+    </div>
+    <div class="card">${tab === 1 ? html`<${PhoneLogin} dev=${dev} />` : html`<${EmailLogin} register=${false} />`}</div>`;
+}
+
 let tgInfoCache = null;
 const loadTgInfo = () => (tgInfoCache ??= api.tgInfo().catch(() => ({ enabled: false })));
+let provCache = null;
+const loadProviders = () => (provCache ??= api.providers().catch(() => ({ providers: [], paused: [] })));
+export const providerTitle = (p) => ({ google: 'Google', vk: 'VK ID', yandex: ru() ? 'Яндекс ID' : 'Yandex ID', telegram: 'Telegram' }[p] || p);
+
+/** One sign-in code for the whole screen: the phone, Telegram, Google and VK all confirm it; we poll until then. */
+function useDeviceCode() {
+  const [st, setSt] = useState({ code: null, err: null, expired: false });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setSt({ code: null, err: null, expired: false });
+    (async () => {
+      let c;
+      try { c = await api.deviceStart(); } catch (e) { if (live) setSt({ code: null, err: errorText(e), expired: false }); return; }
+      if (!live) return;
+      setSt({ code: c.code, err: null, expired: false });
+      const until = Date.now() + c.expiresIn * 1000;
+      while (live && Date.now() < until) {
+        await new Promise((r) => setTimeout(r, (c.interval || 3) * 1000));
+        if (!live) return;
+        let r = 'pending';
+        try { r = await api.devicePoll(c.pollToken); } catch (e) { if (e.code === 'banned') { setSt({ code: null, err: errorText(e), expired: false }); return; } }
+        if (r === 'ok') { haptic('success'); update({ signedIn: true }); go('#/library'); return; }
+        if (r === 'expired') break;
+      }
+      if (live) setSt({ code: null, err: null, expired: true });
+    })();
+    return () => { live = false; };
+  }, [attempt]);
+  return { ...st, again: () => setAttempt((x) => x + 1) };
+}
+
+/** Google, VK and Telegram buttons; the Yandex note while it is not connected on the server. */
+function QuickLogin({ dev, noTg }) {
+  const [prov, setProv] = useState(null);
+  const [tgi, setTgi] = useState(null);
+  const [pressed, setPressed] = useState(false);
+  useEffect(() => { loadProviders().then(setProv); loadTgInfo().then(setTgi); }, []);
+  if (!prov || !tgi) return html`<div class="card"><${Spinner} /></div>`;
+  const list = (prov.providers || []).filter((p) => p === 'google' || p === 'vk');
+  const bot = !noTg && tgi.enabled && tgi.bot ? tgi.bot : null;
+  const code = dev.code;
+  const press = () => setPressed(true);
+  return html`<div class="card col center">
+    <b>${t('quick_title')}</b>
+    ${dev.err ? html`<p class="red">${dev.err}</p><button class="btn sec" onClick=${dev.again}>${t('retry')}</button>`
+      : dev.expired ? html`<p class="amber">${t('phone_expired')}</p><button class="btn" onClick=${dev.again}>${t('new_code')}</button>`
+      : !code ? html`<${Spinner} />`
+      : html`<div class="quick">
+          ${list.map((p) => html`<a class=${`btn qbtn q-${p}`} href=${api.oauthUrl(p, code)} target="_blank" rel="noopener" onClick=${press}>${t('sign_with', providerTitle(p))}</a>`)}
+          ${bot && html`<a class="btn qbtn tgbtn" href=${`https://t.me/${bot}?start=login_${code.replace('-', '')}`} target="_blank" rel="noopener" onClick=${press}>✈️ ${t('sign_with', 'Telegram')}</a>`}
+        </div>`}
+    ${(prov.paused || []).map((p) => html`<p class="amber small">${a('provider_off', providerTitle(p))}</p>`)}
+    <p class="muted small">${pressed && code ? t('quick_wait', code) : t('quick_hint')}</p>
+  </div>`;
+}
 
 function WebLogin() {
   const [tab, setTab] = useState(0);
-  const [tgi, setTgi] = useState(null);
-  useEffect(() => { loadTgInfo().then(setTgi); }, []);
+  const dev = useDeviceCode();
   useStore();
-  const tgOn = Boolean(tgi?.enabled && tgi.bot);
   return html`<div class="login">
     <div class="login-box">
       <${Logo} />
       <h1>${t('login_title')}</h1>
       <p class="muted">${t('login_sub')}</p>
+      <${QuickLogin} dev=${dev} />
+      <h3>${t('or_other')}</h3>
       <div class="row gap center wrap">
-        <${Chip} label=${t('with_phone')} on=${tab === 0} onClick=${() => setTab(0)} />
-        <${Chip} label=${t('with_email')} on=${tab === 1} onClick=${() => setTab(1)} />
-        ${tgOn && html`<${Chip} label=${t('tg_tab')} on=${tab === 3} onClick=${() => setTab(3)} />`}
+        <${Chip} label=${t('with_email')} on=${tab === 0} onClick=${() => setTab(0)} />
+        <${Chip} label=${t('with_phone')} on=${tab === 1} onClick=${() => setTab(1)} />
         <${Chip} label=${t('sign_up')} on=${tab === 2} onClick=${() => setTab(2)} />
       </div>
-      <div class="card">${tab === 0 ? html`<${PhoneLogin} key="phone" />` : tab === 3 ? html`<${PhoneLogin} key="tg" bot=${tgi.bot} />` : html`<${EmailLogin} register=${tab === 2} />`}</div>
+      <div class="card">${tab === 1 ? html`<${PhoneLogin} dev=${dev} />` : html`<${EmailLogin} register=${tab === 2} />`}</div>
       <div class="row gap center">
         <${Chip} label="Русский" on=${ru()} onClick=${() => setLang('ru')} />
         <${Chip} label="English" on=${!ru()} onClick=${() => setLang('en')} />
@@ -112,41 +175,15 @@ function WebLogin() {
 
 const Logo = () => html`<div class="logo"><img src="icon-192.png" alt="" /><div><b>SVAGA</b><span>ARCHIVE</span></div></div>`;
 
-function PhoneLogin({ bot }) {
-  const [code, setCode] = useState(null);
-  const [err, setErr] = useState(null);
-  const [expired, setExpired] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let live = true;
-    setCode(null); setErr(null); setExpired(false);
-    (async () => {
-      let c;
-      try { c = await api.deviceStart(); } catch (e) { if (live) setErr(errorText(e)); return; }
-      if (!live) return;
-      setCode(c.code);
-      const until = Date.now() + c.expiresIn * 1000;
-      while (live && Date.now() < until) {
-        await new Promise((r) => setTimeout(r, (c.interval || 3) * 1000));
-        if (!live) return;
-        let st = 'pending';
-        try { st = await api.devicePoll(c.pollToken); } catch (e) { if (e.code === 'banned') { setErr(errorText(e)); return; } }
-        if (st === 'ok') { update({ signedIn: true }); go('#/library'); return; }
-        if (st === 'expired') break;
-      }
-      if (live) setExpired(true);
-    })();
-    return () => { live = false; };
-  }, [attempt]);
-  const link = bot && code ? `https://t.me/${bot}?start=login_${code.replace('-', '')}` : null;
+/** The code to type in Svaga Archive on Android (Settings → "Sign in on a computer"). */
+function PhoneLogin({ dev }) {
   return html`<div class="col center">
-    <p class="pre">${t(bot ? 'tg_steps' : 'phone_steps')}</p>
-    ${err ? html`<p class="red">${err}</p><button class="btn sec" onClick=${() => setAttempt(attempt + 1)}>${t('retry')}</button>`
-      : expired ? html`<p class="amber">${t('phone_expired')}</p><button class="btn" onClick=${() => setAttempt(attempt + 1)}>${t('new_code')}</button>`
-      : !code ? html`<${Spinner} />`
-      : bot ? html`<a class="btn tgbtn" href=${link} target="_blank" rel="noopener">✈️ ${t('tg_open')}</a><p class="muted small">${t('phone_waiting')} · ${code}</p>`
-      : html`<div class="code">${code}</div><p class="muted small">${t('phone_waiting')}</p>`}
-    ${!bot && html`<p class="muted small">${t('phone_hint')}</p>`}
+    <p class="pre">${t('phone_steps')}</p>
+    ${dev.err ? html`<p class="red">${dev.err}</p><button class="btn sec" onClick=${dev.again}>${t('retry')}</button>`
+      : dev.expired ? html`<p class="amber">${t('phone_expired')}</p><button class="btn" onClick=${dev.again}>${t('new_code')}</button>`
+      : !dev.code ? html`<${Spinner} />`
+      : html`<div class="code">${dev.code}</div><p class="muted small">${t('phone_waiting')}</p>`}
+    <p class="muted small">${t('phone_hint')}</p>
   </div>`;
 }
 
@@ -403,7 +440,84 @@ function Profile() {
     </div>
     ${err && html`<${ErrorBox} text=${err} retry=${retry} />`}
     <a class="btn sec" href="#/achievements">${t('achievements')} →</a>
+    <${DayStats} />
+    <${MyEvents} />
   </div>`;
+}
+
+const dayName = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(ru() ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'long' });
+const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Daily statistics: a square per day; a tap tells what it was — games, friends, comments, likes. */
+function DayStats() {
+  const [days] = useLoad(() => api.activity(182), []);
+  const [picked, setPicked] = useState(null);
+  if (!days) return null;
+  const by = new Map(days.map((d) => [d.day, d]));
+  const max = Math.max(1, ...days.map((d) => d.count));
+  const today = new Date();
+  const monday = new Date(today); monday.setDate(today.getDate() - ((today.getDay() + 6) % 7) - 25 * 7);
+  const weeks = [];
+  for (let w = 0; w < 26; w++) {
+    const col = [];
+    for (let d = 0; d < 7; d++) {
+      const x = new Date(monday); x.setDate(monday.getDate() + w * 7 + d);
+      col.push(x);
+    }
+    weeks.push(col);
+  }
+  const p = picked && by.get(picked);
+  return html`<h3>${t('day_stats')}</h3>
+    <div class="card col">
+      <div class="heat">${weeks.map((col) => html`<div class="heat-col">${col.map((x) => {
+        const k = isoDay(x);
+        const n = by.get(k)?.count || 0;
+        if (x > today) return html`<span class="hc future"></span>`;
+        return html`<button class=${`hc${k === picked ? ' on' : ''}`} title=${k}
+          style=${n ? `background:rgba(61,220,132,${0.3 + 0.7 * Math.min(1, n / max)})` : ''} onClick=${() => setPicked(k === picked ? null : k)}></button>`;
+      })}</div>`)}</div>
+      <p class="small">${!picked ? html`<span class="muted">${a('act_tap_hint')}</span>`
+        : !p || !p.count ? a('act_day_empty', dayName(picked))
+        : a('act_day', dayName(picked), p.library || 0, p.friends || 0, p.comments || 0, p.likes || 0)}</p>
+    </div>`;
+}
+
+/** My events: library changes together with new friends, comments and likes, newest first. */
+function MyEvents() {
+  const s = useStore();
+  const [social] = useLoad(async () => {
+    const ev = await api.myEvents(20);
+    const missing = [...new Set(ev.map((e) => e.gameId).filter((id) => id && !store.games.has(id)))];
+    if (missing.length) remember(await api.gamesByIds(missing).catch(() => []));
+    return ev;
+  }, []);
+  const lib = [...s.library.values()].filter((i) => i.status || i.favorite).sort((x, y) => (y.updatedAt || '').localeCompare(x.updatedAt || '')).slice(0, 8);
+  const all = [...lib.map((i) => ({ at: i.updatedAt, lib: i })), ...(social || []).map((e) => ({ at: e.at, ev: e }))]
+    .sort((x, y) => new Date(y.at || 0) - new Date(x.at || 0)).slice(0, 10);
+  const when = (at) => (at ? new Date(at).toLocaleDateString(ru() ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'short' }) : '');
+  const gname = (id) => s.games.get(id)?.name || `#${id}`;
+  return html`<h3>${t('my_events')}</h3>
+    ${!all.length ? html`<p class="muted small">${t('ev_empty')}</p>` : html`<div class="list">${all.map((x) => {
+      if (x.lib) {
+        const g = s.games.get(x.lib.gameId);
+        return html`<a class="lrow" href=${`#/game/${x.lib.gameId}`}><span class="muted small ev-d">${when(x.at)}</span>
+          <${Cover} src=${g?.cover} name=${g?.name} cls="ev-c" />
+          <span class="grow"><b>${g?.name || `#${x.lib.gameId}`}</b><br /><span class="small" style=${`color:${STATUS_COLOR[x.lib.status] || 'var(--pink)'}`}>${x.lib.status ? statusName(x.lib.status) : '♥'}</span>${x.lib.rating ? html` <span class="small cyan">★ ${x.lib.rating}</span>` : ''}</span></a>`;
+      }
+      const e = x.ev;
+      const [icon, title, href] = {
+        friend: ['👥', a('myev_friend', e.name || ''), e.userId ? `#/user/${e.userId}` : '#/friends'],
+        comment: ['💬', a('myev_comment', gname(e.gameId)), `#/game/${e.gameId}`],
+        news_comment: ['💬', a('myev_news_comment', e.name || ''), '#/news'],
+        like_comment: ['❤️', a('myev_like_comment', e.name || '', gname(e.gameId)), `#/game/${e.gameId}`],
+        like_list: ['❤️', a('myev_like_list', e.name || ''), e.ref ? `#/list/${e.ref}` : '#/lists'],
+        like_news: ['❤️', a('myev_like_news', e.name || ''), '#/news'],
+      }[e.kind] || ['•', e.kind, null];
+      const g = (e.kind === 'comment' || e.kind === 'like_comment') ? s.games.get(e.gameId) : null;
+      return html`<a class="lrow" href=${href}><span class="muted small ev-d">${when(x.at)}</span>
+        ${g ? html`<${Cover} src=${g.cover} name=${g.name} cls="ev-c" />` : html`<span class="ev-c ev-i">${icon}</span>`}
+        <span class="grow"><b>${title}</b>${e.text ? html`<br /><span class="small muted">«${e.text}»</span>` : ''}</span></a>`;
+    })}</div>`}`;
 }
 
 function Achievements() {
@@ -488,6 +602,7 @@ function Settings() {
       <p class="muted small">${t('sync_hint')}</p>
       <button class="btn danger" onClick=${async () => { await api.logout(); update({ signedIn: false, profile: null, library: new Map(), libraryLoaded: false }); }}>${t('logout')}</button>
     </div>
+    <${SvagaIdSection} />
     <${TelegramSection} />
     <${ApproveSection} />
     <h3>${t('language')}</h3>
@@ -501,17 +616,67 @@ function Settings() {
   </div>`;
 }
 
-/** Telegram link and bot notifications. Outside the Mini App it only shows the state. */
+/** Google, VK and Telegram linked to the account (Svaga ID), plus the Yandex note while it is off on the server. */
+function SvagaIdSection() {
+  const [ids, setIds] = useState(null);
+  const [prov, setProv] = useState(null);
+  const [tgi, setTgi] = useState(null);
+  const [urls, setUrls] = useState({});
+  const [wait, setWait] = useState(false);
+  const [n, setN] = useState(0);
+  const load = () => api.identities().then(setIds).catch(() => {});
+  useEffect(() => {
+    load(); loadProviders().then(setProv); loadTgInfo().then(setTgi);
+    // back from the sign-in window: see what got linked
+    const f = () => { if (document.visibilityState === 'visible') { load(); setN((x) => x + 1); } };
+    document.addEventListener('visibilitychange', f);
+    addEventListener('focus', f);
+    return () => { document.removeEventListener('visibilitychange', f); removeEventListener('focus', f); };
+  }, []);
+  // links are made in advance: a new window may only open right in the tap
+  useEffect(() => {
+    if (!ids || !prov || !tgi) return;
+    const linked = new Set(ids.items.map((i) => i.provider));
+    const jobs = (prov.providers || []).filter((p) => (p === 'google' || p === 'vk') && !linked.has(p))
+      .map((p) => api.identityLinkUrl(p).then((u) => [p, u]).catch(() => [p, null]));
+    if (tgi.enabled && tgi.bot && !linked.has('telegram') && !inTg) jobs.push(api.tgLinkUrl().then((u) => ['telegram', u]).catch(() => ['telegram', null]));
+    Promise.all(jobs).then((r) => setUrls(Object.fromEntries(r)));
+  }, [ids, prov, tgi, n]);
+  if (!ids || !prov || !tgi) return null;
+  const linked = new Map(ids.items.map((i) => [i.provider, i]));
+  const rows = ['google', 'vk', 'telegram'].filter((p) => linked.has(p) || (p === 'telegram' ? tgi.enabled : (prov.providers || []).includes(p)));
+  const unlink = async (p) => { try { await api.unlinkIdentity(p); load(); } catch (e) { toast(errorText(e)); } };
+  const linkHere = async () => { try { await api.tgLink(initData()); haptic('success'); load(); } catch (e) { toast(errorText(e)); } };
+  return html`<h3>${t('svaga_id')}</h3>
+    <div class="card col">
+      <p class="muted small">${t('svaga_id_hint')}</p>
+      <div class="lrow"><span class="grow"><b>${t('email_pass')}</b><br /><span class="small muted">${ids.hasPassword ? t('has_pass') : t('no_pass')}</span></span></div>
+      ${rows.map((p) => {
+        const it = linked.get(p);
+        return html`<div class="lrow"><span class="grow"><b>${providerTitle(p)}</b><br />
+          <span class=${`small ${it ? 'green' : 'muted'}`}>${it ? it.name || it.email || t('linked_ok') : t('not_linked')}</span></span>
+          ${it ? html`<button class="btn danger small" onClick=${() => unlink(p)}>${t('unlink')}</button>`
+            : p === 'telegram' && inTg ? html`<button class="btn small" onClick=${linkHere}>${t('link')}</button>`
+            : urls[p] ? html`<a class="btn small" href=${urls[p]} target="_blank" rel="noopener" onClick=${() => setWait(true)}>${t('link')}</a>`
+            : html`<${Spinner} />`}</div>`;
+      })}
+      ${(prov.paused || []).map((p) => html`<p class="amber small">${a('provider_off', providerTitle(p))}</p>`)}
+      ${wait && html`<p class="muted small">${t('link_wait')}</p>`}
+    </div>`;
+}
+
+/** Bot notifications for a linked Telegram account. */
 function TelegramSection() {
   const [me, setMe] = useState(null);
   const [busy, setBusy] = useState(false);
   const load = () => api.tgMe().then(setMe).catch(() => setMe(null));
-  useEffect(() => { load(); }, []);
-  if (!me || !me.enabled) return null;
-  const link = async () => {
-    setBusy(true);
-    try { await api.tgLink(initData()); await load(); haptic('success'); } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
-  };
+  useEffect(() => {
+    load();
+    const f = () => { if (document.visibilityState === 'visible') load(); };
+    document.addEventListener('visibilitychange', f);
+    return () => document.removeEventListener('visibilitychange', f);
+  }, []);
+  if (!me || !me.enabled || !me.linked) return null;
   const toggle = async () => {
     if (busy) return;
     setBusy(true);
@@ -528,12 +693,10 @@ function TelegramSection() {
   return html`<h3>${t('tg_title')}</h3>
     <div class="card col">
       <div class="row gap"><span style="font-size:22px">✈️</span>
-        <div class="grow"><b>Telegram</b><p class=${`small ${me.linked ? 'green' : 'muted'}`}>${me.linked ? t('tg_linked', me.name || '') : t('tg_not_linked')}</p></div></div>
-      ${me.linked ? html`<label class="row gap toggle"><span class="grow">${t('tg_notify')}</span>
-          <input type="checkbox" checked=${me.notify} disabled=${busy} onChange=${toggle} /></label>
-          <p class="muted small">${t('tg_notify_hint')}</p>`
-        : inTg ? html`<button class="btn" disabled=${busy} onClick=${link}>${t('tg_link_here')}</button>`
-        : html`<p class="muted small">${t('tg_only_inside')}${me.bot ? html` <a href=${`https://t.me/${me.bot}`} target="_blank" rel="noopener">@${me.bot}</a>` : ''}</p>`}
+        <div class="grow"><b>Telegram</b><p class="small green">${t('tg_linked', me.name || '')}</p></div></div>
+      <label class="row gap toggle"><span class="grow">${t('tg_notify')}</span>
+        <input type="checkbox" checked=${me.notify} disabled=${busy} onChange=${toggle} /></label>
+      <p class="muted small">${t('tg_notify_hint')}</p>
     </div>`;
 }
 

@@ -316,7 +316,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var viewedActivity by mutableStateOf<List<ActivityDay>?>(null)
         private set
 
+    /** Friends added, comments and likes for "My events" (the library part comes from the library itself). */
+    var myEvents by mutableStateOf<List<MyEvent>>(emptyList())
+        private set
+
+    fun loadMyEvents() {
+        viewModelScope.launch {
+            try {
+                val ev = api.myEvents(20)
+                val missing = ev.mapNotNull { it.gameId }.distinct().filter { !gamesCache.containsKey(it) }
+                if (missing.isNotEmpty()) api.gamesByIds(missing).forEach { gamesCache[it.id] = it }
+                myEvents = ev
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // the profile works without them
+            }
+        }
+    }
+
     fun loadActivity() {
+        loadMyEvents()
         viewModelScope.launch {
             try {
                 activity = api.activity(null, 182)
@@ -576,6 +596,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 openInBrowser(context, api.identityLinkUrl(provider))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showNotice(errorRes(e))
+            }
+        }
+    }
+
+    /** Links Telegram through the bot, then watches for the link to appear for two minutes. */
+    fun linkTelegram(context: Context) {
+        viewModelScope.launch {
+            try {
+                openInBrowser(context, api.telegramLinkUrl())
+                repeat(30) {
+                    delay(4000)
+                    val ids = api.identities()
+                    identities = ids
+                    if (ids.items.any { it.provider == "telegram" }) { showNotice(R.string.notice_identity_linked); return@launch }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

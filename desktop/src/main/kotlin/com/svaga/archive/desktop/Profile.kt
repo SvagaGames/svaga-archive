@@ -106,6 +106,8 @@ fun ProfileScreen(app: AppState) {
         }
         Spacer(Modifier.height(16.dp))
         SvButton(L.t("nav_achievements") + " →", { app.go(Screen.Achievements) }, kind = BtnKind.Secondary)
+        DayStats(app)
+        MyEvents(app)
     }
 }
 
@@ -209,7 +211,7 @@ fun SettingsScreen(app: AppState) {
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Body(p?.displayName?.ifBlank { null } ?: p?.email ?: "", weight = FontWeight.Bold)
-                    Caption(p?.email ?: "")
+                    Caption(p?.email?.takeUnless { it.endsWith("@id.svaga.invalid") } ?: "")
                 }
                 SvButton(L.t("logout"), { app.logout() }, kind = BtnKind.Danger, icon = Icons.AutoMirrored.Filled.ExitToApp)
             }
@@ -217,6 +219,7 @@ fun SettingsScreen(app: AppState) {
             Caption(L.t("sync_hint"))
             Caption(L.t("refresh_auto"))
         }
+        SvagaIdCard(app)
         SectionTitle(L.t("language"))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Русский", L.ru, { L.set("ru") })

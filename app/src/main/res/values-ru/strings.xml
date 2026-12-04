@@ -344,7 +344,7 @@
     <string name="done">ГОТОВО</string>
     <string name="or_sign_in_with">или войти через</string>
     <string name="svaga_id_title">SVAGA ID</string>
-    <string name="svaga_id_hint">Привяжите Google, Яндекс или VK, чтобы входить в один клик.</string>
+    <string name="svaga_id_hint">Привяжите Google, VK или Telegram, чтобы входить в один клик.</string>
     <string name="svaga_id_linked">привязан</string>
     <string name="svaga_id_not_linked">не привязан</string>
     <string name="svaga_id_link">ПРИВЯЗАТЬ</string>
@@ -441,7 +441,7 @@
     <string name="update_checking">Проверяем…</string>
     <string name="update_latest">У вас последняя версия</string>
     <string name="update_store_hint">Нажмите, чтобы проверить новую версию</string>
-    <string name="err_steam_off">Импорт из Steam ещё не включён на сервере.</string>
+    <string name="err_steam_off">Импорт из Steam пока не подключён на сервере.</string>
     <string name="err_steam_profile">Профиль Steam не найден. Вставьте ссылку вида steamcommunity.com/id/имя.</string>
     <string name="err_steam_private">Список игр в Steam скрыт. Откройте «Игровую информацию» в настройках приватности Steam.</string>
     <string name="err_steam_down">Steam не отвечает, попробуйте позже.</string>
@@ -898,7 +898,7 @@
     <string name="pass_how_text">Каждый сезон длится три месяца: зима, весна, лето и осень. Опыт дают пройденные игры, викторина дня, бинго, достижения, оценки и отзывы, а каждый понедельник — три новых задания. Каждые 250 опыта — новый уровень, всего 30 уровней.</string>
     <string name="n_season_start">Начался новый сезон: свежий пропуск, новые задания и новая карточка бинго!</string>
     <string name="pass_number">Сезон %1$d · %2$s</string>
-    <string name="provider_off">Вход через %1$s ещё не включён на сервере.</string>
+    <string name="provider_off">Вход через %1$s пока не подключён на сервере.</string>
     <string name="bingo_soon_hint">Первая карточка откроется вместе с Сезоном 1 — Зима 2026/27. Засчитывается только то, что сделано с этого дня.</string>
     <string name="gs_playing">Играют</string>
     <string name="gs_want">Хотят</string>
@@ -1453,4 +1453,13 @@
     <string name="tg_login_wait">Подтверди вход в чате с ботом Svaga Archive в Telegram: нажми «Старт», затем «Подтвердить». Код: %1$s</string>
     <string name="tg_login_again">ОТКРЫТЬ СНОВА</string>
     <string name="tg_login_expired">Код входа через Telegram устарел. Попробуй ещё раз.</string>
+    <string name="myev_friend">Теперь вы друзья с %1$s</string>
+    <string name="myev_comment">Комментарий к игре %1$s</string>
+    <string name="myev_news_comment">Комментарий к новости «%1$s»</string>
+    <string name="myev_like_comment">Лайк комментарию %1$s к игре %2$s</string>
+    <string name="myev_like_list">Лайк подборке «%1$s»</string>
+    <string name="myev_like_news">Лайк новости «%1$s»</string>
+    <string name="act_tap_hint">Нажми на день, чтобы увидеть, что было: игры, друзья, комментарии, лайки.</string>
+    <string name="act_day">%1$s: игры %2$d · друзья %3$d · комментарии %4$d · лайки %5$d</string>
+    <string name="act_day_empty">%1$s: в этот день ничего</string>
 </resources>

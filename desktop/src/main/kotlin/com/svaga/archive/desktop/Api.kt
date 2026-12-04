@@ -15,7 +15,7 @@ import java.time.Duration
 /** The same server as the Android app: one account, one library. */
 /** SVAGA_API points the app at a test server (used only for checks before a release). */
 val BASE_URL: String = System.getenv("SVAGA_API")?.trimEnd('/') ?: "https://45-151-106-142.sslip.io:8443"
-const val APP_VERSION = "1.0.1"
+const val APP_VERSION = "1.0.2"
 
 val STATUSES = listOf("playing", "backlog", "completed", "dropped", "wont_play")
 
@@ -45,6 +45,11 @@ data class LibraryItem(
     val favorite: Boolean,
     val updatedAt: String,
 )
+
+data class ActivityDay(val day: String, val count: Int, val library: Int, val friends: Int, val comments: Int, val likes: Int)
+data class MyEvent(val kind: String, val at: String, val userId: String?, val name: String?, val gameId: Int?, val ref: Long?, val text: String?)
+data class Identity(val provider: String, val name: String?, val email: String?)
+data class Identities(val hasPassword: Boolean, val items: List<Identity>)
 
 data class Platform(val id: Int, val name: String, val short: String, val logo: String?, val games: Int?)
 data class Profile(val id: String, val email: String, val displayName: String, val avatarVersion: Int, val role: String, val sp: Int, val level: Int)
@@ -282,6 +287,41 @@ class Api {
     suspend fun telegramBot(): String? = io {
         val o = execute("GET", "/v1/telegram/info", null, false)
         if (o.optBoolean("enabled")) o.str("bot") else null
+    }
+
+    /** Google / VK in the browser: they confirm the device code this PC is waiting on. */
+    fun oauthUrl(provider: String, code: String) = "$BASE_URL/v1/auth/oauth/$provider/start?device=${code.replace("-", "")}"
+
+    /** Enabled sign-in services and the ones not connected on the server yet (Yandex). */
+    suspend fun providers(): Pair<List<String>, List<String>> = io {
+        val o = execute("GET", "/v1/auth/providers", null, false)
+        o.optJSONArray("providers").strings() to o.optJSONArray("paused").strings()
+    }
+
+    suspend fun identities(): Identities = io {
+        val o = call("GET", "/v1/me/identities")
+        Identities(o.optBoolean("hasPassword", true), o.optJSONArray("items").objects().map { Identity(it.optString("provider"), it.str("name"), it.str("email")) })
+    }
+
+    suspend fun identityLinkUrl(provider: String): String = io {
+        call("POST", "/v1/me/identities/$provider/start", JSONObject().put("ret", "page")).getString("url")
+    }
+
+    suspend fun unlinkIdentity(provider: String) = io { call("DELETE", "/v1/me/identities/$provider"); Unit }
+
+    suspend fun telegramLinkUrl(): String = io { call("POST", "/v1/telegram/link-start", JSONObject()).getString("url") }
+
+    suspend fun activity(days: Int = 182): List<ActivityDay> = io {
+        call("GET", "/v1/me/activity?days=$days").optJSONArray("days").objects().map {
+            ActivityDay(it.optString("day"), it.optInt("count"), it.optInt("library"), it.optInt("friends"), it.optInt("comments"), it.optInt("likes"))
+        }
+    }
+
+    suspend fun myEvents(limit: Int = 20): List<MyEvent> = io {
+        call("GET", "/v1/me/events?limit=$limit").optJSONArray("items").objects().map {
+            MyEvent(it.optString("kind"), it.optString("at"), it.str("userId"), it.str("name"), it.intOrNull("gameId"),
+                if (it.isNull("ref")) null else it.optLong("ref"), it.str("text"))
+        }
     }
 
     /** "pending", "expired" or "ok" (the session is saved). */

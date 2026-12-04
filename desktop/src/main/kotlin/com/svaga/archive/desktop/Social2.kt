@@ -287,6 +287,10 @@ private fun SteamBlock(app: AppState) {
     Title(L.a("steam_title"), size = 22.sp)
     Caption(L.a("steam_subtitle"))
     Spacer(Modifier.height(12.dp))
+    if (st?.configured == false) {
+        Card(Modifier.fillMaxWidth(), border = Amber.copy(alpha = 0.6f)) { Body(L.a("err_steam_off"), color = Amber, size = 14.sp) }
+        Spacer(Modifier.height(10.dp))
+    }
     Card(Modifier.fillMaxWidth()) {
         Body(L.a("steam_hint"), size = 14.sp)
         Spacer(Modifier.height(10.dp))

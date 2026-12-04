@@ -195,7 +195,10 @@ fun SettingsScreen(vm: AppViewModel, nav: Nav) {
             SvCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp), padding = 0.dp) {
                 SettingRow(Icons.Filled.Home, stringResource(R.string.collection_mine), subtitle = stringResource(R.string.collection_subtitle), onClick = { nav.go(Routes.COLLECTION) })
                 Divider1()
-                SettingRow(Icons.Filled.ShoppingCart, stringResource(R.string.steam_title), subtitle = stringResource(R.string.steam_subtitle), onClick = { nav.go(Routes.STEAM) })
+                LaunchedEffect(Unit) { vm.extras.loadSteam() }
+                val steamOff = vm.extras.steam?.configured == false
+                SettingRow(Icons.Filled.ShoppingCart, stringResource(R.string.steam_title),
+                    subtitle = stringResource(if (steamOff) R.string.err_steam_off else R.string.steam_subtitle), onClick = { nav.go(Routes.STEAM) })
                 Divider1()
                 SettingRow(Icons.Filled.Star, "RetroAchievements", subtitle = stringResource(R.string.ra_subtitle), onClick = { nav.go(Routes.RA) })
             }
@@ -292,13 +295,13 @@ fun SettingsScreen(vm: AppViewModel, nav: Nav) {
 @Composable
 fun SvagaIdSection(vm: AppViewModel) {
     val ctx = LocalContext.current
-    LaunchedEffect(Unit) { vm.loadIdentities() }
+    LaunchedEffect(Unit) { vm.loadIdentities(); vm.loadProviders() }
     val ids = vm.identities ?: return
-    if (ids.available.isEmpty() && ids.items.isEmpty() && ids.paused.isEmpty()) return
+    if (ids.available.isEmpty() && ids.items.isEmpty() && ids.paused.isEmpty() && vm.tgBot == null) return
     Label(stringResource(R.string.svaga_id_title))
     SvCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp), padding = 0.dp) {
         Caption(stringResource(R.string.svaga_id_hint), Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp), maxLines = 4)
-        val all = (ids.available + ids.items.map { it.provider }).distinct()
+        val all = (ids.available + ids.items.map { it.provider } + listOfNotNull(vm.tgBot?.let { "telegram" })).distinct()
         all.forEachIndexed { i, p ->
             if (i > 0) Divider1()
             val linked = ids.items.firstOrNull { it.provider == p }
@@ -309,7 +312,7 @@ fun SvagaIdSection(vm: AppViewModel) {
                 tint = if (linked != null) Green else Ink,
                 trailing = {
                     if (linked != null) SvChip(stringResource(R.string.svaga_id_unlink), false, { vm.unlinkIdentity(p) }, accent = Red)
-                    else SvChip(stringResource(R.string.svaga_id_link), false, { vm.linkIdentity(ctx, p) })
+                    else SvChip(stringResource(R.string.svaga_id_link), false, { if (p == "telegram") vm.linkTelegram(ctx) else vm.linkIdentity(ctx, p) })
                 },
             )
         }

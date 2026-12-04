@@ -231,3 +231,19 @@ html.tg .login { min-height: var(--tg-viewport-stable-height, 100vh); }
 .toggle input[type=checkbox]:checked { background: rgba(62, 224, 255, .25); border-color: var(--cyan); }
 .toggle input[type=checkbox]:checked::after { transform: translateX(20px); background: var(--cyan); }
 html.tg .pgback { display: none !important; }
+
+/* daily statistics and my events */
+.heat { display: flex; gap: 3px; overflow-x: auto; padding-bottom: 4px; direction: rtl; }
+.heat-col { display: flex; flex-direction: column; gap: 3px; direction: ltr; }
+.hc { width: 13px; height: 13px; border-radius: 3px; background: var(--panel2); border: 0; padding: 0; cursor: pointer; display: block; }
+.hc.future { background: transparent; cursor: default; }
+.hc.on { outline: 2px solid var(--cyan); outline-offset: 0; }
+.ev-d { width: 54px; flex: none; }
+.ev-c { width: 40px !important; height: 53px; flex: none; border-radius: 8px; }
+.ev-i { display: flex; align-items: center; justify-content: center; background: var(--panel2); font-size: 18px; }
+.quick { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.qbtn { text-decoration: none; text-align: center; }
+.q-google { background: #fff; color: #1f1f1f; }
+.q-vk { background: #0077FF; color: #fff; }
+.card.warn { border-color: rgba(255, 181, 71, .6); }
+.btn.small { padding: 7px 12px; font-size: 13px; }

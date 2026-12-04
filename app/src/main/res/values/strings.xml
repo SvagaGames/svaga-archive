@@ -344,7 +344,7 @@
     <string name="done">DONE</string>
     <string name="or_sign_in_with">or sign in with</string>
     <string name="svaga_id_title">SVAGA ID</string>
-    <string name="svaga_id_hint">Link Google, Yandex or VK to sign in with one tap.</string>
+    <string name="svaga_id_hint">Link Google, VK or Telegram to sign in with one tap.</string>
     <string name="svaga_id_linked">linked</string>
     <string name="svaga_id_not_linked">not linked</string>
     <string name="svaga_id_link">LINK</string>
@@ -441,7 +441,7 @@
     <string name="update_checking">Checking…</string>
     <string name="update_latest">You have the latest version</string>
     <string name="update_store_hint">Tap to check for a new version</string>
-    <string name="err_steam_off">Steam import is not enabled on the server yet.</string>
+    <string name="err_steam_off">Steam import is not connected on the server yet.</string>
     <string name="err_steam_profile">Steam profile not found. Paste a link like steamcommunity.com/id/name.</string>
     <string name="err_steam_private">The Steam game list is private. Make \"Game details\" public in your Steam privacy settings.</string>
     <string name="err_steam_down">Steam is not answering, try later.</string>
@@ -896,7 +896,7 @@
     <string name="pass_how_text">Each season lasts three months: winter, spring, summer and autumn. Earn XP for completed games, the daily quiz, bingo, achievements, ratings and reviews, plus three new quests every Monday. Every 250 XP is a new level, 30 levels in total.</string>
     <string name="n_season_start">A new season has begun: a fresh pass, new quests and a new bingo card!</string>
     <string name="pass_number">Season %1$d · %2$s</string>
-    <string name="provider_off">Sign-in with %1$s is not enabled on the server yet.</string>
+    <string name="provider_off">Sign-in with %1$s is not connected on the server yet.</string>
     <string name="bingo_soon_hint">The first card opens with Season 1 — Winter 2026/27. Only what you do from that day counts.</string>
     <string name="gs_playing">Playing</string>
     <string name="gs_want">Want</string>
@@ -1445,4 +1445,13 @@
     <string name="tg_login_wait">Confirm the sign-in in the Svaga Archive bot chat in Telegram: tap “Start”, then “Confirm”. Code: %1$s</string>
     <string name="tg_login_again">OPEN AGAIN</string>
     <string name="tg_login_expired">The Telegram sign-in code has expired. Try again.</string>
+    <string name="myev_friend">You and %1$s are friends now</string>
+    <string name="myev_comment">Comment on %1$s</string>
+    <string name="myev_news_comment">Comment on the news “%1$s”</string>
+    <string name="myev_like_comment">Liked %1$s’s comment on %2$s</string>
+    <string name="myev_like_list">Liked the list “%1$s”</string>
+    <string name="myev_like_news">Liked the news “%1$s”</string>
+    <string name="act_tap_hint">Tap a day to see what happened: games, friends, comments, likes.</string>
+    <string name="act_day">%1$s: games %2$d · friends %3$d · comments %4$d · likes %5$d</string>
+    <string name="act_day_empty">%1$s: nothing that day</string>
 </resources>

@@ -1,6 +1,6 @@
 // Svaga Archive web: the same server and account as the Android and Windows apps.
 export const BASE = (localStorage.getItem('svaga.api') || 'https://45-151-106-142.sslip.io:8443').replace(/\/$/, '');
-export const VERSION = '1.0.1';
+export const VERSION = '1.0.2';
 
 export class ApiError extends Error {
   constructor(code, http) { super(code); this.code = code; this.http = http; }
@@ -111,6 +111,15 @@ export const api = {
   tgMe: () => call('GET', '/v1/telegram/me'),
   tgNotify: (on) => call('PUT', '/v1/telegram/notify', { on }),
   deviceApprove: (code) => call('POST', '/v1/auth/device/approve', { code }),
+  /** Google / VK in the browser: the waiting device code is confirmed when the sign-in there finishes. */
+  oauthUrl: (provider, code) => `${BASE}/v1/auth/oauth/${provider}/start?device=${q(code.replace('-', ''))}`,
+  providers: () => execute('GET', '/v1/auth/providers', undefined, false),
+  identities: () => call('GET', '/v1/me/identities'),
+  identityLinkUrl: (provider) => call('POST', `/v1/me/identities/${provider}/start`, { ret: 'page' }).then((o) => o.url),
+  unlinkIdentity: (provider) => call('DELETE', `/v1/me/identities/${provider}`),
+  tgLinkUrl: () => call('POST', '/v1/telegram/link-start', {}).then((o) => o.url),
+  activity: (days = 182) => call('GET', `/v1/me/activity?days=${days}`).then((o) => o.days || []),
+  myEvents: (limit = 20) => call('GET', `/v1/me/events?limit=${limit}`).then((o) => o.items || []),
   async logout() {
     const s = session.get();
     try { if (s.refresh) await execute('POST', '/v1/auth/logout', { refreshToken: s.refresh }, false); } catch { /* local logout anyway */ }
