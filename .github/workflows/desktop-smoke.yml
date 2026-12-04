@@ -1,5 +1,7 @@
 name: Desktop smoke test
 on: workflow_dispatch
+permissions:
+  contents: write
 jobs:
   smoke:
     runs-on: ubuntu-latest
@@ -20,13 +22,15 @@ jobs:
           Xvfb :99 -screen 0 1400x900x24 &
           sleep 2
           (gradle run --no-daemon --console=plain > run.log 2>&1 &)
-          sleep 70
+          sleep 60
           import -window root shot1.png
+          # press Tab to the e-mail tab etc. is not needed: the first screen is the sign-in
           ls -la ~/.svaga/SvagaArchive 2>/dev/null || true
           tail -40 run.log
-      - uses: actions/upload-artifact@v4
-        with:
-          name: smoke
-          path: |
-            desktop/shot1.png
-            desktop/run.log
+      - name: Save to the smoke branch
+        run: |
+          mkdir -p /tmp/sm && cp shot1.png run.log /tmp/sm/
+          cd /tmp/sm && git init -q && git checkout -q -b smoke
+          git config user.name ci && git config user.email ci@svaga
+          git add . && git commit -qm smoke
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" smoke
