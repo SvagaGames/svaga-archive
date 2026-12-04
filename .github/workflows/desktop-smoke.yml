@@ -14,22 +14,11 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.14.3' }
-      - run: sudo apt-get update -q && sudo apt-get install -y -q xvfb imagemagick fonts-noto-color-emoji fonts-dejavu
-      - run: gradle compileKotlin processResources --no-daemon --console=plain -q
-      - name: Run and take screenshots
-        run: |
-          export DISPLAY=:99
-          Xvfb :99 -screen 0 1400x900x24 &
-          sleep 2
-          (gradle run --no-daemon --console=plain > run.log 2>&1 &)
-          sleep 60
-          import -window root shot1.png
-          # press Tab to the e-mail tab etc. is not needed: the first screen is the sign-in
-          ls -la ~/.svaga/SvagaArchive 2>/dev/null || true
-          tail -40 run.log
+      # one runnable jar for Linux: it is run against a test server outside GitHub
+      - run: gradle packageUberJarForCurrentOS --no-daemon --console=plain -q
       - name: Save to the smoke branch
         run: |
-          mkdir -p /tmp/sm && cp shot1.png run.log /tmp/sm/
+          mkdir -p /tmp/sm && cp build/compose/jars/*.jar /tmp/sm/app.jar
           cd /tmp/sm && git init -q && git checkout -q -b smoke
           git config user.name ci && git config user.email ci@svaga
           git add . && git commit -qm smoke

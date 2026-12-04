@@ -6,7 +6,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -72,6 +76,22 @@ fun main() = application {
 
 @Composable
 private fun Root(app: AppState) {
+    // SVAGA_TOUR=1: walks through every section by itself (for screenshots in checks before a release)
+    if (System.getenv("SVAGA_TOUR") != null) {
+        LaunchedEffect(app.signedIn) {
+            if (!app.signedIn) return@LaunchedEffect
+            val pause = (System.getenv("SVAGA_TOUR_PAUSE")?.toLongOrNull() ?: 8L) * 1000
+            delay(pause)
+            listOf(Screen.Catalog, Screen.Profile, Screen.Achievements, Screen.Season, Screen.Bingo, Screen.Events, Screen.Friends, Screen.Settings).forEach {
+                app.go(it)
+                delay(pause)
+            }
+            app.library.keys.firstOrNull()?.let { app.open(Screen.GamePage(it)); delay(pause) }
+            app.open(Screen.Predict("tga2026")); delay(pause)
+            app.open(Screen.Quest("goal-2026-12")); delay(pause)
+            app.profile?.let { app.open(Screen.User(it.id)); delay(pause) }
+        }
+    }
     LaunchedEffect(app.signedIn) {
         if (app.signedIn) {
             app.refreshAll()
@@ -94,7 +114,14 @@ private fun Root(app: AppState) {
                         Screen.Profile -> ProfileScreen(app)
                         Screen.Achievements -> AchievementsScreen(app)
                         Screen.Settings -> SettingsScreen(app)
+                        Screen.Season -> SeasonScreen(app)
+                        Screen.Bingo -> BingoScreen(app)
+                        Screen.Friends -> FriendsScreen(app)
+                        Screen.Events -> EventsScreen(app)
                         is Screen.GamePage -> key(s.id) { GameScreen(app, s.id) }
+                        is Screen.User -> key(s.id) { UserScreen(app, s.id) }
+                        is Screen.Quest -> key(s.id) { QuestScreen(app, s.id) }
+                        is Screen.Predict -> key(s.id) { PredictScreen(app, s.id) }
                     }
                 }
             }
@@ -119,6 +146,12 @@ private fun Sidebar(app: AppState) {
         NavItem(Icons.Filled.Search, L.t("nav_home"), app.section == Screen.Catalog) { app.go(Screen.Catalog) }
         NavItem(Icons.Filled.Person, L.t("nav_profile"), app.section == Screen.Profile) { app.go(Screen.Profile) }
         NavItem(Icons.Filled.EmojiEvents, L.t("nav_achievements"), app.section == Screen.Achievements) { app.go(Screen.Achievements) }
+        Spacer(Modifier.height(10.dp))
+        NavItem(Icons.Filled.Star, L.t("nav_season"), app.section == Screen.Season) { app.go(Screen.Season) }
+        NavItem(Icons.Filled.GridView, L.t("nav_bingo"), app.section == Screen.Bingo) { app.go(Screen.Bingo) }
+        NavItem(Icons.Filled.Celebration, L.t("nav_events"), app.section == Screen.Events) { app.go(Screen.Events) }
+        NavItem(Icons.Filled.People, L.t("nav_friends"), app.section == Screen.Friends) { app.go(Screen.Friends) }
+        Spacer(Modifier.height(10.dp))
         NavItem(Icons.Filled.Settings, L.t("nav_settings"), app.section == Screen.Settings) { app.go(Screen.Settings) }
         Spacer(Modifier.weight(1f))
         app.profile?.let { p ->

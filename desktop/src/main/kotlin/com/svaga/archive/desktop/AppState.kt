@@ -21,7 +21,14 @@ sealed class Screen {
     data object Profile : Screen()
     data object Achievements : Screen()
     data object Settings : Screen()
+    data object Season : Screen()
+    data object Bingo : Screen()
+    data object Friends : Screen()
+    data object Events : Screen()
     data class GamePage(val id: Int) : Screen()
+    data class User(val id: String) : Screen()
+    data class Quest(val id: String) : Screen()
+    data class Predict(val id: String) : Screen()
 }
 
 /** Everything the window shows; the library is kept in sync with the server (and so with the phone). */
@@ -69,6 +76,13 @@ class AppState {
 
     fun open(s: Screen) {
         if (stack.lastOrNull() != s) stack.add(s)
+    }
+
+    /** Opens the catalog filtered by a platform (from a console jubilee). */
+    fun catalogPlatform(id: Int) {
+        CatalogMemory.pendingPlatform = id
+        CatalogMemory.query = ""
+        go(Screen.Catalog)
     }
 
     fun back() {

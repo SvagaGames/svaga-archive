@@ -23,7 +23,8 @@ import kotlinx.coroutines.delay
 private val SECTIONS = listOf("popular", "svaga", "top", "new", "upcoming", "retro")
 
 /** Kept between visits so coming back from a game keeps the list and scroll. */
-private object CatalogMemory {
+object CatalogMemory {
+    var pendingPlatform: Int? = null
     var section by mutableStateOf("popular")
     var query by mutableStateOf("")
     var platform by mutableStateOf<Platform?>(null)
@@ -32,8 +33,14 @@ private object CatalogMemory {
 @Composable
 fun CatalogScreen(app: AppState) {
     var platforms by remember { mutableStateOf<List<Platform>>(emptyList()) }
-    LaunchedEffect(Unit) { platforms = runCatching { app.api.platforms() }.getOrDefault(emptyList()).sortedByDescending { it.games ?: 0 } }
-    var typed by remember { mutableStateOf(CatalogMemory.query) }
+    LaunchedEffect(Unit) {
+        platforms = runCatching { app.api.platforms() }.getOrDefault(emptyList()).sortedByDescending { it.games ?: 0 }
+        CatalogMemory.pendingPlatform?.let { pid ->
+            CatalogMemory.pendingPlatform = null
+            platforms.firstOrNull { it.id == pid }?.let { CatalogMemory.platform = it }
+        }
+    }
+    var typed by remember(CatalogMemory.query.isEmpty()) { mutableStateOf(CatalogMemory.query) }
     // search starts after a short pause in typing
     LaunchedEffect(typed) {
         delay(400)

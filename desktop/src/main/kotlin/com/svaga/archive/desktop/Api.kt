@@ -13,7 +13,8 @@ import java.net.http.HttpResponse
 import java.time.Duration
 
 /** The same server as the Android app: one account, one library. */
-const val BASE_URL = "https://45-151-106-142.sslip.io:8443"
+/** SVAGA_API points the app at a test server (used only for checks before a release). */
+val BASE_URL: String = System.getenv("SVAGA_API")?.trimEnd('/') ?: "https://45-151-106-142.sslip.io:8443"
 const val APP_VERSION = "1.0.1"
 
 val STATUSES = listOf("playing", "backlog", "completed", "dropped", "wont_play")
@@ -56,6 +57,41 @@ data class AchItem(
 data class Achievements(val sp: Int, val level: Int, val levelFrom: Int, val levelTo: Int, val stats: Map<String, Int>, val items: List<AchItem>)
 data class Page(val items: List<Game>, val nextOffset: Int, val hasMore: Boolean)
 data class DeviceCode(val code: String, val pollToken: String, val expiresIn: Int, val interval: Int)
+
+
+// ---- wave 2: season, bingo, friends, events ----
+data class SeasonQuest(val id: String, val title: String, val emoji: String, val goal: Int, val progress: Int, val done: Boolean, val xp: Int)
+data class SeasonReward(val level: Int, val kind: String, val code: String, val unlocked: Boolean)
+data class SeasonSource(val kind: String, val count: Int, val xp: Int)
+data class NextSeason(val number: Int, val season: String, val startsAt: String)
+data class SeasonPass(
+    val number: Int, val started: Boolean, val startsAt: String, val season: String, val endsAt: String, val xp: Int, val level: Int,
+    val levelXp: Int, val maxLevel: Int, val sources: List<SeasonSource>, val quests: List<SeasonQuest>, val weekEndsAt: String,
+    val rewards: List<SeasonReward>, val next: NextSeason?, val perDay: Map<String, Int>?, val bonusEvery: Int, val bonusSp: Int,
+    val bonusGot: Int, val bonusToNext: Int?,
+)
+data class TopRow(val rank: Int, val userId: String, val name: String, val avatarVersion: Int, val xp: Int, val level: Int, val me: Boolean)
+data class BingoCell(val id: String, val title: String, val emoji: String, val goal: Int, val progress: Int, val done: Boolean)
+data class Bingo(val started: Boolean, val startsAt: String, val season: String, val endsAt: String, val cells: List<BingoCell>,
+    val lines: List<Int>, val linesTotal: Int, val full: Boolean, val next: NextSeason?)
+data class Person(val id: String, val name: String, val avatarVersion: Int, val relation: String, val library: Int, val completed: Int,
+    val level: Int, val creator: Boolean)
+data class Friends(val friends: List<Person>, val incoming: List<Person>, val outgoing: List<Person>)
+data class FeedEvent(val userId: String, val name: String, val avatarVersion: Int, val gameId: Int, val status: String?, val rating: Int?,
+    val favorite: Boolean, val at: String)
+data class PublicProfile(val person: Person, val achievements: Int, val library: List<LibraryItem>?, val sp: Int, val level: Int,
+    val levelFrom: Int, val levelTo: Int)
+data class QuestSummary(val id: String, val kind: String, val emoji: String, val colors: List<Long>, val title: String, val subtitle: String,
+    val startsAt: String?, val endsAt: String?, val phase: String, val dateConfirmed: Boolean, val tasksDone: Int, val tasksTotal: Int, val achievementsGot: Int)
+data class QuestTask(val title: String, val need: Int, val have: Int, val done: Boolean)
+data class EventAch(val code: String, val gold: Boolean, val title: String, val description: String, val emoji: String, val unlockedAt: String?)
+data class QuestGoal(val target: Int, val done: Int, val people: Int, val reached: Boolean, val mine: Int)
+data class QuestDetail(val summary: QuestSummary, val platformId: Int?, val players: Int, val tasks: List<QuestTask>, val achievements: List<EventAch>, val goal: QuestGoal?)
+data class Nominee(val id: String, val name: String, val studio: String?, val gameId: Int?, val picks: Int?)
+data class EventCategory(val id: String, val name: String, val points: Int, val myPick: String?, val winner: String?, val nominees: List<Nominee>)
+data class PredictEvent(val id: String, val series: String, val title: String, val subtitle: String, val lockAt: String, val ceremonyAt: String,
+    val locked: Boolean, val dateConfirmed: Boolean, val participants: Int, val categories: List<EventCategory>,
+    val predicted: Int, val points: Int, val guessed: Int, val decided: Int, val achievements: List<EventAch>)
 
 private fun JSONObject.str(k: String): String? = if (isNull(k)) null else optString(k)
 private fun JSONObject.intOrNull(k: String): Int? = if (isNull(k)) null else optInt(k)
@@ -287,5 +323,141 @@ class Api {
 
     suspend fun setPlaytimeTotal(gameId: Int, hours: Double): Long = io {
         call("PUT", "/v1/me/playtime/$gameId/total", JSONObject().put("hours", hours)).optLong("seconds")
+    }
+    // ---- season and bingo ----
+    private fun nextSeason(o: JSONObject): NextSeason? = o.optJSONObject("next")?.let { NextSeason(it.optInt("number"), it.optString("season"), it.optString("startsAt")) }
+
+    suspend fun season(): SeasonPass = io {
+        val o = call("GET", "/v1/season")
+        val lang = if (L.ru) "ru" else "en"
+        val b = o.optJSONObject("bonus")
+        SeasonPass(
+            o.optInt("number", 1), o.optBoolean("started", true), o.optString("startsAt"), o.optString("season"), o.optString("endsAt"),
+            o.optInt("xp"), o.optInt("level"), o.optInt("levelXp", 250), o.optInt("maxLevel", 30),
+            o.optJSONArray("sources").objects().map { SeasonSource(it.optString("kind"), it.optInt("count"), it.optInt("xp")) },
+            o.optJSONArray("quests").objects().map { SeasonQuest(it.optString("id"), it.optString(lang), it.optString("emoji"), it.optInt("goal"), it.optInt("progress"), it.optBoolean("done"), it.optInt("xp")) },
+            o.optString("weekEndsAt"),
+            o.optJSONArray("rewards").objects().map { SeasonReward(it.optInt("level"), it.optString("kind"), it.optString("code"), it.optBoolean("unlocked")) },
+            nextSeason(o), o.optJSONObject("perDay")?.let { pd -> pd.keys().asSequence().associateWith { pd.optInt(it) } },
+            b?.optInt("every", 5000) ?: 5000, b?.optInt("sp", 250) ?: 250, b?.optInt("got") ?: 0, b?.let { if (it.isNull("toNext")) null else it.optInt("toNext") },
+        )
+    }
+
+    suspend fun seasonTop(friends: Boolean): List<TopRow> = io {
+        call("GET", "/v1/season/top?scope=" + if (friends) "friends" else "all").optJSONArray("items").objects().map {
+            TopRow(it.optInt("rank"), it.optString("userId"), it.optString("name"), it.optInt("avatarVersion"), it.optInt("xp"), it.optInt("level"), it.optBoolean("me"))
+        }
+    }
+
+    suspend fun bingo(): Bingo = io {
+        val o = call("GET", "/v1/bingo")
+        val lang = if (L.ru) "ru" else "en"
+        Bingo(
+            o.optBoolean("started", true), o.optString("startsAt"), o.optString("season"), o.optString("endsAt"),
+            o.optJSONArray("cells").objects().map { BingoCell(it.optString("id"), it.optString(lang), it.optString("emoji"), it.optInt("goal"), it.optInt("progress"), it.optBoolean("done")) },
+            o.optJSONArray("lines").ints(), o.optInt("linesTotal", 12), o.optBoolean("full"), nextSeason(o),
+        )
+    }
+
+    // ---- friends ----
+    private fun parsePerson(o: JSONObject) = Person(
+        o.optString("id"), o.optString("name"), o.optInt("avatarVersion"), o.optString("relation", "none"), o.optInt("library"), o.optInt("completed"),
+        o.optInt("level", 1), o.optBoolean("creator"),
+    )
+
+    suspend fun friends(): Friends = io {
+        val o = call("GET", "/v1/friends")
+        Friends(o.optJSONArray("friends").objects().map { parsePerson(it) }, o.optJSONArray("incoming").objects().map { parsePerson(it) },
+            o.optJSONArray("outgoing").objects().map { parsePerson(it) })
+    }
+
+    suspend fun users(query: String): List<Person> = io {
+        call("GET", "/v1/users?q=" + enc(query) + "&offset=0").optJSONArray("items").objects().map { parsePerson(it) }
+    }
+
+    /** add / accept / remove (also declines a request and cancels an own one). */
+    suspend fun friendAction(id: String, action: String) = io {
+        when (action) {
+            "add" -> call("POST", "/v1/friends/$id")
+            "accept" -> call("POST", "/v1/friends/$id/accept")
+            else -> call("DELETE", "/v1/friends/$id")
+        }
+        Unit
+    }
+
+    suspend fun feed(offset: Int): List<FeedEvent> = io {
+        call("GET", "/v1/feed/friends?offset=$offset").optJSONArray("items").objects().map {
+            FeedEvent(it.optString("userId"), it.optString("name"), it.optInt("avatarVersion"), it.optInt("gameId"), it.str("status"),
+                it.intOrNull("rating"), it.optBoolean("favorite"), it.optString("at"))
+        }
+    }
+
+    suspend fun publicProfile(id: String): PublicProfile = io {
+        val o = call("GET", "/v1/users/$id/profile")
+        PublicProfile(
+            parsePerson(o.getJSONObject("person")), o.optInt("achievements"),
+            if (o.isNull("library")) null else o.getJSONArray("library").objects().map { parseLib(it) },
+            o.optInt("sp"), o.optInt("level", 1), o.optInt("levelFrom"), o.optInt("levelTo", 100),
+        )
+    }
+
+    // ---- events ----
+    private fun parseEventAch(a: JSONObject) = EventAch(
+        a.optString("code"), a.optBoolean("gold"), a.optString(if (L.ru) "title" else "titleEn").ifBlank { a.optString("title") },
+        a.optString(if (L.ru) "description" else "descriptionEn").ifBlank { a.optString("description") }, a.optString("emoji", "🏅"), a.str("unlockedAt"),
+    )
+
+    private fun parseQuestSummary(o: JSONObject): QuestSummary {
+        val colors = o.optJSONArray("colors").strings().mapNotNull { runCatching { 0xFF000000L or it.removePrefix("#").toLong(16) }.getOrNull() }
+            .ifEmpty { listOf(0xFF4F7CFFL, 0xFFB98BFFL) }
+        return QuestSummary(
+            o.optString("id"), o.optString("kind"), o.optString("emoji", "🎉"), colors,
+            o.optString(if (L.ru) "title" else "titleEn").ifBlank { o.optString("title") },
+            o.optString(if (L.ru) "subtitle" else "subtitleEn").ifBlank { o.optString("subtitle") },
+            o.str("startsAt"), o.str("endsAt"), o.optString("phase"), o.optBoolean("dateConfirmed", true),
+            o.optInt("tasksDone"), o.optInt("tasksTotal"), o.optInt("achievementsGot"),
+        )
+    }
+
+    suspend fun quests(): List<QuestSummary> = io { call("GET", "/v1/quests").optJSONArray("items").objects().map { parseQuestSummary(it) } }
+
+    suspend fun quest(id: String): QuestDetail = io {
+        val o = call("GET", "/v1/quests/$id")
+        QuestDetail(
+            parseQuestSummary(o), o.intOrNull("platformId"), o.optInt("players"),
+            o.optJSONArray("tasks").objects().map {
+                QuestTask(it.optString(if (L.ru) "title" else "titleEn").ifBlank { it.optString("title") }, it.optInt("need"), it.optInt("have"), it.optBoolean("done"))
+            },
+            o.optJSONArray("achievements").objects().map { parseEventAch(it) },
+            o.optJSONObject("goal")?.let { g -> QuestGoal(g.optInt("target"), g.optInt("done"), g.optInt("people"), g.optBoolean("reached"), g.optInt("mine")) },
+        )
+    }
+
+    suspend fun event(id: String): PredictEvent = io {
+        val o = call("GET", "/v1/events/$id")
+        val me = o.optJSONObject("me") ?: JSONObject()
+        PredictEvent(
+            o.optString("id"), o.optString("series", "awards"), o.optString("title"),
+            o.optString(if (L.ru) "subtitle" else "subtitleEn").ifBlank { o.optString("subtitle") },
+            o.optString("lockAt"), o.optString("ceremonyAt"), o.optBoolean("locked"), o.optBoolean("dateConfirmed", true), o.optInt("participants"),
+            o.optJSONArray("categories").objects().map { c ->
+                EventCategory(
+                    c.optString("id"), c.optString(if (L.ru) "name" else "nameEn").ifBlank { c.optString("name") }, c.optInt("points"), c.str("myPick"), c.str("winner"),
+                    c.optJSONArray("nominees").objects().map { n ->
+                        Nominee(n.optString("id"), n.optString(if (L.ru) "name" else "nameEn").ifBlank { n.optString("name") }, n.str("studio"), n.intOrNull("gameId"), n.intOrNull("picks"))
+                    },
+                )
+            },
+            me.optInt("predicted"), me.optInt("points"), me.optInt("guessed"), me.optInt("decided"),
+            o.optJSONArray("achievements").objects().map { parseEventAch(it) },
+        )
+    }
+
+    suspend fun eventVisit(id: String) = io { runCatching { call("POST", "/v1/events/$id/visit") }; Unit }
+
+    suspend fun predict(id: String, category: String, nominee: String?) = io {
+        if (nominee == null) call("DELETE", "/v1/events/$id/predictions/$category")
+        else call("PUT", "/v1/events/$id/predictions/$category", JSONObject().put("nomineeId", nominee))
+        Unit
     }
 }
