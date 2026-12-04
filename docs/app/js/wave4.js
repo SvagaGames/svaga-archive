@@ -227,12 +227,34 @@ export function Integrations() {
 export function Creator() {
   const [tab, setTab] = useState('mod');
   if (!isStaff()) return html`<div class="page"><${Empty} text="—" /></div>`;
-  const tabs = [['mod', a('mod_title')], ['dups', t('cr_dups')], ['hidden', t('cr_hidden')], ...(isCreator() ? [['users', t('cr_users')]] : [])];
+  const tabs = [['mod', a('mod_title')], ['dups', t('cr_dups')], ['hidden', t('cr_hidden')], ...(isCreator() ? [['pulse', t('pulse')], ['users', t('cr_users')]] : [])];
   return html`<div class="page">
     <h1>${isCreator() ? t('creator') : t('moderation')}</h1>
     <div class="chips">${tabs.map(([k, l]) => html`<${Chip} label=${l} on=${tab === k} color="var(--gold)" onClick=${() => setTab(k)} />`)}</div>
-    ${tab === 'mod' ? html`<${ModTab} />` : tab === 'dups' ? html`<${DupsTab} />` : tab === 'hidden' ? html`<${HiddenTab} />` : html`<${UsersTab} />`}
+    ${tab === 'mod' ? html`<${ModTab} />` : tab === 'dups' ? html`<${DupsTab} />` : tab === 'hidden' ? html`<${HiddenTab} />` : tab === 'pulse' ? html`<${PulseTab} />` : html`<${UsersTab} />`}
   </div>`;
+}
+
+function PulseTab() {
+  const [p, err, retry] = useLoad(() => api.pulse(), []);
+  if (!p) return err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`;
+  if (!p.countingSince) return html`<${Empty} text=${t('pulse_empty')} />`;
+  const max = Math.max(1, ...p.daily.map((d) => d.players));
+  const apps = Object.entries(p.byApp).filter(([, n]) => n > 0).sort((x, y) => y[1] - x[1]);
+  const pct = (n, size) => (n == null ? html`<span class="muted">${t('pulse_wait')}</span>` : `${n} · ${size ? Math.round((n * 100) / size) : 0}%`);
+  return html`<div class="row gap wrap">
+      ${[['pulse_today', p.active.today], ['pulse_week', p.active.week], ['pulse_month', p.active.month]].map(([k, n]) => html`<div class="card col grow"><b class="big">${n}</b><span class="muted small">${t(k)}</span></div>`)}
+      <div class="card col grow"><b class="big">${p.users.total}</b><span class="muted small">${t('pulse_players')} · +${p.users.week} ${t('pulse_new')}</span></div></div>
+    <h3>${t('pulse_daily')}</h3>
+    <div class="card"><div class="pulse-bars">${p.daily.map((d) => html`<div class="pb" title=${`${d.day}: ${d.players}`} style=${`height:${Math.max(2, Math.round((d.players * 100) / max))}%`}></div>`)}</div>
+      <div class="row muted small" style="justify-content:space-between"><span>${p.daily[0]?.day.slice(5)}</span><span>${p.daily[p.daily.length - 1]?.day.slice(5)}</span></div></div>
+    <h3>${t('pulse_apps')}</h3>
+    <div class="list">${apps.map(([k, n]) => html`<div class="lrow"><span class="grow">${t(`app_${k}`)}</span><b>${n}</b></div>`)}</div>
+    <h3>${t('pulse_cohorts')}</h3>
+    <div class="list">${p.cohorts.map((c) => html`<div class="lrow col" style="align-items:stretch">
+      <div class="row"><b class="grow">${t('pulse_cohort_week')}: ${c.week.slice(8)}.${c.week.slice(5, 7)}</b><span class="muted">${c.size}</span></div>
+      <div class="row gap wrap small"><span>${t('pulse_w1')}: ${pct(c.firstWeek, c.size)}</span><span>${t('pulse_d7')}: ${pct(c.day7, c.size)}</span><span>${t('pulse_d30')}: ${pct(c.day30, c.size)}</span></div></div>`)}</div>
+    <p class="muted small">${t('pulse_since').replace('%s', p.countingSince.split('-').reverse().join('.'))}</p>`;
 }
 
 function ModTab() {

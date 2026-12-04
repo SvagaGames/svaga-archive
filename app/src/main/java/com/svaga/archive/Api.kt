@@ -688,7 +688,7 @@ class ApiClient(private val store: TokenStore) {
         auth: Boolean,
         raw: ByteArray? = null,
     ): JSONObject {
-        val builder = Request.Builder().url(BASE_URL + path)
+        val builder = Request.Builder().url(BASE_URL + path).header("X-Client", "svaga-archive-android/${BuildConfig.VERSION_NAME}")
         if (auth) store.access?.let { builder.header("Authorization", "Bearer $it") }
         when (method) {
             "GET" -> builder.get()

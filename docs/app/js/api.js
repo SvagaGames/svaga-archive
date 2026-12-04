@@ -17,7 +17,7 @@ let onSignedOut = () => {};
 export function setSignedOutHandler(f) { onSignedOut = f; }
 
 async function execute(method, path, body, auth) {
-  const headers = { Accept: 'application/json' };
+  const headers = { Accept: 'application/json', 'X-Client': `svaga-archive-${globalThis.Telegram?.WebApp?.initData ? 'tg' : 'web'}/${VERSION}` };
   const s = session.get();
   if (auth && s.access) headers.Authorization = `Bearer ${s.access}`;
   let payload;
@@ -229,6 +229,7 @@ export const api = {
   setCosmetics: (patch) => call('PUT', '/v1/me/cosmetics', patch),
   modQueue: () => call('GET', '/v1/admin/mod-queue'),
   modAction: (kind, id, remove) => call('POST', `/v1/admin/mod/${kind}/${id}`, { action: remove ? 'remove' : 'keep' }),
+  pulse: () => call('GET', '/v1/admin/pulse'),
   userGamesQueue: () => call('GET', '/v1/admin/user-games').then((o) => o.items || []),
   keepUserGame: (id) => call('POST', `/v1/admin/user-games/${id}/keep`),
   mergeUserGame: (id, into) => call('POST', `/v1/admin/user-games/${id}/merge`, { intoId: into }),

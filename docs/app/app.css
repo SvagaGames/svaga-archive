@@ -254,3 +254,7 @@ html.tg .pgback { display: none !important; }
 .q-vk { background: #0077FF; color: #fff; }
 .card.warn { border-color: rgba(255, 181, 71, .6); }
 .btn.small { padding: 7px 12px; font-size: 13px; }
+
+.pulse-bars{display:flex;align-items:flex-end;gap:3px;height:120px}
+.pulse-bars .pb{flex:1;background:var(--gold);border-radius:3px 3px 0 0;min-width:4px;opacity:.85}
+b.big{font-size:1.6em}
