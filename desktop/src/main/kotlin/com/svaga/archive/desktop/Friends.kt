@@ -61,7 +61,7 @@ fun FriendsScreen(app: AppState) {
             Spacer(Modifier.width(8.dp))
             Chip(L.t("find_players"), FriendsMemory.tab == "search", { FriendsMemory.tab = "search" }, accent = Purple)
         }
-        val changed = { reload++ }
+        val changed: () -> Unit = { reload++ }
         when (FriendsMemory.tab) {
             "feed" -> Feed(app)
             "search" -> PlayerSearch(app, changed)
