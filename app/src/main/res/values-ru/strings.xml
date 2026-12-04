@@ -1442,4 +1442,12 @@
     <string name="evq_goal_top">Больше всех помогли</string>
     <string name="n_event_achievement">%1$s Награда события: «%2$s»</string>
     <string name="n_quest_start">%1$s Началось событие «%2$s»</string>
+    <string name="pc_title">Компьютер</string>
+    <string name="pc_row">Войти на компьютере</string>
+    <string name="pc_row_hint">Svaga Archive для Windows: подтверди вход кодом с экрана ПК</string>
+    <string name="pc_hint">Открой Svaga Archive на компьютере и выбери «Войти с телефона». Введи сюда код с экрана компьютера — он войдёт в этот же аккаунт, библиотека синхронизируется.</string>
+    <string name="pc_code">Код с экрана ПК</string>
+    <string name="pc_confirm">Подтвердить</string>
+    <string name="pc_bad_code">Код не найден или устарел. Получи новый на компьютере.</string>
+    <string name="pc_done">Готово! «%1$s» входит в твой аккаунт.</string>
 </resources>

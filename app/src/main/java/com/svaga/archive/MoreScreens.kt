@@ -36,7 +36,10 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -112,6 +115,14 @@ fun SettingsScreen(vm: AppViewModel, nav: Nav) {
                     onClick = { nav.go(Routes.INVITE) })
             }
             SvagaIdSection(vm)
+            if (vm.loggedIn) {
+                var pcDialog by remember { mutableStateOf(false) }
+                Label(stringResource(R.string.pc_title))
+                SvCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp), padding = 0.dp) {
+                    SettingRow(Icons.Filled.Home, stringResource(R.string.pc_row), subtitle = stringResource(R.string.pc_row_hint), onClick = { pcDialog = true })
+                }
+                if (pcDialog) PcLoginDialog(vm) { pcDialog = false }
+            }
 
             Label(stringResource(R.string.appearance))
             SvCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp), padding = 0.dp) {
@@ -895,4 +906,52 @@ fun NotifyPrefsScreen(vm: AppViewModel, nav: Nav) {
             Spacer(Modifier.height(32.dp))
         }
     }
+}
+
+
+/** Confirms the sign-in on the PC app: the PC shows a code, the player types it here. */
+@Composable
+private fun PcLoginDialog(vm: AppViewModel, close: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var code by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<Int?>(null) }
+    var done by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = close,
+        containerColor = Panel,
+        title = { Body(stringResource(R.string.pc_row), weight = FontWeight.Bold) },
+        text = {
+            Column {
+                if (done != null) {
+                    Body(stringResource(R.string.pc_done, done!!), color = Green, maxLines = 4)
+                } else {
+                    Caption(stringResource(R.string.pc_hint), maxLines = 6)
+                    Spacer(Modifier.height(10.dp))
+                    SvField(code, { code = it.uppercase().take(9); error = null }, stringResource(R.string.pc_code))
+                    error?.let { Caption(stringResource(it), color = Red, maxLines = 2) }
+                }
+            }
+        },
+        confirmButton = {
+            if (done != null) SvButton(stringResource(R.string.done), close)
+            else SvButton(stringResource(R.string.pc_confirm), {
+                busy = true
+                scope.launch {
+                    try {
+                        done = vm.api.approvePcLogin(code)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: ApiException) {
+                        error = if (e.code == "invalid_code") R.string.pc_bad_code else vm.errorRes(e)
+                    } catch (e: Exception) {
+                        error = vm.errorRes(e)
+                    } finally {
+                        busy = false
+                    }
+                }
+            }, enabled = code.count { it.isLetterOrDigit() } == 8 && !busy, busy = busy)
+        },
+        dismissButton = { if (done == null) SvButton(stringResource(R.string.cancel), close, kind = BtnKind.Secondary) },
+    )
 }

@@ -796,6 +796,11 @@ class ApiClient(private val store: TokenStore) {
         execute("POST", "/v1/auth/oauth/yandex/jwt", JSONObject().put("state", state).put("jwt", jwt), false)
     }
 
+    /** Confirms a sign-in on the PC app by the code it shows; returns the PC's name. */
+    suspend fun approvePcLogin(code: String): String = io {
+        call("POST", "/v1/auth/device/approve", JSONObject().put("code", code)).optString("name", "ПК")
+    }
+
     suspend fun identities(): IdentitiesResult = io {
         val o = call("GET", "/v1/me/identities")
         val items = o.optJSONArray("items")

@@ -1,0 +1,152 @@
+package com.svaga.archive.desktop
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import kotlinx.coroutines.delay
+import java.awt.Dimension
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
+
+fun main() = application {
+    val app = remember { AppState() }
+    val state = rememberWindowState(size = DpSize(1280.dp, 820.dp), position = WindowPosition(Alignment.Center))
+    Window(
+        onCloseRequest = ::exitApplication,
+        state = state,
+        title = "Svaga Archive",
+        icon = painterResource("icon.png"),
+        onPreviewKeyEvent = { e ->
+            // Esc and mouse-less "back": close the opened game
+            if (e.type == KeyEventType.KeyDown && (e.key == Key.Escape || e.key == Key.Backspace && e.isAltPressed) && app.stack.isNotEmpty()) {
+                app.back()
+                true
+            } else {
+                false
+            }
+        },
+    ) {
+        LaunchedEffect(Unit) {
+            window.minimumSize = Dimension(1000, 660)
+            // coming back to the window pulls changes made on the phone
+            window.addWindowFocusListener(object : WindowAdapter() {
+                override fun windowGainedFocus(e: WindowEvent?) {
+                    if (app.signedIn && !app.syncing) app.sync()
+                }
+            })
+        }
+        SvagaTheme { Root(app) }
+    }
+}
+
+@Composable
+private fun Root(app: AppState) {
+    LaunchedEffect(app.signedIn) {
+        if (app.signedIn) {
+            app.refreshAll()
+            while (true) {
+                delay(120_000)
+                app.sync()
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize().background(Bg)) {
+        if (!app.signedIn) {
+            LoginScreen(app)
+        } else {
+            Row(Modifier.fillMaxSize()) {
+                Sidebar(app)
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    when (val s = app.current) {
+                        Screen.Catalog -> CatalogScreen(app)
+                        Screen.Library -> LibraryScreen(app)
+                        Screen.Profile -> ProfileScreen(app)
+                        Screen.Achievements -> AchievementsScreen(app)
+                        Screen.Settings -> SettingsScreen(app)
+                        is Screen.GamePage -> key(s.id) { GameScreen(app, s.id) }
+                    }
+                }
+            }
+        }
+        app.toast?.let { t ->
+            LaunchedEffect(t) {
+                delay(3500)
+                app.toast = null
+            }
+            Box(Modifier.align(Alignment.BottomCenter).padding(24.dp).clip(RoundedCornerShape(12.dp)).background(Panel2).padding(horizontal = 18.dp, vertical = 12.dp)) {
+                Body(t, color = Ink, size = 14.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Sidebar(app: AppState) {
+    Column(Modifier.width(232.dp).fillMaxHeight().background(Panel).padding(14.dp)) {
+        Box(Modifier.padding(start = 6.dp, top = 6.dp, bottom = 22.dp)) { NetLogo() }
+        NavItem(Icons.AutoMirrored.Filled.LibraryBooks, L.t("nav_library"), app.section == Screen.Library) { app.go(Screen.Library) }
+        NavItem(Icons.Filled.Search, L.t("nav_home"), app.section == Screen.Catalog) { app.go(Screen.Catalog) }
+        NavItem(Icons.Filled.Person, L.t("nav_profile"), app.section == Screen.Profile) { app.go(Screen.Profile) }
+        NavItem(Icons.Filled.EmojiEvents, L.t("nav_achievements"), app.section == Screen.Achievements) { app.go(Screen.Achievements) }
+        NavItem(Icons.Filled.Settings, L.t("nav_settings"), app.section == Screen.Settings) { app.go(Screen.Settings) }
+        Spacer(Modifier.weight(1f))
+        app.profile?.let { p ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { app.go(Screen.Profile) }.pointerHoverIcon(PointerIcon.Hand).padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Avatar(p.id, p.avatarVersion, p.displayName.ifBlank { p.email }, 36.dp)
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Body(p.displayName.ifBlank { p.email }, weight = FontWeight.SemiBold, size = 14.sp, maxLines = 1)
+                    Caption(L.t("level", p.level), maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavItem(icon: ImageVector, text: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(12.dp))
+            .background(if (selected) Cyan.copy(alpha = 0.14f) else Color.Transparent)
+            .clickable(onClick = onClick).pointerHoverIcon(PointerIcon.Hand).padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = if (selected) Cyan else Muted, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(text, color = if (selected) Cyan else Ink, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, fontSize = 15.sp)
+    }
+}

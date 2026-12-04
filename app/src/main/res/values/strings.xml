@@ -1434,4 +1434,12 @@
     <string name="evq_goal_top">Top contributors</string>
     <string name="n_event_achievement">%1$s Event reward: “%2$s”</string>
     <string name="n_quest_start">%1$s Event started: “%2$s”</string>
+    <string name="pc_title">Computer</string>
+    <string name="pc_row">Sign in on a computer</string>
+    <string name="pc_row_hint">Svaga Archive for Windows: confirm the sign-in with the code on the PC screen</string>
+    <string name="pc_hint">Open Svaga Archive on your computer and choose “Sign in with phone”. Type the code from the computer screen here — it will sign in to this account and your library will sync.</string>
+    <string name="pc_code">Code from the PC screen</string>
+    <string name="pc_confirm">Confirm</string>
+    <string name="pc_bad_code">Code not found or expired. Get a new one on the computer.</string>
+    <string name="pc_done">Done! “%1$s” is signing in to your account.</string>
 </resources>

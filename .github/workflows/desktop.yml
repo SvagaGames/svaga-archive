@@ -1,0 +1,43 @@
+name: Build Windows
+on:
+  push:
+    paths: ['desktop/**', 'app/src/main/res/values/strings.xml', 'app/src/main/res/values-ru/strings.xml', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.14.3' }
+      - run: gradle packageMsi packageExe --no-daemon --console=plain
+      - name: Collect files
+        shell: bash
+        run: |
+          mkdir -p out
+          cp build/compose/binaries/main/msi/*.msi "out/SvagaArchive-Setup.msi"
+          cp build/compose/binaries/main/exe/*.exe "out/SvagaArchive-Setup.exe"
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: svaga-archive-windows
+          path: desktop/out/*
+      # A permanent download link for the PC version:
+      # https://github.com/SvagaGames/svaga-archive/releases/download/desktop-latest/SvagaArchive-Setup.exe
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=desktop-latest
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" out/SvagaArchive-Setup.exe out/SvagaArchive-Setup.msi \
+            --title "Svaga Archive для Windows" --notes "Svaga Archive для Windows. Установщик: SvagaArchive-Setup.exe (или .msi). Вход тем же аккаунтом, что и на телефоне." --latest=false
