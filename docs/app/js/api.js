@@ -177,6 +177,8 @@ export const api = {
   quest: (id) => call('GET', `/v1/quests/${id}`),
   event: (id) => call('GET', `/v1/events/${id}`),
   eventVisit: (id) => call('POST', `/v1/events/${id}/visit`).catch(() => {}),
+  /** The Creator marks a category's winner during the ceremony (null clears it). */
+  eventResult: (id, cat, nominee) => call('PUT', `/v1/events/${id}/results/${cat}`, { nomineeId: nominee }),
   predict: (id, cat, nominee) => (nominee ? call('PUT', `/v1/events/${id}/predictions/${cat}`, { nomineeId: nominee }) : call('DELETE', `/v1/events/${id}/predictions/${cat}`)),
 
   // ---- wave 3 ----

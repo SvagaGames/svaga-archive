@@ -2,7 +2,7 @@ import { html, useState, useEffect } from './preact.js';
 import { api } from './api.js';
 import {
   a, t, ru, store, useStore, toast, remember, errorText, go, back, STATUSES, statusName, STATUS_COLOR, levelName,
-  mskDate, daysLeft, ago, seasonLabel, rewardName,
+  mskDate, daysLeft, ago, seasonLabel, rewardName, isCreator,
 } from './core.js';
 import { Spinner, ErrorBox, Empty, Chip, Cover, Avatar, GameTile, Progress } from './ui.js';
 
@@ -171,6 +171,13 @@ export function Predict({ id }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => { api.eventVisit(id); }, [id]);
   useEffect(() => { if (e) fillGames(e.categories.flatMap((c) => c.nominees.map((n) => n.gameId))).then(() => setLocal((l) => ({ ...l }))); }, [e]);
+  // during the ceremony winners appear by themselves: refresh every 30 seconds until all are in
+  const live = Boolean(e && e.locked && e.categories.some((c) => !c.winner));
+  useEffect(() => {
+    if (!live) return undefined;
+    const tm = setInterval(retry, 30000);
+    return () => clearInterval(tm);
+  }, [live]);
   if (!e) return html`<div class="page"><button class="btn sec small pgback" onClick=${back}>← ${t('back')}</button>${err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`}</div>`;
   const pickOf = (c) => (c.id in local ? local[c.id] : c.myPick);
   const choose = async (c, n) => {
@@ -179,6 +186,14 @@ export function Predict({ id }) {
     setLocal({ ...local, [c.id]: next });
     setBusy(true);
     try { await api.predict(e.id, c.id, next); } catch (x) { const l = { ...local }; delete l[c.id]; setLocal(l); toast(errorText(x)); } finally { setBusy(false); }
+  };
+  const host = e.locked && isCreator();
+  const setWinner = async (c, n) => {
+    if (busy) return;
+    const clear = c.winner === n.id;
+    if (!confirm(clear ? t('win_clear_ask', qt(n, 'name')) : t('win_set_ask', qt(n, 'name'), qt(c, 'name')))) return;
+    setBusy(true);
+    try { await api.eventResult(e.id, c.id, clear ? null : n.id); retry(); } catch (x) { toast(errorText(x)); } finally { setBusy(false); }
   };
   const predicted = e.categories.filter((c) => pickOf(c)).length;
   const me = e.me || {};
@@ -190,12 +205,13 @@ export function Predict({ id }) {
         <p class="small">${e.dateConfirmed === false || !mskDate(e.lockAt) ? t('ev_tba') : e.locked ? t('pred_locked') : t('pred_lock', mskDate(e.lockAt, true))}</p>
         <p class="small">${t('pred_stats', predicted, e.categories.length, me.points || 0, me.guessed || 0)}</p>
       </div>
+      ${host && html`<div class="card warn"><p class="small">${t('win_host_hint')}</p></div>`}
       ${e.categories.map((c) => html`<h3>${qt(c, 'name')} · ${t('pts', c.points)}</h3><div class="noms">
         ${c.nominees.map((n) => {
           const mine = pickOf(c) === n.id;
           const won = c.winner === n.id;
           const g = n.gameId && s.games.get(n.gameId);
-          return html`<button class=${`nom${mine ? ' mine' : ''}${won ? ' won' : ''}${mine && c.winner && !won ? ' miss' : ''}`} disabled=${e.locked} onClick=${() => choose(c, n)}>
+          return html`<button class=${`nom${mine ? ' mine' : ''}${won ? ' won' : ''}${mine && c.winner && !won ? ' miss' : ''}`} disabled=${e.locked && !host} onClick=${() => (host ? setWinner(c, n) : choose(c, n))}>
             ${n.gameId && html`<${Cover} src=${g?.cover} name=${n.name} cls="mini" />`}
             <span class="grow"><b>${qt(n, 'name')}</b>${n.studio && html`<span class="muted small"> ${n.studio}</span>`}</span>
             ${won && '🏆'}${n.picks != null && html`<span class="muted small">${n.picks}</span>`}</button>`;
