@@ -41,6 +41,17 @@ fun mskDate(iso: String?): String = iso?.let {
     runCatching { DateTimeFormatter.ofPattern("d.MM.yyyy").withZone(ZoneId.of("Europe/Moscow")).format(Instant.parse(it)) }.getOrNull()
 } ?: ""
 
+fun seasonLabel(key: String): String {
+    val y = key.take(4).toIntOrNull() ?: return key
+    return when (key.substringAfter('-')) {
+        "winter" -> L.a("pass_winter", y, (y + 1) % 100)
+        "spring" -> L.a("pass_spring", y)
+        "summer" -> L.a("pass_summer", y)
+        "autumn" -> L.a("pass_autumn", y)
+        else -> key
+    }
+}
+
 fun rewardName(r: SeasonReward): String = when (r.kind) {
     "frame" -> L.a("season_reward_frame", L.a("frame_${r.code}").let { if (it == "frame_${r.code}") r.code else it })
     "background", "bg" -> L.a("season_reward_bg", L.a("bg_${r.code}").let { if (it == "bg_${r.code}") r.code else it })
@@ -87,7 +98,7 @@ private fun SeasonMain(s: SeasonPass) {
             .background(Brush.linearGradient(listOf(Purple.copy(alpha = 0.45f), Cyan.copy(alpha = 0.25f), Panel)))
             .border(1.dp, Purple.copy(alpha = 0.6f), RoundedCornerShape(22.dp)).padding(22.dp),
     ) {
-        Caption(L.a("season_subtitle", s.season), color = Color.White.copy(alpha = 0.8f))
+        Caption(L.a("season_subtitle", seasonLabel(s.season)), color = Color.White.copy(alpha = 0.8f))
         Row(verticalAlignment = Alignment.Bottom) {
             Text("${s.level}", color = Color.White, fontSize = 54.sp, fontWeight = FontWeight.Black)
             Spacer(Modifier.width(10.dp))
@@ -203,7 +214,7 @@ fun BingoScreen(app: AppState) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Title(L.a("bingo_title"))
             Spacer(Modifier.width(12.dp))
-            b?.let { Caption(L.a("bingo_share_season", it.season)) }
+            b?.let { Caption(L.a("bingo_share_season", seasonLabel(it.season))) }
             Spacer(Modifier.weight(1f))
             b?.let { daysLeft(it.endsAt)?.let { d -> Pill("$d " + L.a("bingo_days_left"), Amber, filled = true) } }
         }
@@ -252,7 +263,7 @@ fun BingoScreen(app: AppState) {
                     Caption(L.a("bingo_rules"))
                     b.next?.let { n ->
                         Spacer(Modifier.height(10.dp))
-                        Caption(L.a("bingo_next", n.number, n.season, mskDate(n.startsAt)), maxLines = 4)
+                        Caption(L.a("bingo_next", n.number, seasonLabel(n.season), mskDate(n.startsAt)), maxLines = 4)
                     }
                 }
             }
