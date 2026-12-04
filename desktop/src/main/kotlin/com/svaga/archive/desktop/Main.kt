@@ -96,7 +96,7 @@ private fun Root(app: AppState) {
             if (!app.signedIn) return@LaunchedEffect
             val pause = (System.getenv("SVAGA_TOUR_PAUSE")?.toLongOrNull() ?: 8L) * 1000
             delay(pause)
-            listOf(Screen.Messages, Screen.News, Screen.Flair, Screen.Integrations, Screen.Creator).forEach {
+            listOf(Screen.Messages, Screen.Integrations).forEach {
                 app.go(it)
                 delay(pause)
             }

@@ -39,6 +39,7 @@ fun MessagesScreen(app: AppState, openWith: String? = null) {
     var selected by remember { mutableStateOf(openWith) }
     var reload by remember { mutableIntStateOf(0) }
     val (convs, error, retry) = rememberLoad(reload) { app.api.conversations() }
+    LaunchedEffect(convs) { if (selected == null) selected = convs?.firstOrNull()?.userId }
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(320.dp).fillMaxHeight().background(Panel.copy(alpha = 0.5f)).padding(16.dp)) {
             if (openWith != null) {
@@ -334,7 +335,7 @@ private fun RaBlock(app: AppState) {
             Spacer(Modifier.height(10.dp))
             Field(user, { user = it.take(40) }, L.a("ra_username"))
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SvButton(L.a("ra_link"), {
                     busy = true
                     scope.launch { try { app.api.linkRa(user.trim()); reload++ } catch (e: Exception) { app.toast = errorText(e) } finally { busy = false } }
