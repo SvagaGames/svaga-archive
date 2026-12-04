@@ -779,10 +779,27 @@ class ApiClient(private val store: TokenStore) {
         list("providers") to list("paused")
     }
 
-    fun oauthStartUrl(provider: String) = "$BASE_URL/v1/auth/oauth/$provider/start"
+    /**
+     * The sign-in in the browser returns to the app by a svagaarchive:// link. Another app could catch that link,
+     * so the code in it only works together with a secret that never leaves this app (like PKCE).
+     */
+    fun oauthStartUrl(provider: String): String {
+        val verifier = android.util.Base64.encodeToString(ByteArray(32).also { java.security.SecureRandom().nextBytes(it) },
+            android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP)
+        prefs.edit().putString("oauth_verifier", verifier).apply()
+        val challenge = android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()),
+            android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP)
+        return "$BASE_URL/v1/auth/oauth/$provider/start?cc=$challenge"
+    }
 
     suspend fun oauthExchange(code: String) = io {
-        saveSession(execute("POST", "/v1/auth/oauth/exchange", JSONObject().put("code", code), false))
+        val body = JSONObject().put("code", code)
+        prefs.getString("oauth_verifier", null)?.let { body.put("verifier", it) }
+        try {
+            saveSession(execute("POST", "/v1/auth/oauth/exchange", body, false))
+        } finally {
+            prefs.edit().remove("oauth_verifier").apply()
+        }
     }
 
     /**
