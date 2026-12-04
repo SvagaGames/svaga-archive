@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
@@ -267,7 +268,13 @@ fun UserScreen(app: AppState, id: String) {
                             Spacer(Modifier.height(6.dp))
                             Caption("${p.sp} SP · " + L.t("achievements_n", p.achievements) + " · " + L.t("games_n", p.person.library, p.person.completed))
                         }
-                        if (p.person.id != app.profile?.id) PersonActions(app, p.person) { reload++ }
+                        if (p.person.id != app.profile?.id) {
+                            if (p.person.relation == "friends") {
+                                SvButton(L.a("chat_write"), { app.open(Screen.Chat(p.person.id)) }, icon = Icons.Filled.Mail)
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            PersonActions(app, p.person) { reload++ }
+                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))

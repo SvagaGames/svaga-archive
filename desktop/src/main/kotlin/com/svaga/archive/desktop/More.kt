@@ -435,8 +435,10 @@ fun noticeText(n: Notice): String {
 fun noticeTarget(n: Notice): Screen? {
     val p = n.payload
     return when (n.kind) {
-        "friend_request", "friend_accepted", "friend_declined", "invite_joined", "message" ->
+        "friend_request", "friend_accepted", "friend_declined", "invite_joined" ->
             p.optString("userId").takeIf { it.isNotBlank() }?.let { Screen.User(it) }
+        "message" -> p.optString("userId").takeIf { it.isNotBlank() }?.let { Screen.Chat(it) }
+        "news" -> Screen.News
         "list_like" -> p.optLong("listId", 0L).takeIf { it > 0 }?.let { Screen.ListPage(it) }
         "comment_like", "release", "release_soon", "anniversary", "comeback" -> p.optInt("gameId", 0).takeIf { it > 0 }?.let { Screen.GamePage(it) }
         "achievement", "level_up", "season_bonus", "monthly_drop" -> Screen.Achievements

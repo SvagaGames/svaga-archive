@@ -37,6 +37,12 @@ sealed class Screen {
     data object Lists : Screen()
     data object Notifications : Screen()
     data object Comments : Screen()
+    data object Messages : Screen()
+    data object News : Screen()
+    data object Integrations : Screen()
+    data object Flair : Screen()
+    data object Creator : Screen()
+    data class Chat(val userId: String) : Screen()
 }
 
 /** Everything the window shows; the library is kept in sync with the server (and so with the phone). */
@@ -71,12 +77,20 @@ class AppState {
 
     var toast by mutableStateOf<String?>(null)
     var unread by mutableStateOf(0)
+    var unreadMessages by mutableStateOf(0)
+    val isCreator: Boolean get() = profile?.role == "creator"
+    val isStaff: Boolean get() = profile?.role == "creator" || profile?.role == "moderator"
 
-    fun checkUnread() = scope.launch { if (signedIn) runCatching { unread = api.unreadCount() } }
+    fun checkUnread() = scope.launch {
+        if (signedIn) {
+            runCatching { unread = api.unreadCount() }
+            runCatching { unreadMessages = api.unreadMessages() }
+        }
+    }
 
     /** Opens a page over the current section, or switches the section. */
     fun navigate(s: Screen) = when (s) {
-        is Screen.GamePage, is Screen.User, is Screen.Quest, is Screen.Predict, is Screen.ListPage -> open(s)
+        is Screen.GamePage, is Screen.User, is Screen.Quest, is Screen.Predict, is Screen.ListPage, is Screen.Chat -> open(s)
         else -> go(s)
     }
 

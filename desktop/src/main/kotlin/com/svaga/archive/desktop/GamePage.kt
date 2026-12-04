@@ -108,6 +108,7 @@ fun GameScreen(app: AppState, id: Int) {
                 }
             }
             GameComments(app, id)
+            DeleteGameButton(app, id)
         }
     }
 }

@@ -14,6 +14,11 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Mail
+import androidx.compose.material.icons.filled.Newspaper
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -91,7 +96,7 @@ private fun Root(app: AppState) {
             if (!app.signedIn) return@LaunchedEffect
             val pause = (System.getenv("SVAGA_TOUR_PAUSE")?.toLongOrNull() ?: 8L) * 1000
             delay(pause)
-            listOf(Screen.Quiz, Screen.Wheel, Screen.Year, Screen.Collection, Screen.Lists, Screen.Comments, Screen.Notifications).forEach {
+            listOf(Screen.Messages, Screen.News, Screen.Flair, Screen.Integrations, Screen.Creator).forEach {
                 app.go(it)
                 delay(pause)
             }
@@ -139,6 +144,12 @@ private fun Root(app: AppState) {
                         Screen.Lists -> ListsScreen(app)
                         Screen.Notifications -> NotificationsScreen(app)
                         Screen.Comments -> AllCommentsScreen(app)
+                        Screen.Messages -> MessagesScreen(app)
+                        is Screen.Chat -> key(s.userId) { MessagesScreen(app, s.userId) }
+                        Screen.News -> NewsScreen(app)
+                        Screen.Integrations -> IntegrationsScreen(app)
+                        Screen.Flair -> FlairScreen(app)
+                        Screen.Creator -> CreatorScreen(app)
                     }
                 }
             }
@@ -176,6 +187,11 @@ private fun Sidebar(app: AppState) {
         NavItem(Icons.Filled.Inventory2, L.a("collection_mine"), app.section == Screen.Collection) { app.go(Screen.Collection) }
         NavItem(Icons.AutoMirrored.Filled.List, L.a("lists_title"), app.section == Screen.Lists) { app.go(Screen.Lists) }
         NavItem(Icons.AutoMirrored.Filled.Chat, L.t("nav_comments"), app.section == Screen.Comments) { app.go(Screen.Comments) }
+        NavItem(Icons.Filled.Mail, L.a("chat_title") + if (app.unreadMessages > 0) "  · ${app.unreadMessages}" else "", app.section == Screen.Messages) { app.go(Screen.Messages) }
+        NavItem(Icons.Filled.Newspaper, L.a("feed_news"), app.section == Screen.News) { app.go(Screen.News) }
+        NavItem(Icons.Filled.Palette, L.t("nav_flair"), app.section == Screen.Flair) { app.go(Screen.Flair) }
+        NavItem(Icons.Filled.SportsEsports, L.t("nav_integrations"), app.section == Screen.Integrations) { app.go(Screen.Integrations) }
+        if (app.isStaff) NavItem(Icons.Filled.Shield, if (app.isCreator) L.t("nav_creator") else L.a("mod_title"), app.section == Screen.Creator) { app.go(Screen.Creator) }
         Spacer(Modifier.height(10.dp))
         NavItem(Icons.Filled.Notifications, L.t("nav_notifications") + if (app.unread > 0) "  · ${app.unread}" else "", app.section == Screen.Notifications) { app.go(Screen.Notifications) }
         NavItem(Icons.Filled.Settings, L.t("nav_settings"), app.section == Screen.Settings) { app.go(Screen.Settings) }

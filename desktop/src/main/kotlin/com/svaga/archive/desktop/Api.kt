@@ -112,6 +112,28 @@ data class Notice(val id: Long, val kind: String, val payload: JSONObject, val r
 data class Comment(val id: Long, val userId: String, val name: String, val avatarVersion: Int, val body: String, val createdAt: String,
     val rating: Int?, val likes: Int, val liked: Boolean, val gameId: Int, val gameName: String?)
 
+// ---- wave 4: messages, news, Steam, RetroAchievements, cosmetics, Creator tools ----
+data class ChatMessage(val id: Long, val mine: Boolean, val body: String, val gameId: Int?, val createdAt: String, val read: Boolean)
+data class Conversation(val userId: String, val name: String, val avatarVersion: Int, val unread: Int, val last: ChatMessage)
+data class ChatThread(val userId: String, val name: String, val avatarVersion: Int, val items: List<ChatMessage>, val canWrite: Boolean)
+data class NewsItem(val id: Long, val title: String, val body: String, val imageUrl: String?, val gameId: Int?, val author: String?,
+    val createdAt: String, val likes: Int, val liked: Boolean, val comments: Int)
+data class SteamStatus(val configured: Boolean, val steamId: String?, val importedAt: String?)
+data class SteamResult(val owned: Int, val matched: Int, val added: Int, val already: Int, val hours: Int, val unmatched: List<String>)
+data class RaGame(val title: String, val console: String, val icon: String?, val total: Int, val earned: Int, val award: String?)
+data class RaAch(val title: String, val description: String, val points: Int, val hardcore: Boolean, val badge: String?, val game: String, val at: String)
+data class RaSummary(val user: String, val avatar: String?, val points: Int, val truePoints: Int, val gamesCount: Int, val beaten: Int,
+    val mastered: Int, val games: List<RaGame>, val recent: List<RaAch>)
+data class RaState(val configured: Boolean, val linked: Boolean, val summary: RaSummary?)
+data class CosItem(val code: String, val unlocked: Boolean, val progress: Int, val goal: Int, val month: String?, val kind: String?, val name: String?, val emoji: String?)
+data class Cosmetics(val frame: String, val background: String, val badge: String, val frames: List<CosItem>, val backgrounds: List<CosItem>, val badges: List<CosItem>)
+data class ModItem(val kind: String, val id: Long, val body: String, val gameId: Int?, val gameName: String?, val authorId: String,
+    val authorName: String, val reports: Int, val reasons: List<String>, val createdAt: String)
+data class DupCandidate(val id: Int, val name: String, val year: Int?, val platforms: List<String>, val why: List<String>)
+data class UserGameEntry(val game: Game, val addedBy: String?, val createdAt: String, val inLibraries: Int, val suspect: Boolean, val duplicates: List<DupCandidate>)
+data class HiddenGame(val id: Int, val name: String?, val reason: String?, val at: String, val by: String?)
+data class AdminUser(val id: String, val email: String, val name: String, val role: String, val banned: Boolean, val banReason: String?, val avatarVersion: Int)
+
 private fun JSONObject.str(k: String): String? = if (isNull(k)) null else optString(k)
 private fun JSONObject.intOrNull(k: String): Int? = if (isNull(k)) null else optInt(k)
 private fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else List(length()) { optString(it) }
@@ -176,13 +198,17 @@ class Api {
     /** Called when the server definitively rejected the session (sign-in needed again). */
     var onSignedOut: () -> Unit = {}
 
-    private fun execute(method: String, path: String, body: JSONObject?, auth: Boolean): JSONObject {
+    private fun execute(method: String, path: String, body: JSONObject?, auth: Boolean, raw: ByteArray? = null): JSONObject {
         val b = HttpRequest.newBuilder(URI.create(BASE_URL + path)).timeout(Duration.ofSeconds(30))
             .header("Accept", "application/json").header("X-Client", "svaga-archive-desktop/$APP_VERSION")
             .header("Accept-Language", Store.lang)
         if (auth) Store.access?.let { b.header("Authorization", "Bearer $it") }
-        val pub = if (body != null) HttpRequest.BodyPublishers.ofString(body.toString()) else HttpRequest.BodyPublishers.noBody()
-        if (body != null) b.header("Content-Type", "application/json")
+        val pub = when {
+            raw != null -> HttpRequest.BodyPublishers.ofByteArray(raw)
+            body != null -> HttpRequest.BodyPublishers.ofString(body.toString())
+            else -> HttpRequest.BodyPublishers.noBody()
+        }
+        if (raw != null) b.header("Content-Type", "image/jpeg") else if (body != null) b.header("Content-Type", "application/json")
         b.method(method, pub)
         val resp = try {
             http.send(b.build(), HttpResponse.BodyHandlers.ofString())
@@ -209,13 +235,13 @@ class Api {
         }
     }
 
-    private fun call(method: String, path: String, body: JSONObject? = null): JSONObject {
+    private fun call(method: String, path: String, body: JSONObject? = null, raw: ByteArray? = null): JSONObject {
         val used = Store.access
         try {
-            return execute(method, path, body, true)
+            return execute(method, path, body, true, raw)
         } catch (e: ApiException) {
             if (e.http == 401) {
-                if (refreshTokens(used)) return execute(method, path, body, true)
+                if (refreshTokens(used)) return execute(method, path, body, true, raw)
                 Store.clearSession()
                 onSignedOut()
             } else if (e.http == 403 && e.code == "banned") {
@@ -580,4 +606,119 @@ class Api {
     suspend fun postComment(gameId: Int, text: String) = io { call("POST", "/v1/games/$gameId/comments", JSONObject().put("body", text)); Unit }
     suspend fun setLike(id: Long, like: Boolean) = io { call(if (like) "POST" else "DELETE", "/v1/comments/$id/like"); Unit }
     suspend fun deleteComment(id: Long) = io { call("DELETE", "/v1/comments/$id"); Unit }
+    // ---- avatar ----
+    suspend fun uploadAvatar(jpeg: ByteArray): Int = io { call("PUT", "/v1/me/avatar", raw = jpeg).optInt("avatarVersion") }
+    suspend fun deleteAvatar() = io { call("DELETE", "/v1/me/avatar"); Unit }
+    suspend fun rename(name: String): String? = io { call("PATCH", "/v1/me", JSONObject().put("displayName", name)).str("displayName") }
+
+    // ---- messages ----
+    private fun parseMsg(o: JSONObject) = ChatMessage(o.optLong("id"), o.optBoolean("mine"), o.optString("body"), o.intOrNull("gameId"), o.optString("createdAt"), o.optBoolean("read"))
+    suspend fun conversations(): List<Conversation> = io {
+        call("GET", "/v1/messages").optJSONArray("items").objects().map {
+            Conversation(it.optString("userId"), it.optString("name"), it.optInt("avatarVersion"), it.optInt("unread"), parseMsg(it.optJSONObject("last") ?: JSONObject()))
+        }
+    }
+    suspend fun thread(userId: String): ChatThread = io {
+        val o = call("GET", "/v1/messages/$userId")
+        val u = o.optJSONObject("user") ?: JSONObject()
+        ChatThread(u.optString("id"), u.optString("name"), u.optInt("avatarVersion"), o.optJSONArray("items").objects().map { parseMsg(it) }, o.optBoolean("canWrite", true))
+    }
+    suspend fun sendMessage(userId: String, body: String): ChatMessage = io { parseMsg(call("POST", "/v1/messages/$userId", JSONObject().put("body", body))) }
+    suspend fun readThread(userId: String) = io { runCatching { call("POST", "/v1/messages/$userId/read", JSONObject()) }; Unit }
+    suspend fun unreadMessages(): Int = io { call("GET", "/v1/notifications/count").optInt("messages") }
+
+    // ---- news ----
+    private fun parseNews(o: JSONObject) = NewsItem(o.optLong("id"), o.optString("title"), o.optString("body"), o.str("imageUrl"), o.intOrNull("gameId"),
+        o.str("author"), o.optString("createdAt"), o.optInt("likes"), o.optBoolean("liked"), o.optInt("comments"))
+    suspend fun news(): List<NewsItem> = io { call("GET", "/v1/news?offset=0").optJSONArray("items").objects().map { parseNews(it) } }
+    suspend fun setNewsLike(id: Long, like: Boolean): Int = io { call(if (like) "POST" else "DELETE", "/v1/news/$id/like").optInt("likes") }
+    suspend fun newsComments(id: Long): List<Comment> = io {
+        call("GET", "/v1/news/$id/comments?offset=0").optJSONArray("items").objects().map {
+            Comment(it.optLong("id"), it.optString("userId"), it.optString("name"), it.optInt("avatarVersion"), it.optString("body"), it.str("createdAt") ?: "",
+                null, it.optInt("likes"), it.optBoolean("liked"), 0, null)
+        }
+    }
+    suspend fun postNewsComment(id: Long, text: String) = io { call("POST", "/v1/news/$id/comments", JSONObject().put("body", text)); Unit }
+    suspend fun deleteNewsComment(id: Long) = io { call("DELETE", "/v1/news-comments/$id"); Unit }
+    suspend fun postNews(title: String, body: String, imageUrl: String?) = io {
+        val o = JSONObject().put("title", title).put("body", body)
+        if (!imageUrl.isNullOrBlank()) o.put("imageUrl", imageUrl)
+        call("POST", "/v1/news", o); Unit
+    }
+    suspend fun deleteNews(id: Long) = io { call("DELETE", "/v1/news/$id"); Unit }
+
+    // ---- Steam ----
+    suspend fun steamStatus(): SteamStatus = io { call("GET", "/v1/import/steam").let { SteamStatus(it.optBoolean("configured"), it.str("steamId"), it.str("importedAt")) } }
+    suspend fun importSteam(profile: String, playtime: Boolean): SteamResult = io {
+        val o = call("POST", "/v1/import/steam", JSONObject().put("profile", profile).put("playtime", playtime))
+        SteamResult(o.optInt("owned"), o.optInt("matched"), o.optInt("added"), o.optInt("already"), o.optInt("hours"), o.optJSONArray("unmatched").strings())
+    }
+
+    // ---- RetroAchievements ----
+    private fun parseRa(o: JSONObject): RaState {
+        val x = o.optJSONObject("summary")
+        return RaState(o.optBoolean("configured"), o.optBoolean("linked"), x?.let {
+            RaSummary(it.optString("user"), it.str("avatar"), it.optInt("points"), it.optInt("truePoints"), it.optInt("gamesCount"), it.optInt("beaten"), it.optInt("mastered"),
+                it.optJSONArray("games").objects().map { g -> RaGame(g.optString("title"), g.optString("console"), g.str("icon"), g.optInt("total"), g.optInt("earned"), g.str("award")) },
+                it.optJSONArray("recent").objects().map { a -> RaAch(a.optString("title"), a.optString("description"), a.optInt("points"), a.optBoolean("hardcore"), a.str("badge"), a.optString("game"), a.optString("at")) })
+        })
+    }
+    suspend fun ra(refresh: Boolean = false): RaState = io { parseRa(call("GET", "/v1/me/ra" + if (refresh) "?refresh=true" else "")) }
+    suspend fun linkRa(username: String): RaState = io { parseRa(call("PUT", "/v1/me/ra", JSONObject().put("username", username))) }
+    suspend fun unlinkRa() = io { call("DELETE", "/v1/me/ra"); Unit }
+    suspend fun importRa(): Triple<Int, Int, List<String>> = io {
+        val o = call("POST", "/v1/me/ra/import")
+        Triple(o.optInt("added"), o.optInt("updated"), o.optJSONArray("unmatched").strings())
+    }
+
+    // ---- cosmetics ----
+    suspend fun cosmetics(): Cosmetics = io {
+        val o = call("GET", "/v1/me/cosmetics")
+        fun items(a: JSONArray?) = a.objects().map {
+            val m = it.optJSONObject("meta")
+            CosItem(it.optString("code"), it.optBoolean("unlocked"), it.optInt("progress"), it.optInt("goal"), m?.str("month"), it.str("kind"),
+                m?.let { x -> x.str(if (L.ru) "ru" else "en") ?: x.str("ru") }, m?.str("emoji"))
+        }
+        Cosmetics(o.optString("frame", "none"), o.optString("background", "none"), o.optString("badge", "none").ifBlank { "none" },
+            items(o.optJSONArray("frames")), items(o.optJSONArray("backgrounds")), items(o.optJSONArray("badges")))
+    }
+    suspend fun setCosmetics(frame: String? = null, background: String? = null, badge: String? = null) = io {
+        val b = JSONObject()
+        frame?.let { b.put("frame", it) }
+        background?.let { b.put("background", it) }
+        badge?.let { b.put("badge", it) }
+        call("PUT", "/v1/me/cosmetics", b); Unit
+    }
+
+    // ---- Creator and moderators ----
+    suspend fun modQueue(): Pair<List<ModItem>, Int> = io {
+        val o = call("GET", "/v1/admin/mod-queue")
+        o.optJSONArray("items").objects().map {
+            val a = it.optJSONObject("author") ?: JSONObject()
+            ModItem(it.optString("kind"), it.optLong("id"), it.optString("body"), it.intOrNull("gameId"), it.str("gameName"), a.optString("id"), a.optString("name"),
+                it.optInt("reports"), it.optJSONArray("reasons").strings(), it.optString("createdAt"))
+        } to o.optInt("pendingGames")
+    }
+    suspend fun modAction(kind: String, id: Long, remove: Boolean) = io { call("POST", "/v1/admin/mod/$kind/$id", JSONObject().put("action", if (remove) "remove" else "keep")); Unit }
+    suspend fun userGamesQueue(): List<UserGameEntry> = io {
+        call("GET", "/v1/admin/user-games").optJSONArray("items").objects().map { x ->
+            UserGameEntry(parseGame(x.getJSONObject("game")), x.str("addedBy"), x.optString("createdAt"), x.optInt("inLibraries"), x.optBoolean("suspect"),
+                x.optJSONArray("duplicates").objects().map { d -> DupCandidate(d.optInt("id"), d.optString("name"), d.intOrNull("year"), d.optJSONArray("platforms").strings(), d.optJSONArray("why").strings()) })
+        }
+    }
+    suspend fun keepUserGame(id: Int) = io { call("POST", "/v1/admin/user-games/$id/keep"); Unit }
+    suspend fun mergeUserGame(id: Int, into: Int) = io { call("POST", "/v1/admin/user-games/$id/merge", JSONObject().put("intoId", into)); Unit }
+    suspend fun deleteGame(id: Int, reason: String = "") = io { call("DELETE", "/v1/admin/games/$id" + if (reason.isNotBlank()) "?reason=" + enc(reason.take(200)) else ""); Unit }
+    suspend fun hiddenGames(): List<HiddenGame> = io {
+        call("GET", "/v1/admin/hidden-games").optJSONArray("items").objects().map { HiddenGame(it.optInt("id"), it.str("name"), it.str("reason"), it.optString("at"), it.str("by")) }
+    }
+    suspend fun restoreGame(id: Int) = io { call("DELETE", "/v1/admin/hidden-games/$id"); Unit }
+    suspend fun adminUsers(q: String): List<AdminUser> = io {
+        call("GET", "/v1/admin/users?q=" + enc(q)).optJSONArray("items").objects().map {
+            AdminUser(it.optString("id"), it.optString("email"), it.optString("name"), it.optString("role", "user"), it.optBoolean("banned"), it.str("banReason"), it.optInt("avatarVersion"))
+        }
+    }
+    suspend fun ban(id: String, reason: String) = io { call("POST", "/v1/admin/users/$id/ban", JSONObject().put("reason", reason)); Unit }
+    suspend fun unban(id: String) = io { call("POST", "/v1/admin/users/$id/unban", JSONObject()); Unit }
+    suspend fun setModerator(id: String, on: Boolean) = io { call("PUT", "/v1/admin/users/$id/role", JSONObject().put("role", if (on) "moderator" else "user")); Unit }
 }
