@@ -175,9 +175,9 @@ private fun SeasonMain(s: SeasonPass) {
 private fun SeasonTop(app: AppState) {
     var friends by remember { mutableStateOf(false) }
     val (top, error, retry) = rememberLoad(friends) { app.api.seasonTop(friends) }
+    Title(L.a("season_top"), size = 20.sp)
+    Spacer(Modifier.height(8.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Title(L.a("season_top"), size = 20.sp)
-        Spacer(Modifier.weight(1f))
         Chip(L.a("season_top_all"), !friends, { friends = false })
         Spacer(Modifier.width(6.dp))
         Chip(L.a("season_top_friends"), friends, { friends = true })

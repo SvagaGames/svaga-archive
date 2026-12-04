@@ -143,9 +143,9 @@ fun QuizScreen(app: AppState) {
 private fun QuizBoard(app: AppState) {
     var week by remember { mutableStateOf(true) }
     val (rows, error, retry) = rememberLoad(week) { app.api.quizBoard(week) }
+    Title(L.a("quiz_board"), size = 20.sp)
+    Spacer(Modifier.height(8.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Title(L.a("quiz_board"), size = 20.sp)
-        Spacer(Modifier.weight(1f))
         Chip(L.a("quiz_week"), week, { week = true })
         Spacer(Modifier.width(6.dp))
         Chip(L.a("quiz_all_time"), !week, { week = false })
