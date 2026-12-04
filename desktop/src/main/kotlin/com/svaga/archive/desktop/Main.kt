@@ -3,10 +3,19 @@ package com.svaga.archive.desktop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Celebration
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.People
@@ -82,22 +91,22 @@ private fun Root(app: AppState) {
             if (!app.signedIn) return@LaunchedEffect
             val pause = (System.getenv("SVAGA_TOUR_PAUSE")?.toLongOrNull() ?: 8L) * 1000
             delay(pause)
-            listOf(Screen.Catalog, Screen.Profile, Screen.Achievements, Screen.Season, Screen.Bingo, Screen.Events, Screen.Friends, Screen.Settings).forEach {
+            listOf(Screen.Quiz, Screen.Wheel, Screen.Year, Screen.Collection, Screen.Lists, Screen.Comments, Screen.Notifications).forEach {
                 app.go(it)
                 delay(pause)
             }
             app.library.keys.firstOrNull()?.let { app.open(Screen.GamePage(it)); delay(pause) }
-            app.open(Screen.Predict("tga2026")); delay(pause)
-            app.open(Screen.Quest("goal-2026-12")); delay(pause)
-            app.profile?.let { app.open(Screen.User(it.id)); delay(pause) }
         }
     }
     LaunchedEffect(app.signedIn) {
         if (app.signedIn) {
             app.refreshAll()
+            app.checkUnread()
+            var tick = 0
             while (true) {
-                delay(120_000)
-                app.sync()
+                delay(60_000)
+                app.checkUnread()
+                if (++tick % 2 == 0) app.sync()
             }
         }
     }
@@ -122,6 +131,14 @@ private fun Root(app: AppState) {
                         is Screen.User -> key(s.id) { UserScreen(app, s.id) }
                         is Screen.Quest -> key(s.id) { QuestScreen(app, s.id) }
                         is Screen.Predict -> key(s.id) { PredictScreen(app, s.id) }
+                        is Screen.ListPage -> key(s.id) { ListPage(app, s.id) }
+                        Screen.Quiz -> QuizScreen(app)
+                        Screen.Wheel -> WheelScreen(app)
+                        Screen.Year -> YearScreen(app)
+                        Screen.Collection -> CollectionScreen(app)
+                        Screen.Lists -> ListsScreen(app)
+                        Screen.Notifications -> NotificationsScreen(app)
+                        Screen.Comments -> AllCommentsScreen(app)
                     }
                 }
             }
@@ -141,7 +158,8 @@ private fun Root(app: AppState) {
 @Composable
 private fun Sidebar(app: AppState) {
     Column(Modifier.width(232.dp).fillMaxHeight().background(Panel).padding(14.dp)) {
-        Box(Modifier.padding(start = 6.dp, top = 6.dp, bottom = 22.dp)) { NetLogo() }
+        Box(Modifier.padding(start = 6.dp, top = 6.dp, bottom = 16.dp)) { NetLogo() }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         NavItem(Icons.AutoMirrored.Filled.LibraryBooks, L.t("nav_library"), app.section == Screen.Library) { app.go(Screen.Library) }
         NavItem(Icons.Filled.Search, L.t("nav_home"), app.section == Screen.Catalog) { app.go(Screen.Catalog) }
         NavItem(Icons.Filled.Person, L.t("nav_profile"), app.section == Screen.Profile) { app.go(Screen.Profile) }
@@ -152,8 +170,17 @@ private fun Sidebar(app: AppState) {
         NavItem(Icons.Filled.Celebration, L.t("nav_events"), app.section == Screen.Events) { app.go(Screen.Events) }
         NavItem(Icons.Filled.People, L.t("nav_friends"), app.section == Screen.Friends) { app.go(Screen.Friends) }
         Spacer(Modifier.height(10.dp))
+        NavItem(Icons.Filled.Quiz, L.a("quiz_title"), app.section == Screen.Quiz) { app.go(Screen.Quiz) }
+        NavItem(Icons.Filled.Casino, L.a("wheel_title"), app.section == Screen.Wheel) { app.go(Screen.Wheel) }
+        NavItem(Icons.Filled.BarChart, L.a("year_title"), app.section == Screen.Year) { app.go(Screen.Year) }
+        NavItem(Icons.Filled.Inventory2, L.a("collection_mine"), app.section == Screen.Collection) { app.go(Screen.Collection) }
+        NavItem(Icons.AutoMirrored.Filled.List, L.a("lists_title"), app.section == Screen.Lists) { app.go(Screen.Lists) }
+        NavItem(Icons.AutoMirrored.Filled.Chat, L.t("nav_comments"), app.section == Screen.Comments) { app.go(Screen.Comments) }
+        Spacer(Modifier.height(10.dp))
+        NavItem(Icons.Filled.Notifications, L.t("nav_notifications") + if (app.unread > 0) "  · ${app.unread}" else "", app.section == Screen.Notifications) { app.go(Screen.Notifications) }
         NavItem(Icons.Filled.Settings, L.t("nav_settings"), app.section == Screen.Settings) { app.go(Screen.Settings) }
-        Spacer(Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
         app.profile?.let { p ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { app.go(Screen.Profile) }.pointerHoverIcon(PointerIcon.Hand).padding(8.dp),

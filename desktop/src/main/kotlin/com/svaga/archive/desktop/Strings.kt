@@ -225,6 +225,8 @@ object L {
         "pred_points" to "%1\$d очк.",
         "pred_people" to "участников: %1\$d",
         "platform_games" to "Игры этой платформы",
+        "nav_comments" to "Комментарии",
+        "nav_notifications" to "Уведомления",
     )
 
     private val EN = mapOf(
@@ -357,6 +359,8 @@ object L {
         "pred_points" to "%1\$d pts",
         "pred_people" to "players: %1\$d",
         "platform_games" to "Games for this platform",
+        "nav_comments" to "Comments",
+        "nav_notifications" to "Notifications",
     )
 }
 

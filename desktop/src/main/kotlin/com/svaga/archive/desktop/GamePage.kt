@@ -100,12 +100,14 @@ fun GameScreen(app: AppState, id: Int) {
                     }
                 }
             }
+            GameExtras(app, g)
             if (similar.isNotEmpty()) {
                 SectionTitle(L.t("similar"))
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     similar.take(16).forEach { s -> GameTile(s, app.library[s.id], { app.open(Screen.GamePage(s.id)) }, Modifier.width(150.dp)) }
                 }
             }
+            GameComments(app, id)
         }
     }
 }

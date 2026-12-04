@@ -93,6 +93,25 @@ data class PredictEvent(val id: String, val series: String, val title: String, v
     val locked: Boolean, val dateConfirmed: Boolean, val participants: Int, val categories: List<EventCategory>,
     val predicted: Int, val points: Int, val guessed: Int, val decided: Int, val achievements: List<EventAch>)
 
+// ---- wave 3: quiz, stats, collection, lists, notifications, comments ----
+data class QuizState(val day: String, val image: String, val fx: Float, val fy: Float, val maxAttempts: Int, val attempts: Int, val finished: Boolean,
+    val solved: Boolean, val points: Int, val guesses: List<Pair<Int, String>>, val year: Int?, val platform: String?, val genre: String?,
+    val developer: String?, val answer: Game?, val streak: Int, val playedToday: Int, val solvedToday: Int)
+data class LeaderRow(val rank: Int, val userId: String, val name: String, val avatarVersion: Int, val value: Long, val me: Boolean)
+data class YearGame(val id: Int, val name: String?, val rating: Int?)
+data class YearSummary(val year: Int, val completed: Int, val added: Int, val rated: Int, val dropped: Int, val activeDays: Int,
+    val achievements: Int, val sp: Int, val comments: Int, val months: List<Int>, val bestMonth: Int?, val platforms: List<Pair<String, Int>>,
+    val decade: Int?, val top: List<YearGame>, val first: YearGame?, val last: YearGame?, val seconds: Long, val longest: YearGame?, val longestSeconds: Long, val genre: String?)
+data class Copy(val id: Long, val gameId: Int, val platform: String?, val region: String?, val hasCart: Boolean, val hasBox: Boolean,
+    val hasManual: Boolean, val sealed: Boolean, val condition: String?, val price: Double?, val currency: String?, val acquiredOn: String?, val note: String?)
+data class CollectionData(val items: List<Copy>, val copies: Int, val games: Int, val complete: Int, val totals: List<Triple<String, Double, Int>>)
+data class GameList(val id: Long, val title: String, val description: String?, val public: Boolean, val count: Int, val likes: Int,
+    val liked: Boolean, val preview: List<Int>, val mine: Boolean, val ownerId: String, val ownerName: String, val ownerAvatar: Int, val hasGame: Boolean)
+data class ListDetail(val list: GameList, val items: List<Pair<Int, String?>>)
+data class Notice(val id: Long, val kind: String, val payload: JSONObject, val read: Boolean, val createdAt: String)
+data class Comment(val id: Long, val userId: String, val name: String, val avatarVersion: Int, val body: String, val createdAt: String,
+    val rating: Int?, val likes: Int, val liked: Boolean, val gameId: Int, val gameName: String?)
+
 private fun JSONObject.str(k: String): String? = if (isNull(k)) null else optString(k)
 private fun JSONObject.intOrNull(k: String): Int? = if (isNull(k)) null else optInt(k)
 private fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else List(length()) { optString(it) }
@@ -460,4 +479,105 @@ class Api {
         else call("PUT", "/v1/events/$id/predictions/$category", JSONObject().put("nomineeId", nominee))
         Unit
     }
+    // ---- quiz ----
+    private fun parseQuiz(o: JSONObject): QuizState {
+        val h = o.optJSONObject("hints") ?: JSONObject()
+        val f = o.optJSONObject("focus") ?: JSONObject()
+        return QuizState(
+            o.optString("day"), o.optString("image"), f.optDouble("x", 0.5).toFloat(), f.optDouble("y", 0.5).toFloat(),
+            o.optInt("maxAttempts", 5), o.optInt("attempts"), o.optBoolean("finished"), o.optBoolean("solved"), o.optInt("points"),
+            o.optJSONArray("guesses").objects().map { it.optInt("gameId") to it.optString("name") },
+            h.intOrNull("year"), h.str("platform"), h.str("genre"), h.str("developer"),
+            o.optJSONObject("answer")?.let { parseGame(it) }, o.optInt("streak"), o.optInt("playedToday"), o.optInt("solvedToday"),
+        )
+    }
+    suspend fun quizToday(): QuizState = io { parseQuiz(call("GET", "/v1/quiz/today")) }
+    suspend fun quizGuess(gameId: Int): QuizState = io { parseQuiz(call("POST", "/v1/quiz/today/guess", JSONObject().put("gameId", gameId))) }
+    suspend fun quizBoard(week: Boolean): List<LeaderRow> = io {
+        call("GET", "/v1/quiz/leaderboard?period=" + if (week) "week" else "all").optJSONArray("items").objects().map {
+            LeaderRow(it.optInt("rank"), it.optString("userId"), it.optString("name"), it.optInt("avatarVersion"), it.optLong("value"), it.optBoolean("me"))
+        }
+    }
+
+    // ---- my year ----
+    suspend fun year(year: Int): YearSummary = io {
+        val o = call("GET", "/v1/me/year?year=$year")
+        fun g(x: JSONObject?) = x?.let { YearGame(it.optInt("id"), it.str("name"), it.intOrNull("rating")) }
+        val lg = o.optJSONObject("longest")
+        YearSummary(
+            o.optInt("year", year), o.optInt("completed"), o.optInt("added"), o.optInt("rated"), o.optInt("dropped"), o.optInt("activeDays"),
+            o.optInt("achievements"), o.optInt("sp"), o.optInt("comments"), o.optJSONArray("months").ints(), o.intOrNull("bestMonth"),
+            o.optJSONArray("platforms").objects().map { it.optString("name") to it.optInt("count") }, o.intOrNull("decade"),
+            o.optJSONArray("top").objects().map { g(it)!! }, g(o.optJSONObject("first")), g(o.optJSONObject("last")), o.optLong("seconds"),
+            lg?.let { YearGame(it.optInt("id"), it.str("name"), null) }, lg?.optLong("seconds") ?: 0, o.optJSONObject("genre")?.str("name"),
+        )
+    }
+
+    // ---- collection ----
+    private fun parseCopy(o: JSONObject) = Copy(
+        o.optLong("id"), o.optInt("gameId"), o.str("platform"), o.str("region"), o.optBoolean("hasCart", true), o.optBoolean("hasBox"),
+        o.optBoolean("hasManual"), o.optBoolean("sealed"), o.str("condition"), if (o.isNull("price")) null else o.optDouble("price"),
+        o.str("currency"), o.str("acquiredOn"), o.str("note"),
+    )
+    private fun copyJson(c: Copy) = JSONObject().put("gameId", c.gameId).put("platform", c.platform ?: JSONObject.NULL)
+        .put("region", c.region ?: JSONObject.NULL).put("hasCart", c.hasCart).put("hasBox", c.hasBox).put("hasManual", c.hasManual)
+        .put("sealed", c.sealed).put("condition", c.condition ?: JSONObject.NULL).put("price", c.price ?: JSONObject.NULL)
+        .put("currency", c.currency ?: JSONObject.NULL).put("acquiredOn", c.acquiredOn ?: JSONObject.NULL).put("note", c.note ?: JSONObject.NULL)
+
+    suspend fun collection(): CollectionData = io {
+        val o = call("GET", "/v1/me/collection")
+        CollectionData(o.optJSONArray("items").objects().map { parseCopy(it) }, o.optInt("copies"), o.optInt("games"), o.optInt("complete"),
+            o.optJSONArray("totals").objects().map { Triple(it.optString("currency"), it.optDouble("sum", 0.0), it.optInt("count")) })
+    }
+    suspend fun gameCopies(gameId: Int): List<Copy> = io { call("GET", "/v1/games/$gameId/collection").optJSONArray("items").objects().map { parseCopy(it) } }
+    suspend fun saveCopy(c: Copy): Copy = io {
+        parseCopy(if (c.id > 0) call("PUT", "/v1/me/collection/${c.id}", copyJson(c)) else call("POST", "/v1/me/collection", copyJson(c)))
+    }
+    suspend fun deleteCopy(id: Long) = io { call("DELETE", "/v1/me/collection/$id"); Unit }
+
+    // ---- lists ----
+    private fun parseList(o: JSONObject): GameList {
+        val ow = o.optJSONObject("owner") ?: JSONObject()
+        return GameList(o.optLong("id"), o.optString("title"), o.str("description"), o.optBoolean("public", true), o.optInt("count"), o.optInt("likes"),
+            o.optBoolean("liked"), o.optJSONArray("preview").ints(), o.optBoolean("mine"), ow.optString("id"), ow.optString("name"), ow.optInt("avatarVersion"),
+            o.optBoolean("hasGame"))
+    }
+    private fun lists(o: JSONObject) = o.optJSONArray("items").objects().map { parseList(it) }
+    suspend fun popularLists(): List<GameList> = io { lists(call("GET", "/v1/lists/popular?offset=0")) }
+    suspend fun myLists(gameId: Int? = null): List<GameList> = io { lists(call("GET", "/v1/me/lists" + (gameId?.let { "?gameId=$it" } ?: ""))) }
+    suspend fun gameList(id: Long): ListDetail = io {
+        val o = call("GET", "/v1/lists/$id")
+        ListDetail(parseList(o), o.optJSONArray("items").objects().map { it.optInt("gameId") to it.str("note") })
+    }
+    suspend fun createList(title: String, description: String?, public: Boolean, gameId: Int?): Long = io {
+        val b = JSONObject().put("title", title).put("public", public)
+        description?.let { b.put("description", it) }
+        gameId?.let { b.put("gameId", it) }
+        call("POST", "/v1/lists", b).optLong("id")
+    }
+    suspend fun deleteList(id: Long) = io { call("DELETE", "/v1/lists/$id"); Unit }
+    suspend fun addToList(id: Long, gameId: Int) = io { call("PUT", "/v1/lists/$id/items/$gameId", JSONObject()); Unit }
+    suspend fun removeFromList(id: Long, gameId: Int) = io { call("DELETE", "/v1/lists/$id/items/$gameId"); Unit }
+    suspend fun likeList(id: Long): Pair<Boolean, Int> = io { call("POST", "/v1/lists/$id/like").let { it.optBoolean("liked") to it.optInt("likes") } }
+
+    // ---- notifications ----
+    suspend fun notifications(): Pair<Int, List<Notice>> = io {
+        val o = call("GET", "/v1/notifications?offset=0")
+        o.optInt("unread") to o.optJSONArray("items").objects().map {
+            Notice(it.optLong("id"), it.optString("kind"), it.optJSONObject("payload") ?: JSONObject(), it.optBoolean("read"), it.str("createdAt") ?: "")
+        }
+    }
+    suspend fun unreadCount(): Int = io { call("GET", "/v1/notifications/count").optInt("unread") }
+    suspend fun readAll() = io { call("POST", "/v1/notifications/read", JSONObject()); Unit }
+
+    // ---- comments ----
+    private fun parseComment(c: JSONObject) = Comment(
+        c.optLong("id"), c.optString("userId"), c.optString("name"), c.optInt("avatarVersion"), c.optString("body"), c.str("createdAt") ?: "",
+        c.intOrNull("rating"), c.optInt("likes"), c.optBoolean("liked"), c.optInt("gameId"), c.str("gameName"),
+    )
+    suspend fun comments(gameId: Int): List<Comment> = io { call("GET", "/v1/games/$gameId/comments").optJSONArray("items").objects().map { parseComment(it) } }
+    suspend fun allComments(): List<Comment> = io { call("GET", "/v1/comments?offset=0").optJSONArray("items").objects().map { parseComment(it) } }
+    suspend fun postComment(gameId: Int, text: String) = io { call("POST", "/v1/games/$gameId/comments", JSONObject().put("body", text)); Unit }
+    suspend fun setLike(id: Long, like: Boolean) = io { call(if (like) "POST" else "DELETE", "/v1/comments/$id/like"); Unit }
+    suspend fun deleteComment(id: Long) = io { call("DELETE", "/v1/comments/$id"); Unit }
 }

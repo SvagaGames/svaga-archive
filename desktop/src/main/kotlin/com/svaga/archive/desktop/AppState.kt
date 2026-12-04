@@ -29,6 +29,14 @@ sealed class Screen {
     data class User(val id: String) : Screen()
     data class Quest(val id: String) : Screen()
     data class Predict(val id: String) : Screen()
+    data class ListPage(val id: Long) : Screen()
+    data object Quiz : Screen()
+    data object Wheel : Screen()
+    data object Year : Screen()
+    data object Collection : Screen()
+    data object Lists : Screen()
+    data object Notifications : Screen()
+    data object Comments : Screen()
 }
 
 /** Everything the window shows; the library is kept in sync with the server (and so with the phone). */
@@ -62,6 +70,15 @@ class AppState {
     val current: Screen get() = stack.lastOrNull() ?: section
 
     var toast by mutableStateOf<String?>(null)
+    var unread by mutableStateOf(0)
+
+    fun checkUnread() = scope.launch { if (signedIn) runCatching { unread = api.unreadCount() } }
+
+    /** Opens a page over the current section, or switches the section. */
+    fun navigate(s: Screen) = when (s) {
+        is Screen.GamePage, is Screen.User, is Screen.Quest, is Screen.Predict, is Screen.ListPage -> open(s)
+        else -> go(s)
+    }
 
     private val syncLock = Mutex()
 
