@@ -1,7 +1,7 @@
 name: Build APK
 on:
   push:
-    paths-ignore: ['desktop/**', '.github/workflows/desktop.yml']
+    paths-ignore: ['desktop/**', 'docs/**', '.github/workflows/desktop.yml', '.github/workflows/desktop-smoke.yml', '.github/workflows/web-strings.yml']
   workflow_dispatch:
 permissions:
   contents: write
