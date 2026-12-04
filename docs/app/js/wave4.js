@@ -1,0 +1,308 @@
+import { html, useState, useEffect, useRef } from './preact.js';
+import { api } from './api.js';
+import { a, t, ru, store, useStore, toast, remember, errorText, go, back, sync, ago, mskDate, isCreator, isStaff } from './core.js';
+import { Spinner, ErrorBox, Empty, Chip, Cover, Avatar, Progress } from './ui.js';
+import { useLoad } from './wave2.js';
+
+async function fillGames(ids) {
+  const missing = [...new Set(ids.filter((id) => id && !store.games.has(id)))];
+  if (missing.length) remember(await api.gamesByIds(missing).catch(() => []));
+}
+
+// =============================== messages ===============================
+
+export function Messages({ uid }) {
+  const [list, err, retry] = useLoad(() => api.conversations(), [uid]);
+  useEffect(() => { if (!uid && list?.length && matchMedia('(min-width: 900px)').matches) go(`#/messages/${list[0].userId}`); }, [list, uid]);
+  // on phones: the list or the chat; on wide screens: both side by side
+  return html`<div class="page chat-page">
+    <div class=${`chat-list${uid ? ' hide-narrow' : ''}`}>
+      <h1>${a('chat_title')}</h1><p class="muted small">${a('chat_subtitle')}</p>
+      ${!list ? (err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`) : !list.length ? html`<p class="muted small">${a('chat_empty_hint')}</p>`
+        : html`<div class="list">${list.map((c) => html`<a class=${`lrow${uid === c.userId ? ' me' : ''}`} href=${`#/messages/${c.userId}`}>
+          <${Avatar} id=${c.userId} v=${c.avatarVersion} name=${c.name} size=${40} />
+          <span class="grow"><b>${c.name}</b><br /><span class="muted small ell">${c.last?.mine ? `${a('chat_you')} ` : ''}${c.last?.body || `🎮 ${a('chat_game')}`}</span></span>
+          ${c.unread > 0 && html`<b class="count">${c.unread}</b>`}</a>`)}</div>`}
+    </div>
+    ${uid ? html`<${Thread} key=${uid} uid=${uid} />` : html`<div class="chat-thread hide-narrow"><${Empty} text=${a('chat_empty_hint')} /></div>`}
+  </div>`;
+}
+
+function Thread({ uid }) {
+  useStore();
+  const [th, setTh] = useState(null);
+  const [err, setErr] = useState(null);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const end = useRef(null);
+  const load = async () => {
+    try {
+      const o = await api.thread(uid);
+      await fillGames((o.items || []).map((m) => m.gameId));
+      setTh(o); setErr(null);
+      api.readThread(uid);
+    } catch (e) { if (!th) setErr(errorText(e)); }
+  };
+  useEffect(() => { load(); const iv = setInterval(load, 15000); return () => clearInterval(iv); }, [uid]);
+  const n = th?.items?.length || 0;
+  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [n]);
+  const send = async (e) => {
+    e.preventDefault();
+    if (!text.trim() || busy) return;
+    setBusy(true);
+    try { await api.sendMessage(uid, text.trim()); setText(''); await load(); } catch (x) { toast(errorText(x)); } finally { setBusy(false); }
+  };
+  if (!th) return html`<div class="chat-thread">${err ? html`<${ErrorBox} text=${err} retry=${load} />` : html`<${Spinner} />`}</div>`;
+  const u = th.user || {};
+  const msgs = [...(th.items || [])].sort((x, y) => x.id - y.id);
+  return html`<div class="chat-thread">
+    <div class="row gap chat-head"><button class="btn sec small show-narrow" onClick=${() => go('#/messages')}>←</button>
+      <a class="row gap" href=${`#/user/${u.id}`}><${Avatar} id=${u.id} v=${u.avatarVersion} name=${u.name} size=${36} /><b>${u.name}</b></a></div>
+    <div class="msgs">
+      ${!msgs.length && html`<p class="muted small">${a('chat_first')}</p>`}
+      ${msgs.map((m) => {
+        const g = m.gameId && store.games.get(m.gameId);
+        return html`<div class=${`msg${m.mine ? ' mine' : ''}`}>
+          ${m.gameId && html`<a class="row gap" href=${`#/game/${m.gameId}`}><${Cover} src=${g?.cover} name=${g?.name || '?'} cls="mini" /><b>${g?.name || `#${m.gameId}`}</b></a>`}
+          ${m.body && html`<p class="pre">${m.body}</p>`}
+          <span class="muted small">${ago(m.createdAt)}${m.mine && m.read ? ` · ${a('chat_read')}` : ''}</span></div>`;
+      })}
+      <div ref=${end}></div>
+    </div>
+    ${th.canWrite === false ? html`<p class="muted small">${a('chat_cant_write')}</p>` : html`<form class="row gap send" onSubmit=${send}>
+      <input class="grow" placeholder=${a('chat_hint')} maxlength="2000" value=${text} onInput=${(e) => setText(e.target.value)} />
+      <button class="btn" disabled=${busy || !text.trim()}>${a('chat_send')}</button></form>`}
+  </div>`;
+}
+
+// =============================== news ===============================
+
+export function News() {
+  const [n, setN] = useState(0);
+  const [list, err, retry] = useLoad(() => api.news(), [n]);
+  const [writing, setWriting] = useState(false);
+  return html`<div class="page narrow">
+    <div class="head"><h1>${t('news')}</h1>${isCreator() && html`<button class="btn small" onClick=${() => setWriting(!writing)}>+ ${a('news_new')}</button>`}</div>
+    ${writing && html`<${NewsEditor} done=${() => { setWriting(false); setN(n + 1); }} />`}
+    ${!list ? (err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`) : !list.length ? html`<${Empty} text=${a('news_empty_hint')} />`
+      : list.map((x) => html`<${NewsCard} key=${x.id} n=${x} changed=${() => setN(n + 1)} />`)}
+  </div>`;
+}
+
+function NewsEditor({ done }) {
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [img, setImg] = useState('');
+  const [busy, setBusy] = useState(false);
+  return html`<div class="card col">
+    <input placeholder=${a('news_field_title')} maxlength="200" value=${title} onInput=${(e) => setTitle(e.target.value)} />
+    <textarea placeholder=${a('news_field_body')} maxlength="5000" value=${body} onInput=${(e) => setBody(e.target.value)}></textarea>
+    <input placeholder=${a('news_field_image')} value=${img} onInput=${(e) => setImg(e.target.value)} />
+    <button class="btn" disabled=${busy || !title.trim() || !body.trim()} onClick=${async () => {
+      setBusy(true);
+      try { await api.postNews(title.trim(), body.trim(), img.trim()); done(); } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
+    }}>${a('news_publish')}</button></div>`;
+}
+
+function NewsCard({ n, changed }) {
+  const s = useStore();
+  const [liked, setLiked] = useState(n.liked);
+  const [likes, setLikes] = useState(n.likes);
+  const [open, setOpen] = useState(false);
+  return html`<div class="card">
+    ${n.imageUrl && html`<img class="news-img" src=${n.imageUrl} alt="" loading="lazy" />`}
+    <h2>${n.title}</h2><p class="muted small">${[n.author, mskDate(n.createdAt)].filter(Boolean).join(' · ')}</p>
+    <p class="pre">${n.body}</p>
+    <div class="row gap wrap">
+      <button class="btn sec small" onClick=${async () => {
+        const next = !liked; setLiked(next); setLikes(likes + (next ? 1 : -1));
+        try { const o = await api.setNewsLike(n.id, next); if (o.likes != null) setLikes(o.likes); } catch (e) { setLiked(!next); setLikes(likes); toast(errorText(e)); }
+      }}>${liked ? '♥' : '♡'} ${likes}</button>
+      <button class="btn sec small" onClick=${() => setOpen(!open)}>${a('news_comment_action')} · ${n.comments}</button>
+      <span class="grow"></span>
+      ${isCreator() && html`<button class="btn danger small" onClick=${async () => { try { await api.deleteNews(n.id); changed(); } catch (e) { toast(errorText(e)); } }}>${t('delete')}</button>`}
+    </div>
+    ${open && html`<${NewsComments} id=${n.id} me=${s.profile?.id} />`}
+  </div>`;
+}
+
+function NewsComments({ id, me }) {
+  const [n, setN] = useState(0);
+  const [list] = useLoad(() => api.newsComments(id), [id, n]);
+  const [text, setText] = useState('');
+  return html`<div class="col">
+    ${list && (list.length ? list.map((c) => html`<div class="row gap top"><${Avatar} id=${c.userId} v=${c.avatarVersion} name=${c.name} size=${30} />
+      <div class="grow"><b>${c.name}</b> <span class="muted small">${ago(c.createdAt)}</span><p class="pre">${c.body}</p></div>
+      ${(c.userId === me || isStaff()) && html`<button class="link red small" onClick=${async () => { try { await api.deleteNewsComment(c.id); setN(n + 1); } catch (e) { toast(errorText(e)); } }}>${t('delete')}</button>`}</div>`)
+      : html`<p class="muted small">${a('news_no_comments_hint')}</p>`)}
+    <div class="row gap"><input class="grow" placeholder=${a('news_comment_hint')} maxlength="2000" value=${text} onInput=${(e) => setText(e.target.value)} />
+      <button class="btn small" disabled=${!text.trim()} onClick=${async () => { try { await api.postNewsComment(id, text.trim()); setText(''); setN(n + 1); } catch (e) { toast(errorText(e)); } }}>${a('chat_send')}</button></div>
+  </div>`;
+}
+
+// =============================== profile look ===============================
+
+const BADGES = { og: '🕹️', fox: '🦊', collector: '📦', finisher: '🏁', brain: '🧠', flame: '🔥', curator: '📝', star: '⭐', bingo: '🎱', spark: '⚡', comet: '☄️', crown: '👑', trophy: '🏆', creator: '🛠️', friendly: '🤝', party: '🎉' };
+const UNLOCK = { level: 'unlock_level', library: 'unlock_library', completed: 'unlock_completed', achievements: 'unlock_achievements', streak: 'unlock_streak',
+  bingoFull: 'unlock_bingo_full', bingoLines: 'unlock_bingo_line', quiz: 'unlock_quiz', shelf: 'unlock_shelf', creator: 'unlock_creator', seasonLevel: 'unlock_season',
+  lists: 'unlock_lists', early: 'unlock_early', inviteLinks: 'unlock_invite_links', activeDays: 'unlock_active_days', monthDays: 'unlock_month_days', invites: 'unlock_invites' };
+
+export function Flair() {
+  const s = useStore();
+  const [n, setN] = useState(0);
+  const [cos, err, retry] = useLoad(() => api.cosmetics(), [n]);
+  const [tab, setTab] = useState(0);
+  const p = s.profile;
+  if (!cos) return html`<div class="page">${err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`}</div>`;
+  const items = [cos.frames, cos.backgrounds, cos.badges][tab] || [];
+  const current = [cos.frame, cos.background, cos.badge || 'none'][tab];
+  const name = (c) => (c.meta?.[ru() ? 'ru' : 'en'] || c.meta?.ru) || a([`frame_${c.code}`, `bg_${c.code}`, `badge_${c.code}`][tab]);
+  const pick = async (c) => {
+    if (!c.unlocked || c.code === current) return;
+    try { await api.setCosmetics({ [['frame', 'background', 'badge'][tab]]: c.code }); toast(a('flair_saved')); setN(n + 1); } catch (e) { toast(errorText(e)); }
+  };
+  return html`<div class="page">
+    <h1>${a('flair_title')}</h1><p class="muted small">${a('flair_subtitle')}</p>
+    <div class="chips">${['flair_frames', 'flair_backgrounds', 'flair_badges'].map((k, i) => html`<${Chip} label=${a(k)} on=${tab === i} onClick=${() => setTab(i)} />`)}</div>
+    <div class="flair">${items.map((c) => html`<button class=${`fl${c.code === current ? ' on' : ''}${c.unlocked ? '' : ' locked'}`} onClick=${() => pick(c)}>
+      <div class=${`fl-pic t${tab}${c.code !== 'none' ? ' ring' : ''}`}>${!c.unlocked ? '🔒' : tab === 2 ? (c.meta?.emoji || BADGES[c.code] || '🏅') : p && html`<${Avatar} id=${p.id} v=${p.avatarVersion} name=${p.displayName || p.email} size=${50} />`}</div>
+      <b class="small">${name(c)}</b>
+      ${!c.unlocked && html`<span class="muted small">${UNLOCK[c.kind] ? a(UNLOCK[c.kind], c.goal) : ''}</span>${c.goal > 0 && html`<${Progress} value=${c.progress / c.goal} />`}`}
+    </button>`)}</div>
+  </div>`;
+}
+
+// =============================== Steam and RetroAchievements ===============================
+
+export function Integrations() {
+  const [st] = useLoad(() => api.steamStatus(), []);
+  const [profile, setProfile] = useState('');
+  const [hours, setHours] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState(null);
+  const [n, setN] = useState(0);
+  const [ra, raErr, raRetry] = useLoad(() => api.ra(), [n]);
+  const [user, setUser] = useState('');
+  const s = ra?.summary;
+  return html`<div class="page two">
+    <div><h1>${a('steam_title')}</h1><p class="muted small">${a('steam_subtitle')}</p>
+      <div class="card col"><p class="small">${a('steam_hint')}</p>
+        <input placeholder=${a('steam_profile')} value=${profile} onInput=${(e) => setProfile(e.target.value)} />
+        <label class="check small"><input type="checkbox" checked=${hours} onChange=${(e) => setHours(e.target.checked)} /> ${a('steam_playtime')}</label>
+        <p class="muted small">${a('steam_private_hint')}</p>
+        <button class="btn" disabled=${busy || !profile.trim() || st?.configured === false} onClick=${async () => {
+          setBusy(true);
+          try { setRes(await api.importSteam(profile.trim(), hours)); sync(); } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
+        }}>${a('steam_import')}</button>
+        <a class="btn sec" href="https://steamcommunity.com/my/edit/settings" target="_blank" rel="noopener">${a('steam_open_privacy')}</a>
+        ${st?.importedAt && html`<p class="muted small">${a('steam_last', mskDate(st.importedAt))}</p>`}
+        ${res && html`<p class="green"><b>${a('steam_done')}</b></p><p class="small">${a('steam_result', res.owned, res.matched, res.added, res.already)}</p>
+          ${res.hours > 0 && html`<p class="small">${a('steam_hours', res.hours)}</p>`}
+          ${(res.unmatched || []).length > 0 && html`<p class="muted small">${a('steam_unmatched')} ${res.unmatched.slice(0, 30).join(', ')}</p>`}`}
+      </div></div>
+    <div><h1>RetroAchievements</h1><p class="muted small">${a('ra_subtitle')}</p>
+      ${!ra ? (raErr ? html`<${ErrorBox} text=${raErr} retry=${raRetry} />` : html`<${Spinner} />`)
+        : !ra.linked || !s ? html`<div class="card col"><p class="small">${a('ra_hint')}</p>
+          <input placeholder=${a('ra_username')} value=${user} onInput=${(e) => setUser(e.target.value)} />
+          <button class="btn" disabled=${!user.trim()} onClick=${async () => { try { await api.linkRa(user.trim()); setN(n + 1); } catch (e) { toast(errorText(e)); } }}>${a('ra_link')}</button>
+          <a class="btn sec" href="https://retroachievements.org/createaccount.php" target="_blank" rel="noopener">${a('ra_register')}</a></div>`
+        : html`<div class="card col">
+            <div class="row gap">${s.avatar && html`<img class="ra-ava" src=${s.avatar} alt="" />`}<div><h2>${s.user}</h2><p class="muted small">${a('ra_card_line', String(s.points), s.beaten, s.mastered)}</p></div></div>
+            <button class="btn" onClick=${async () => { try { const o = await api.importRa(); toast(a('ra_import_result', o.added, o.updated)); sync(); } catch (e) { toast(errorText(e)); } }}>${a('ra_import')}</button>
+            <p class="muted small">${a('ra_import_hint')}</p>
+            <button class="btn danger" onClick=${async () => { try { await api.unlinkRa(); setN(n + 1); } catch (e) { toast(errorText(e)); } }}>${a('ra_unlink')}</button></div>
+          <h3>${a('ra_recent')}</h3>${!(s.recent || []).length ? html`<p class="muted small">${a('ra_recent_empty')}</p>` : html`<div class="list">${s.recent.slice(0, 15).map((x) => html`<div class="lrow">
+            ${x.badge && html`<img class="ra-ico" src=${x.badge} alt="" />`}<span class="grow"><b class="small">${x.title}</b><br /><span class="muted small">${x.game} · ${x.description}</span></span>
+            <span class=${`pill ${x.hardcore ? 'gold' : 'cyan'}`}>${x.points}</span></div>`)}</div>`}
+          <h3>${a('ra_games')}</h3><div class="list">${(s.games || []).slice(0, 40).map((g) => html`<div class="lrow">
+            ${g.icon && html`<img class="ra-ico" src=${g.icon} alt="" />`}<span class="grow"><span class="small">${g.title}</span><${Progress} value=${g.earned / Math.max(1, g.total)} color=${g.award === 'mastered' ? 'var(--gold)' : 'var(--cyan)'} /></span>
+            <span class="muted small">${g.earned}/${g.total}</span></div>`)}</div>`}
+    </div>
+  </div>`;
+}
+
+// =============================== Creator and moderators ===============================
+
+export function Creator() {
+  const [tab, setTab] = useState('mod');
+  if (!isStaff()) return html`<div class="page"><${Empty} text="—" /></div>`;
+  const tabs = [['mod', a('mod_title')], ['dups', t('cr_dups')], ['hidden', t('cr_hidden')], ...(isCreator() ? [['users', t('cr_users')]] : [])];
+  return html`<div class="page">
+    <h1>${isCreator() ? t('creator') : t('moderation')}</h1>
+    <div class="chips">${tabs.map(([k, l]) => html`<${Chip} label=${l} on=${tab === k} color="var(--gold)" onClick=${() => setTab(k)} />`)}</div>
+    ${tab === 'mod' ? html`<${ModTab} />` : tab === 'dups' ? html`<${DupsTab} />` : tab === 'hidden' ? html`<${HiddenTab} />` : html`<${UsersTab} />`}
+  </div>`;
+}
+
+function ModTab() {
+  const [n, setN] = useState(0);
+  const [q, err, retry] = useLoad(() => api.modQueue(), [n]);
+  if (!q) return err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`;
+  const act = async (m, remove) => { try { await api.modAction(m.kind, m.id, remove); setN(n + 1); } catch (e) { toast(errorText(e)); } };
+  return html`${q.pendingGames > 0 && html`<p class="amber small">${a('mod_games', q.pendingGames)}</p>`}
+    ${!(q.items || []).length ? html`<${Empty} text=${a('mod_empty_hint')} />` : q.items.map((m) => html`<div class="card col">
+      <div class="row gap wrap"><span class="pill amber">${a(`mod_kind_${m.kind}`)}</span>${m.reports > 0 && html`<span class="pill" style="color:var(--red)">${a('mod_reports', m.reports)}</span>`}
+        <a class="muted small" href=${`#/user/${m.author?.id}`}>${m.author?.name} · ${ago(m.createdAt)}</a></div>
+      <p class="pre">${m.body}</p>${(m.reasons || []).length > 0 && html`<p class="muted small">${a('mod_reasons')} ${m.reasons.join(', ')}</p>`}
+      <div class="row gap wrap"><button class="btn sec small" onClick=${() => act(m, false)}>${a(m.kind === 'translation' ? 'mod_ok' : 'mod_keep')}</button>
+        <button class="btn danger small" onClick=${() => act(m, true)}>${a(m.kind === 'message' ? 'mod_hide' : 'mod_delete')}</button>
+        ${m.gameId && html`<a class="btn sec small" href=${`#/game/${m.gameId}`}>${a('mod_open_game')}</a>`}</div></div>`)}`;
+}
+
+function DupsTab() {
+  const [n, setN] = useState(0);
+  const [list, err, retry] = useLoad(() => api.userGamesQueue(), [n]);
+  const act = async (f) => { try { await f(); setN(n + 1); } catch (e) { toast(errorText(e)); } };
+  if (!list) return err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`;
+  if (!list.length) return html`<${Empty} text=${t('cr_dups_empty')} />`;
+  return list.map((x) => html`<div class="card col" style=${x.suspect ? 'border-color:var(--amber)' : ''}>
+    <div class="row gap"><${Cover} src=${x.game.cover} name=${x.game.name} cls="mini" />
+      <span class="grow"><b>${x.game.name}</b><br /><span class="muted small">${[x.game.releaseDate?.slice(0, 4), (x.game.platforms || []).join(', '), x.addedBy && `+ ${x.addedBy}`].filter(Boolean).join(' · ')}</span>
+        <br /><span class="muted small">${t('cr_in_libs', x.inLibraries)}</span></span></div>
+    <div class="row gap"><button class="btn sec small" onClick=${() => act(() => api.keepUserGame(x.game.id))}>${t('cr_keep')}</button>
+      <button class="btn danger small" onClick=${() => act(() => api.deleteGame(x.game.id))}>${t('delete')}</button></div>
+    ${(x.duplicates || []).map((d) => html`<div class="lrow"><span class="grow small"><b>${d.name}${d.year ? ` (${d.year})` : ''}</b><br /><span class="muted">${[...(d.platforms || []), ...(d.why || [])].join(' · ')}</span></span>
+      <button class="btn small" style="background:var(--amber)" onClick=${() => act(() => api.mergeUserGame(x.game.id, d.id))}>${t('cr_merge')}</button></div>`)}
+  </div>`);
+}
+
+function HiddenTab() {
+  const [n, setN] = useState(0);
+  const [list, err, retry] = useLoad(() => api.hiddenGames(), [n]);
+  if (!list) return err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`;
+  if (!list.length) return html`<${Empty} text=${t('cr_hidden_empty')} />`;
+  return html`<div class="list">${list.map((h) => html`<div class="lrow"><span class="grow"><b>${h.name || `#${h.id}`}</b><br /><span class="muted small">${[h.reason, h.by, mskDate(h.at)].filter(Boolean).join(' · ')}</span></span>
+    <button class="btn sec small" onClick=${async () => { try { await api.restoreGame(h.id); setN(n + 1); } catch (e) { toast(errorText(e)); } }}>${t('cr_restore')}</button></div>`)}</div>`;
+}
+
+function UsersTab() {
+  const [q, setQ] = useState('');
+  const [n, setN] = useState(0);
+  const [list, setList] = useState(null);
+  useEffect(() => {
+    const h = setTimeout(() => api.adminUsers(q.trim()).then(setList).catch((e) => { toast(errorText(e)); setList([]); }), 300);
+    return () => clearTimeout(h);
+  }, [q, n]);
+  const act = async (f) => { try { await f(); setN(n + 1); } catch (e) { toast(errorText(e)); } };
+  return html`<input type="search" class="wide" placeholder=${a('admin_search')} value=${q} onInput=${(e) => setQ(e.target.value)} />
+    ${!list ? html`<${Spinner} />` : html`<div class="list">${list.map((u) => html`<div class="lrow wrap">
+      <${Avatar} id=${u.id} v=${u.avatarVersion} name=${u.name} size=${36} />
+      <a class="grow" href=${`#/user/${u.id}`}><b>${u.name}</b><br /><span class=${`small ${u.banned ? 'red' : 'muted'}`}>${u.email}${u.banned ? ` · ${a('admin_banned')}` : ''}</span></a>
+      ${u.role !== 'creator' && html`<button class="btn sec small" onClick=${() => act(() => api.setModerator(u.id, u.role !== 'moderator'))}>${a(u.role === 'moderator' ? 'admin_unmod' : 'admin_mod')}</button>
+        ${u.banned ? html`<button class="btn sec small" onClick=${() => act(() => api.unban(u.id))}>${a('admin_unban')}</button>`
+          : html`<button class="btn danger small" onClick=${() => act(() => api.ban(u.id))}>${a('admin_ban')}</button>`}`}
+    </div>`)}</div>`}`;
+}
+
+/** Game page: the Creator or a moderator removes the game (it can be restored from "Hidden games"). */
+export function DeleteGame({ id }) {
+  useStore();
+  const [ask, setAsk] = useState(false);
+  if (!isStaff()) return null;
+  return html`<div class="card col">
+    ${!ask ? html`<button class="btn danger" onClick=${() => setAsk(true)}>${t('cr_delete_game')}</button>`
+      : html`<p class="red small">${t('cr_delete_q')}</p><div class="row gap"><button class="btn danger" onClick=${async () => {
+        try { await api.deleteGame(id); toast(t('cr_deleted')); back(); } catch (e) { toast(errorText(e)); }
+      }}>${t('cr_delete_game')}</button><button class="btn sec" onClick=${() => setAsk(false)}>${t('cancel')}</button></div>`}
+  </div>`;
+}

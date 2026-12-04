@@ -316,7 +316,8 @@ export function User({ id }) {
       <div class="grow"><h1>${p.person.name}</h1>
         <div class="row gap"><span class="pill cyan">${t('level', p.level)}</span><b class="purple">${levelName(p.level)}</b></div>
         <p class="muted small">${p.sp} SP · ${t('ach_n', p.achievements)} · ${t('games_n', p.person.library, p.person.completed)}</p></div>
-      ${p.person.id !== s.profile?.id && html`<${RelationButtons} p=${p.person} changed=${() => setN(n + 1)} />`}
+      ${p.person.id !== s.profile?.id && html`<div class="row gap wrap">${p.person.relation === 'friends' && html`<a class="btn small" href=${`#/messages/${p.person.id}`}>✉ ${t('write')}</a>`}
+        <${RelationButtons} p=${p.person} changed=${() => setN(n + 1)} /></div>`}
     </div>
     ${!lib ? html`<${Empty} text=${t('lib_closed')} />` : html`
       <div class="chips">${['all', ...STATUSES].map((st) => html`<${Chip} label=${`${st === 'all' ? t('all') : statusName(st)} ${st === 'all' ? lib.filter((x) => x.status).length : lib.filter((x) => x.status === st).length}`}

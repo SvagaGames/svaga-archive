@@ -367,7 +367,9 @@ function noticeText(n) {
 function noticeHref(n) {
   const p = n.payload || {};
   switch (n.kind) {
-    case 'friend_request': case 'friend_accepted': case 'friend_declined': case 'invite_joined': case 'message': return p.userId ? `#/user/${p.userId}` : null;
+    case 'friend_request': case 'friend_accepted': case 'friend_declined': case 'invite_joined': return p.userId ? `#/user/${p.userId}` : null;
+    case 'message': return p.userId ? `#/messages/${p.userId}` : '#/messages';
+    case 'news': return '#/news';
     case 'list_like': return p.listId ? `#/list/${p.listId}` : null;
     case 'comment_like': case 'release': case 'release_soon': case 'anniversary': case 'comeback': return p.gameId ? `#/game/${p.gameId}` : null;
     case 'achievement': case 'level_up': case 'season_bonus': case 'monthly_drop': return '#/achievements';
@@ -393,7 +395,7 @@ export function Notifications() {
 }
 
 export function pollUnread() {
-  const tick = () => { if (store.signedIn) api.notifCount().then((o) => update({ unread: o.unread || 0 })).catch(() => {}); };
+  const tick = () => { if (store.signedIn) api.notifCount().then((o) => update({ unread: o.unread || 0, unreadMessages: o.messages || 0 })).catch(() => {}); };
   tick();
   return setInterval(tick, 60000);
 }

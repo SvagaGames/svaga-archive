@@ -7,6 +7,8 @@ import {
 import { Spinner, ErrorBox, Empty, Chip, Cover, Avatar, GameTile, Progress } from './ui.js';
 import { Season, Bingo, Events, Quest, Predict, Friends, User } from './wave2.js';
 import { Quiz, Wheel, Year, Collection, Lists, ListPage, AllComments, GameComments, GameExtras, Notifications, pollUnread } from './wave3.js';
+import { Messages, News, Flair, Integrations, Creator, DeleteGame } from './wave4.js';
+import { isStaff, isCreator } from './core.js';
 
 const blank = (id) => ({ id, name: `#${id}`, platforms: [], genres: [], screenshots: [], developers: [] });
 
@@ -267,6 +269,7 @@ function Game({ id }) {
     <${GameExtras} g=${g} />
     ${similar.length > 0 && html`<h3>${t('similar')}</h3><div class="hscroll">${similar.slice(0, 16).map((x) => html`<div class="hs-tile"><${GameTile} g=${x} lib=${s.library.get(x.id)} /></div>`)}</div>`}
     <${GameComments} id=${id} />
+    <${DeleteGame} id=${id} />
   </div>`;
 }
 
@@ -451,16 +454,23 @@ const NAV = [
   ['collection', '📦', 'collection'],
   ['lists', '📝', 'lists'],
   ['comments', '💬', 'comments'],
+  ['messages', '✉️', 'messages'],
+  ['news', '📰', 'news'],
   ['notifications', '🔔', 'notifications'],
+  ['flair', '🎨', 'flair'],
+  ['integrations', '🕹️', 'integrations'],
+  ['creator', '🛡️', 'creator'],
   ['settings', '⚙️', 'settings'],
 ];
+const navVisible = ([k]) => k !== 'creator' || isStaff();
+const navLabel = (k, label) => (k === 'creator' && !isCreator() ? t('moderation') : t(label));
 // bottom tabs on phones
 const TABS_MOBILE = [['library', '📚', 'library'], ['catalog', '🔍', 'catalog'], ['events', '🎉', 'events'], ['profile', '👤', 'profile'], ['more', '☰', 'more']];
 const MAIN_TABS = new Set(TABS_MOBILE.map((x) => x[0]));
 
 function More() {
   return html`<div class="page narrow"><h1>${t('more')}</h1>
-    <div class="list">${NAV.filter(([k]) => !MAIN_TABS.has(k)).map(([k, icon, label]) => html`<a class="lrow big" href=${`#/${k}`}><span>${icon}</span><b class="grow">${t(label)}</b>${k === 'notifications' && store.unread > 0 ? html`<b class="count">${store.unread}</b>` : ''}<span class="muted">›</span></a>`)}</div>
+    <div class="list">${NAV.filter(([k]) => !MAIN_TABS.has(k)).filter(navVisible).map(([k, icon, label]) => html`<a class="lrow big" href=${`#/${k}`}><span>${icon}</span><b class="grow">${navLabel(k, label)}</b>${k === 'notifications' && store.unread > 0 ? html`<b class="count">${store.unread}</b>` : ''}${k === 'messages' && store.unreadMessages > 0 ? html`<b class="count">${store.unreadMessages}</b>` : ''}<span class="muted">›</span></a>`)}</div>
   </div>`;
 }
 
@@ -501,6 +511,11 @@ function App() {
     case 'list': page = html`<${ListPage} key=${route.arg} id=${route.arg} />`; break;
     case 'comments': page = html`<${AllComments} />`; break;
     case 'notifications': page = html`<${Notifications} />`; break;
+    case 'messages': page = html`<${Messages} uid=${route.arg} />`; break;
+    case 'news': page = html`<${News} />`; break;
+    case 'flair': page = html`<${Flair} />`; break;
+    case 'integrations': page = html`<${Integrations} />`; break;
+    case 'creator': page = html`<${Creator} />`; break;
     default: page = html`<${Library} />`;
   }
   const section = ['game', 'quest', 'predict', 'user', 'list'].includes(route.name) ? null : route.name;
@@ -508,14 +523,14 @@ function App() {
   return html`<div class="shell">
     <nav class="side">
       <${Logo} />
-      ${NAV.map(([k, icon, label]) => html`<a class=${`nav${section === k ? ' on' : ''}`} href=${`#/${k}`}><span>${icon}</span>${t(label)}${k === 'notifications' && s.unread > 0 ? html`<b class="count">${s.unread}</b>` : ''}</a>`)}
+      ${NAV.filter(navVisible).map(([k, icon, label]) => html`<a class=${`nav${section === k ? ' on' : ''}`} href=${`#/${k}`}><span>${icon}</span>${navLabel(k, label)}${k === 'notifications' && s.unread > 0 ? html`<b class="count">${s.unread}</b>` : ''}${k === 'messages' && s.unreadMessages > 0 ? html`<b class="count">${s.unreadMessages}</b>` : ''}</a>`)}
       <span class="grow"></span>
       ${s.profile && html`<a class="me" href="#/profile"><${Avatar} id=${s.profile.id} v=${s.profile.avatarVersion} name=${s.profile.displayName || s.profile.email} size=${34} />
         <div><b>${s.profile.displayName || s.profile.email}</b><span class="muted small">${t('level', s.profile.level)}</span></div></a>`}
     </nav>
     <main>${page}</main>
     <nav class="tabs">
-      ${TABS_MOBILE.map(([k, icon, label]) => html`<a class=${`tab${tabOn(k) ? ' on' : ''}`} href=${`#/${k}`}><span>${icon}${k === 'more' && s.unread > 0 ? html`<b class="count">${s.unread}</b>` : ''}</span><small>${t(label)}</small></a>`)}
+      ${TABS_MOBILE.map(([k, icon, label]) => html`<a class=${`tab${tabOn(k) ? ' on' : ''}`} href=${`#/${k}`}><span>${icon}${k === 'more' && s.unread + s.unreadMessages > 0 ? html`<b class="count">${s.unread + s.unreadMessages}</b>` : ''}</span><small>${t(label)}</small></a>`)}
     </nav>
     ${s.toast && html`<div class="toast">${s.toast}</div>`}
   </div>`;

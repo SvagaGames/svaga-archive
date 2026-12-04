@@ -78,6 +78,10 @@ const T = {
     quiz: 'Викторина', wheel: 'Колесо', year: 'Мой год', collection: 'Коллекция', lists: 'Подборки', comments: 'Комментарии',
     notifications: 'Уведомления', cancel: 'Отмена', create_btn: 'Создать', remove_short: 'Убрать', delete: 'Удалить',
     copy_platform: 'Платформа', copy_region: 'Регион', currency: 'Валюта',
+    messages: 'Сообщения', news: 'Новости', flair: 'Оформление', integrations: 'Steam и RA', creator: 'Панель создателя', moderation: 'Модерация',
+    write: 'Написать', cr_dups: 'Игры от игроков', cr_dups_empty: 'Новых игр от игроков нет', cr_hidden: 'Скрытые игры', cr_hidden_empty: 'Скрытых игр нет',
+    cr_users: 'Игроки', cr_keep: 'Оставить', cr_merge: 'Объединить', cr_restore: 'Вернуть', cr_in_libs: 'В библиотеках: %1$d',
+    cr_delete_game: 'Удалить игру из приложения', cr_delete_q: 'Игра пропадёт из каталога и библиотек. Вернуть можно в «Скрытых играх».', cr_deleted: 'Игра удалена',
     just_now: 'только что', min_ago: '%1$d мин назад', h_ago: '%1$d ч назад', d_ago: '%1$d дн. назад', rare: 'Редкое',
   },
   en: {
@@ -119,6 +123,10 @@ const T = {
     quiz: 'Quiz', wheel: 'Wheel', year: 'My year', collection: 'Collection', lists: 'Lists', comments: 'Comments',
     notifications: 'Notifications', cancel: 'Cancel', create_btn: 'Create', remove_short: 'Remove', delete: 'Delete',
     copy_platform: 'Platform', copy_region: 'Region', currency: 'Currency',
+    messages: 'Messages', news: 'News', flair: 'Profile look', integrations: 'Steam and RA', creator: 'Creator panel', moderation: 'Moderation',
+    write: 'Message', cr_dups: 'Player-added games', cr_dups_empty: 'No new player-added games', cr_hidden: 'Hidden games', cr_hidden_empty: 'No hidden games',
+    cr_users: 'Players', cr_keep: 'Keep', cr_merge: 'Merge', cr_restore: 'Restore', cr_in_libs: 'In libraries: %1$d',
+    cr_delete_game: 'Remove the game from the app', cr_delete_q: 'The game disappears from the catalog and libraries. It can be restored in “Hidden games”.', cr_deleted: 'Game removed',
     just_now: 'just now', min_ago: '%1$d min ago', h_ago: '%1$d h ago', d_ago: '%1$d d ago', rare: 'Rare',
   },
 };
@@ -180,7 +188,10 @@ export const store = {
   syncError: null,
   toast: null,
   unread: 0,
+  unreadMessages: 0,
 };
+export const isCreator = () => store.profile?.role === 'creator';
+export const isStaff = () => ['creator', 'moderator'].includes(store.profile?.role);
 export function update(patch) {
   Object.assign(store, patch);
   subs.forEach((f) => f());
