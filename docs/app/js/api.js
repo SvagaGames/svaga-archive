@@ -158,6 +158,32 @@ export const api = {
   event: (id) => call('GET', `/v1/events/${id}`),
   eventVisit: (id) => call('POST', `/v1/events/${id}/visit`).catch(() => {}),
   predict: (id, cat, nominee) => (nominee ? call('PUT', `/v1/events/${id}/predictions/${cat}`, { nomineeId: nominee }) : call('DELETE', `/v1/events/${id}/predictions/${cat}`)),
+
+  // ---- wave 3 ----
+  quizToday: () => call('GET', '/v1/quiz/today'),
+  quizGuess: (gameId) => call('POST', '/v1/quiz/today/guess', { gameId }),
+  quizBoard: (week) => call('GET', `/v1/quiz/leaderboard?period=${week ? 'week' : 'all'}`).then((o) => o.items || []),
+  year: (y) => call('GET', `/v1/me/year?year=${y}`),
+  collection: () => call('GET', '/v1/me/collection'),
+  gameCopies: (id) => call('GET', `/v1/games/${id}/collection`).then((o) => o.items || []),
+  saveCopy: (c) => (c.id > 0 ? call('PUT', `/v1/me/collection/${c.id}`, c) : call('POST', '/v1/me/collection', c)),
+  deleteCopy: (id) => call('DELETE', `/v1/me/collection/${id}`),
+  popularLists: () => call('GET', '/v1/lists/popular?offset=0').then((o) => o.items || []),
+  myLists: (gameId) => call('GET', `/v1/me/lists${gameId ? `?gameId=${gameId}` : ''}`).then((o) => o.items || []),
+  gameList: (id) => call('GET', `/v1/lists/${id}`),
+  createList: (title, description, isPublic, gameId) => call('POST', '/v1/lists', { title, public: isPublic, ...(description ? { description } : {}), ...(gameId ? { gameId } : {}) }),
+  deleteList: (id) => call('DELETE', `/v1/lists/${id}`),
+  addToList: (id, gameId) => call('PUT', `/v1/lists/${id}/items/${gameId}`, {}),
+  removeFromList: (id, gameId) => call('DELETE', `/v1/lists/${id}/items/${gameId}`),
+  likeList: (id) => call('POST', `/v1/lists/${id}/like`),
+  notifications: () => call('GET', '/v1/notifications?offset=0'),
+  notifCount: () => call('GET', '/v1/notifications/count'),
+  readAll: () => call('POST', '/v1/notifications/read', {}),
+  comments: (gameId) => call('GET', `/v1/games/${gameId}/comments`).then((o) => o.items || []),
+  allComments: () => call('GET', '/v1/comments?offset=0').then((o) => o.items || []),
+  postComment: (gameId, body) => call('POST', `/v1/games/${gameId}/comments`, { body }),
+  setLike: (id, like) => call(like ? 'POST' : 'DELETE', `/v1/comments/${id}/like`),
+  deleteComment: (id) => call('DELETE', `/v1/comments/${id}`),
 };
 
 export const avatarUrl = (id, v) => `${BASE}/v1/users/${id}/avatar?v=${v}`;

@@ -6,6 +6,7 @@ import {
 } from './core.js';
 import { Spinner, ErrorBox, Empty, Chip, Cover, Avatar, GameTile, Progress } from './ui.js';
 import { Season, Bingo, Events, Quest, Predict, Friends, User } from './wave2.js';
+import { Quiz, Wheel, Year, Collection, Lists, ListPage, AllComments, GameComments, GameExtras, Notifications, pollUnread } from './wave3.js';
 
 const blank = (id) => ({ id, name: `#${id}`, platforms: [], genres: [], screenshots: [], developers: [] });
 
@@ -263,7 +264,9 @@ function Game({ id }) {
       ${g.releaseDate && html`<div><h3>${t('released')}</h3><p>${g.releaseDate.slice(0, 10)}</p></div>`}
     </div>
     ${g.screenshots?.length > 0 && html`<h3>${t('screens')}</h3><div class="hscroll">${g.screenshots.slice(0, 12).map((u) => html`<img class="shot" src=${u} loading="lazy" alt="" />`)}</div>`}
+    <${GameExtras} g=${g} />
     ${similar.length > 0 && html`<h3>${t('similar')}</h3><div class="hscroll">${similar.slice(0, 16).map((x) => html`<div class="hs-tile"><${GameTile} g=${x} lib=${s.library.get(x.id)} /></div>`)}</div>`}
+    <${GameComments} id=${id} />
   </div>`;
 }
 
@@ -442,6 +445,13 @@ const NAV = [
   ['bingo', '🎱', 'bingo'],
   ['events', '🎉', 'events'],
   ['friends', '👥', 'friends'],
+  ['quiz', '🧩', 'quiz'],
+  ['wheel', '🎲', 'wheel'],
+  ['year', '📊', 'year'],
+  ['collection', '📦', 'collection'],
+  ['lists', '📝', 'lists'],
+  ['comments', '💬', 'comments'],
+  ['notifications', '🔔', 'notifications'],
   ['settings', '⚙️', 'settings'],
 ];
 // bottom tabs on phones
@@ -450,7 +460,7 @@ const MAIN_TABS = new Set(TABS_MOBILE.map((x) => x[0]));
 
 function More() {
   return html`<div class="page narrow"><h1>${t('more')}</h1>
-    <div class="list">${NAV.filter(([k]) => !MAIN_TABS.has(k)).map(([k, icon, label]) => html`<a class="lrow big" href=${`#/${k}`}><span>${icon}</span><b class="grow">${t(label)}</b><span class="muted">›</span></a>`)}</div>
+    <div class="list">${NAV.filter(([k]) => !MAIN_TABS.has(k)).map(([k, icon, label]) => html`<a class="lrow big" href=${`#/${k}`}><span>${icon}</span><b class="grow">${t(label)}</b>${k === 'notifications' && store.unread > 0 ? html`<b class="count">${store.unread}</b>` : ''}<span class="muted">›</span></a>`)}</div>
   </div>`;
 }
 
@@ -462,9 +472,10 @@ function App() {
     refreshAll();
     // changes made on the phone come in every 2 minutes and when the tab comes back
     const iv = setInterval(() => sync(), 120000);
+    const pu = pollUnread();
     const vis = () => { if (document.visibilityState === 'visible') sync(); };
     document.addEventListener('visibilitychange', vis);
-    return () => { clearInterval(iv); document.removeEventListener('visibilitychange', vis); };
+    return () => { clearInterval(iv); clearInterval(pu); document.removeEventListener('visibilitychange', vis); };
   }, [s.signedIn]);
   if (!s.signedIn) return html`<${Login} />${s.toast && html`<div class="toast">${s.toast}</div>`}`;
   let page;
@@ -482,21 +493,29 @@ function App() {
     case 'friends': page = html`<${Friends} />`; break;
     case 'user': page = html`<${User} key=${route.arg} id=${route.arg} />`; break;
     case 'more': page = html`<${More} />`; break;
+    case 'quiz': page = html`<${Quiz} />`; break;
+    case 'wheel': page = html`<${Wheel} />`; break;
+    case 'year': page = html`<${Year} />`; break;
+    case 'collection': page = html`<${Collection} />`; break;
+    case 'lists': page = html`<${Lists} />`; break;
+    case 'list': page = html`<${ListPage} key=${route.arg} id=${route.arg} />`; break;
+    case 'comments': page = html`<${AllComments} />`; break;
+    case 'notifications': page = html`<${Notifications} />`; break;
     default: page = html`<${Library} />`;
   }
-  const section = ['game', 'quest', 'predict', 'user'].includes(route.name) ? null : route.name;
+  const section = ['game', 'quest', 'predict', 'user', 'list'].includes(route.name) ? null : route.name;
   const tabOn = (k) => section === k || (k === 'more' && section && !MAIN_TABS.has(section));
   return html`<div class="shell">
     <nav class="side">
       <${Logo} />
-      ${NAV.map(([k, icon, label]) => html`<a class=${`nav${section === k ? ' on' : ''}`} href=${`#/${k}`}><span>${icon}</span>${t(label)}</a>`)}
+      ${NAV.map(([k, icon, label]) => html`<a class=${`nav${section === k ? ' on' : ''}`} href=${`#/${k}`}><span>${icon}</span>${t(label)}${k === 'notifications' && s.unread > 0 ? html`<b class="count">${s.unread}</b>` : ''}</a>`)}
       <span class="grow"></span>
       ${s.profile && html`<a class="me" href="#/profile"><${Avatar} id=${s.profile.id} v=${s.profile.avatarVersion} name=${s.profile.displayName || s.profile.email} size=${34} />
         <div><b>${s.profile.displayName || s.profile.email}</b><span class="muted small">${t('level', s.profile.level)}</span></div></a>`}
     </nav>
     <main>${page}</main>
     <nav class="tabs">
-      ${TABS_MOBILE.map(([k, icon, label]) => html`<a class=${`tab${tabOn(k) ? ' on' : ''}`} href=${`#/${k}`}><span>${icon}</span><small>${t(label)}</small></a>`)}
+      ${TABS_MOBILE.map(([k, icon, label]) => html`<a class=${`tab${tabOn(k) ? ' on' : ''}`} href=${`#/${k}`}><span>${icon}${k === 'more' && s.unread > 0 ? html`<b class="count">${s.unread}</b>` : ''}</span><small>${t(label)}</small></a>`)}
     </nav>
     ${s.toast && html`<div class="toast">${s.toast}</div>`}
   </div>`;

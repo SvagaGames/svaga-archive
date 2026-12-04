@@ -75,6 +75,9 @@ const T = {
     goal_of: '%1$d из %2$d игр пройдено всем сообществом', goal_reached: 'Цель достигнута! Награду получают все, кто внёс вклад.',
     goal_people: 'Участников: %1$d · твой вклад: %2$d', pred_lock: 'Приём прогнозов до %1$s (МСК)', pred_locked: 'Прогнозы закрыты',
     pred_stats: 'Мои прогнозы: %1$d/%2$d · очков: %3$d · угадано: %4$d', pts: '%1$d очк.', platform_games: 'Игры этой платформы',
+    quiz: 'Викторина', wheel: 'Колесо', year: 'Мой год', collection: 'Коллекция', lists: 'Подборки', comments: 'Комментарии',
+    notifications: 'Уведомления', cancel: 'Отмена', create_btn: 'Создать', remove_short: 'Убрать', delete: 'Удалить',
+    copy_platform: 'Платформа', copy_region: 'Регион', currency: 'Валюта',
     just_now: 'только что', min_ago: '%1$d мин назад', h_ago: '%1$d ч назад', d_ago: '%1$d дн. назад', rare: 'Редкое',
   },
   en: {
@@ -113,6 +116,9 @@ const T = {
     goal_of: '%1$d of %2$d games completed by the community', goal_reached: 'Goal reached! Everyone who contributed gets the reward.',
     goal_people: 'Players: %1$d · your contribution: %2$d', pred_lock: 'Predictions close at %1$s (Moscow)', pred_locked: 'Predictions are closed',
     pred_stats: 'My picks: %1$d/%2$d · points: %3$d · guessed: %4$d', pts: '%1$d pts', platform_games: 'Games for this platform',
+    quiz: 'Quiz', wheel: 'Wheel', year: 'My year', collection: 'Collection', lists: 'Lists', comments: 'Comments',
+    notifications: 'Notifications', cancel: 'Cancel', create_btn: 'Create', remove_short: 'Remove', delete: 'Delete',
+    copy_platform: 'Platform', copy_region: 'Region', currency: 'Currency',
     just_now: 'just now', min_ago: '%1$d min ago', h_ago: '%1$d h ago', d_ago: '%1$d d ago', rare: 'Rare',
   },
 };
@@ -173,6 +179,7 @@ export const store = {
   syncedAt: null,
   syncError: null,
   toast: null,
+  unread: 0,
 };
 export function update(patch) {
   Object.assign(store, patch);
