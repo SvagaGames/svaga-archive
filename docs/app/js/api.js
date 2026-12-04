@@ -1,0 +1,140 @@
+// Svaga Archive web: the same server and account as the Android and Windows apps.
+export const BASE = (localStorage.getItem('svaga.api') || 'https://45-151-106-142.sslip.io:8443').replace(/\/$/, '');
+export const VERSION = '1.0.1';
+
+export class ApiError extends Error {
+  constructor(code, http) { super(code); this.code = code; this.http = http; }
+}
+
+const KEY = 'svaga.session';
+export const session = {
+  get() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } },
+  set(s) { localStorage.setItem(KEY, JSON.stringify(s)); },
+  clear() { localStorage.removeItem(KEY); },
+};
+
+let onSignedOut = () => {};
+export function setSignedOutHandler(f) { onSignedOut = f; }
+
+async function execute(method, path, body, auth) {
+  const headers = { Accept: 'application/json' };
+  const s = session.get();
+  if (auth && s.access) headers.Authorization = `Bearer ${s.access}`;
+  let payload;
+  if (body instanceof Blob) { headers['Content-Type'] = 'image/jpeg'; payload = body; }
+  else if (body !== undefined) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body); }
+  let r;
+  try {
+    r = await fetch(BASE + path, { method, headers, body: payload });
+  } catch {
+    throw new ApiError('network', 0);
+  }
+  const text = await r.text();
+  let o = {};
+  try { o = text ? JSON.parse(text) : {}; } catch { o = {}; }
+  if (!r.ok) throw new ApiError(o.error || `http_${r.status}`, r.status);
+  return o;
+}
+
+// one refresh at a time: the refresh token is single-use
+let refreshing = null;
+async function refresh(used) {
+  const s = session.get();
+  if (s.access && s.access !== used) return true;
+  if (!s.refresh) return false;
+  if (!refreshing) {
+    refreshing = (async () => {
+      try {
+        const o = await execute('POST', '/v1/auth/refresh', { refreshToken: s.refresh }, false);
+        session.set({ ...session.get(), access: o.accessToken, refresh: o.refreshToken });
+        return true;
+      } catch (e) {
+        if (e.http === 401 || e.http === 403) return false;
+        throw e;
+      } finally {
+        setTimeout(() => { refreshing = null; }, 0);
+      }
+    })();
+  }
+  return refreshing;
+}
+
+export async function call(method, path, body) {
+  const used = session.get().access;
+  try {
+    return await execute(method, path, body, true);
+  } catch (e) {
+    if (e.http === 401) {
+      if (await refresh(used)) return execute(method, path, body, true);
+      session.clear();
+      onSignedOut();
+    } else if (e.http === 403 && e.code === 'banned') {
+      session.clear();
+      onSignedOut();
+    }
+    throw e;
+  }
+}
+
+function saveSession(o) {
+  session.set({ access: o.accessToken, refresh: o.refreshToken, userId: o.user?.id });
+}
+
+const q = encodeURIComponent;
+
+export const api = {
+  // ---- sign-in ----
+  async login(email, password) { saveSession(await execute('POST', '/v1/auth/login', { email: email.trim(), password }, false)); },
+  async register(email, password, name) {
+    const b = { email: email.trim(), password };
+    if (name.trim()) b.displayName = name.trim();
+    saveSession(await execute('POST', '/v1/auth/register', b, false));
+  },
+  async deviceStart() {
+    const ua = navigator.userAgent;
+    const dev = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'Браузер';
+    return execute('POST', '/v1/auth/device/start', { name: `${dev} · веб-версия` }, false);
+  },
+  async devicePoll(token) {
+    const o = await execute('POST', '/v1/auth/device/poll', { pollToken: token }, false);
+    if (o.status === 'ok') saveSession(o);
+    return o.status;
+  },
+  async logout() {
+    const s = session.get();
+    try { if (s.refresh) await execute('POST', '/v1/auth/logout', { refreshToken: s.refresh }, false); } catch { /* local logout anyway */ }
+    session.clear();
+  },
+
+  // ---- profile ----
+  me: () => call('GET', '/v1/me'),
+  achievements: () => call('GET', '/v1/me/achievements'),
+  rename: (name) => call('PATCH', '/v1/me', { displayName: name }),
+  uploadAvatar: (blob) => call('PUT', '/v1/me/avatar', blob),
+  deleteAvatar: () => call('DELETE', '/v1/me/avatar'),
+
+  // ---- catalog ----
+  browse: (section, platform, offset) => call('GET', `/v1/catalog/browse?section=${section}&offset=${offset}${platform ? `&platform=${platform}` : ''}`),
+  search: (text, platform, offset) => call('GET', `/v1/catalog/search?q=${q(text)}&offset=${offset}${platform ? `&platform=${platform}` : ''}`),
+  game: (id) => call('GET', `/v1/catalog/games/${id}`),
+  translation: (id, lang) => call('GET', `/v1/catalog/games/${id}/translation?lang=${lang}`).then((o) => o.summary || null).catch(() => null),
+  similar: (id) => call('GET', `/v1/catalog/games/${id}/similar`).then((o) => o.similar || []).catch(() => []),
+  async gamesByIds(ids) {
+    const out = [];
+    for (let i = 0; i < ids.length; i += 50) {
+      const o = await call('GET', `/v1/catalog/games?ids=${ids.slice(i, i + 50).join(',')}`);
+      out.push(...(o.items || []));
+    }
+    return out;
+  },
+  platforms: () => call('GET', '/v1/catalog/platforms').then((o) => o.items || []),
+
+  // ---- library ----
+  library: () => call('GET', '/v1/library').then((o) => o.items || []),
+  updateLibrary: (id, fields) => call('PUT', `/v1/library/${id}`, fields),
+  removeFromLibrary: (id) => call('DELETE', `/v1/library/${id}`),
+  playtime: () => call('GET', '/v1/me/playtime').then((o) => o.items || []),
+  setHours: (id, hours) => call('PUT', `/v1/me/playtime/${id}/total`, { hours }),
+};
+
+export const avatarUrl = (id, v) => `${BASE}/v1/users/${id}/avatar?v=${v}`;
