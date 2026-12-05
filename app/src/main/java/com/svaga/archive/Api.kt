@@ -1991,3 +1991,39 @@ class ApiClient(private val store: TokenStore) {
 /** Games the server found when it refused to add a duplicate. */
 fun ApiException.duplicateMatches(): List<Game> =
     (body.optJSONArray("matches") ?: JSONArray()).let { arr -> (0 until arr.length()).map { parseGame(arr.getJSONObject(it)) } }
+
+
+/** Which screens are opened: once per screen per app start, sent without the account. Totals only, for the creator. */
+object Sections {
+    private val seen = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    private val queue = java.util.Collections.synchronizedList(mutableListOf<String>())
+    private val client by lazy { okhttp3.OkHttpClient() }
+    private val re = Regex("^[a-z][a-z0-9_]{1,30}$")
+    @Volatile private var started = false
+
+    fun opened(name: String) {
+        val n = name.lowercase()
+        if (!re.matches(n) || !seen.add(n)) return
+        queue.add(n)
+        if (!started) {
+            started = true
+            Thread {
+                while (true) {
+                    Thread.sleep(30_000)
+                    flush()
+                }
+            }.apply { isDaemon = true }.start()
+        }
+    }
+
+    private fun flush() {
+        val list = synchronized(queue) { queue.toList().also { queue.clear() } }
+        if (list.isEmpty()) return
+        runCatching {
+            val body = org.json.JSONObject().put("sections", org.json.JSONArray(list)).toString()
+                .toRequestBody("application/json".toMediaType())
+            client.newCall(okhttp3.Request.Builder().url("$BASE_URL/v1/pulse/views").post(body)
+                .header("X-Client", "svaga-archive-android/${BuildConfig.VERSION_NAME}").build()).execute().close()
+        }
+    }
+}

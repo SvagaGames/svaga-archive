@@ -229,6 +229,13 @@ fun MainNav(vm: AppViewModel) {
         }
     }
     NextInSeriesDialog(vm, nav)
+    DisposableEffect(controller) {
+        val l = androidx.navigation.NavController.OnDestinationChangedListener { _, d, _ ->
+            d.route?.substringBefore('/')?.substringBefore('?')?.takeIf { it != Routes.MAIN }?.let { Sections.opened(it) }
+        }
+        controller.addOnDestinationChangedListener(l)
+        onDispose { controller.removeOnDestinationChangedListener(l) }
+    }
     NavHost(navController = controller, startDestination = Routes.MAIN) {
         composable(Routes.MAIN) { MainScreen(vm, nav) }
         composable("game/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { e ->
@@ -299,6 +306,7 @@ fun MainNav(vm: AppViewModel) {
 fun MainScreen(vm: AppViewModel, nav: Nav) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var libraryStatus by rememberSaveable { mutableStateOf("all") }
+    LaunchedEffect(tab) { Sections.opened(listOf("home", "library", "calendar", "feed", "profile").getOrElse(tab) { "home" }) }
     BackHandler(enabled = tab != 0) { tab = 0 }
     Box(Modifier.fillMaxSize().background(Bg)) {
         Column(Modifier.fillMaxSize()) {

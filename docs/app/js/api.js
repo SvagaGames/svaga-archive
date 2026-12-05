@@ -234,6 +234,7 @@ export const api = {
   feedbackLog: (id) => call('GET', `/v1/admin/feedback/${id}/log`).then((o) => o.log),
   feedbackSet: (id, status) => call('POST', `/v1/admin/feedback/${id}`, { status }),
   series: (id) => call('GET', `/v1/catalog/games/${id}/series`),
+  pulseSections: () => call('GET', '/v1/admin/pulse/sections').then((o) => o.items || []),
   pulse: () => call('GET', '/v1/admin/pulse'),
   userGamesQueue: () => call('GET', '/v1/admin/user-games').then((o) => o.items || []),
   keepUserGame: (id) => call('POST', `/v1/admin/user-games/${id}/keep`),
@@ -248,3 +249,21 @@ export const api = {
 };
 
 export const avatarUrl = (id, v) => `${BASE}/v1/users/${id}/avatar?v=${v}`;
+
+// ---------- which sections were opened (once per section per visit, no account attached) ----------
+const seenSections = new Set();
+let sectionQueue = [];
+export function sectionOpened(name) {
+  if (!/^[a-z][a-z0-9_]{1,30}$/.test(name) || seenSections.has(name)) return;
+  seenSections.add(name);
+  sectionQueue.push(name);
+}
+function flushSections() {
+  if (!sectionQueue.length) return;
+  const sections = sectionQueue; sectionQueue = [];
+  const tg = globalThis.Telegram?.WebApp?.initData ? 'tg' : 'web';
+  fetch(`${BASE}/v1/pulse/views`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'X-Client': `svaga-archive-${tg}/${VERSION}` },
+    body: JSON.stringify({ sections }) }).catch(() => {});
+}
+setInterval(flushSections, 30000);
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSections(); });

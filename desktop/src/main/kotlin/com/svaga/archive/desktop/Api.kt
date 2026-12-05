@@ -793,3 +793,32 @@ class Api {
     suspend fun unban(id: String) = io { call("POST", "/v1/admin/users/$id/unban", JSONObject()); Unit }
     suspend fun setModerator(id: String, on: Boolean) = io { call("PUT", "/v1/admin/users/$id/role", JSONObject().put("role", if (on) "moderator" else "user")); Unit }
 }
+
+
+/** Which screens are opened: once per screen per app start, sent without the account. Totals only, for the creator. */
+object Sections {
+    private val seen = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    private val queue = java.util.Collections.synchronizedList(mutableListOf<String>())
+    @Volatile private var started = false
+
+    fun opened(s: Screen) {
+        val n = s::class.simpleName?.replace(Regex("([a-z])([A-Z])"), "$1_$2")?.lowercase() ?: return
+        if (!seen.add(n)) return
+        queue.add(n)
+        if (!started) {
+            started = true
+            Thread { while (true) { Thread.sleep(30_000); flush() } }.apply { isDaemon = true }.start()
+        }
+    }
+
+    private fun flush() {
+        val list = synchronized(queue) { queue.toList().also { queue.clear() } }
+        if (list.isEmpty()) return
+        runCatching {
+            val req = java.net.http.HttpRequest.newBuilder(java.net.URI.create("$BASE_URL/v1/pulse/views"))
+                .header("Content-Type", "application/json").header("X-Client", "svaga-archive-desktop/$APP_VERSION")
+                .POST(java.net.http.HttpRequest.BodyPublishers.ofString(JSONObject().put("sections", org.json.JSONArray(list)).toString())).build()
+            java.net.http.HttpClient.newHttpClient().send(req, java.net.http.HttpResponse.BodyHandlers.discarding())
+        }
+    }
+}

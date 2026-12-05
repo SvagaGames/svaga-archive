@@ -102,11 +102,13 @@ class AppState {
     }
 
     fun go(s: Screen) {
+        Sections.opened(s)
         section = s
         stack.clear()
     }
 
     fun open(s: Screen) {
+        Sections.opened(s)
         if (stack.lastOrNull() != s) stack.add(s)
     }
 

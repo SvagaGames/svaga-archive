@@ -1,5 +1,5 @@
 import { html, render, useState, useEffect, useRef } from './preact.js';
-import { api, VERSION } from './api.js';
+import { api, VERSION, sectionOpened } from './api.js';
 import {
   a, t, ru, store, update, useStore, toast, setLang, remember, sync, refreshAll, setEntry, useRoute, go, back,
   STATUSES, statusName, STATUS_COLOR, levelName, achTitle, achDesc, achLook, errorText,
@@ -792,6 +792,7 @@ function More() {
 function App() {
   const s = useStore();
   const route = useRoute();
+  useEffect(() => sectionOpened(route.name), [route.name]);
   useEffect(() => {
     if (!s.signedIn) return undefined;
     refreshAll();

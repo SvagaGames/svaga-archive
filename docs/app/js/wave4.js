@@ -282,8 +282,25 @@ function PulseTab() {
     <div class="list">${p.cohorts.map((c) => html`<div class="lrow col" style="align-items:stretch">
       <div class="row"><b class="grow">${t('pulse_cohort_week')}: ${c.week.slice(8)}.${c.week.slice(5, 7)}</b><span class="muted">${c.size}</span></div>
       <div class="row gap wrap small"><span>${t('pulse_w1')}: ${pct(c.firstWeek, c.size)}</span><span>${t('pulse_d7')}: ${pct(c.day7, c.size)}</span><span>${t('pulse_d30')}: ${pct(c.day30, c.size)}</span></div></div>`)}</div>
+    <${SectionsPulse} />
     ${p.life?.heroes > 0 && html`<${LifePulse} l=${p.life} />`}
     <p class="muted small">${t('pulse_since').replace('%s', p.countingSince.split('-').reverse().join('.'))}</p>`;
+}
+
+function SectionsPulse() {
+  const [list] = useLoad(() => api.pulseSections(), []);
+  if (!list) return null;
+  const max = Math.max(1, ...list.map((x) => x.total));
+  const ru0 = ru();
+  const SEC = { game: ['Страница игры', 'Game page'], game_page: ['Страница игры', 'Game page'], home: ['Главная', 'Home'], feed: ['Лента', 'Feed'],
+    calendar: ['Календарь', 'Calendar'], user: ['Профиль игрока', 'Player profile'], list: ['Подборка', 'List'], list_page: ['Подборка', 'List'],
+    series: ['Хронология серии', 'Series timeline'], series_page: ['Хронология серии', 'Series timeline'], chat: ['Переписка', 'Chat'], quest: ['Квест', 'Quest'], predict: ['Прогнозы', 'Predictions'] };
+  const name = (k) => { if (SEC[k]) return SEC[k][ru0 ? 0 : 1]; const v = t(k); return v === k ? k : v; };
+  return html`<h3>${t('ps_title')}</h3><p class="muted small">${t('ps_hint')}</p>
+    ${!list.length ? html`<p class="muted">${t('ps_empty')}</p>` : html`<div class="list">${list.slice(0, 40).map((x) => html`<div class="lrow">
+      <span style="width:160px" class="ell">${name(x.section)}</span>
+      <div class="grow" style="height:10px;background:var(--panel);border-radius:5px;overflow:hidden"><div style=${`height:100%;width:${Math.round((x.total * 100) / max)}%;background:var(--cyan)`}></div></div>
+      <b style="width:44px;text-align:right" title=${Object.entries(x.apps).map(([a, n]) => `${t(`app_${a === 'tg' ? 'telegram' : a}`)}: ${n}`).join(', ')}>${x.total}</b></div>`)}</div>`}`;
 }
 
 function LifePulse({ l }) {
