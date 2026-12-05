@@ -1477,4 +1477,5 @@
     <string name="fb_sent">Спасибо! Сообщение отправлено.</string>
     <string name="fb_too_short">Напишите чуть подробнее</string>
     <string name="crash_send">ОТПРАВИТЬ СОЗДАТЕЛЮ</string>
+    <string name="list_share_text">«%1$s» — подборка игр в Svaga Archive: %2$s</string>
 </resources>

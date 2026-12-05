@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -381,6 +382,14 @@ fun ListPage(app: AppState, id: Long) {
                     else SvButton(L.a("list_delete_btn"), {
                         scope.launch { try { app.api.deleteList(l.id); app.back() } catch (e: Exception) { app.toast = errorText(e) } }
                     }, kind = BtnKind.Danger, icon = Icons.Filled.Delete)
+                    if (l.public) {
+                        Spacer(Modifier.width(8.dp))
+                        SvButton(L.t("share_link"), {
+                            val text = L.t("list_share_text", l.title, "$BASE_URL/l/${l.id}")
+                            java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(text), null)
+                            app.toast = L.t("link_copied")
+                        }, kind = BtnKind.Secondary, icon = Icons.Filled.Share)
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
                 if (d.items.isEmpty()) Empty(L.a("list_no_games"))

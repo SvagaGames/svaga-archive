@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -687,6 +688,15 @@ fun ListScreen(vm: AppViewModel, nav: Nav, id: Long) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(Icons.AutoMirrored.Filled.ArrowBack, nav::back)
             Spacer(Modifier.weight(1f))
+            if (d?.list?.public == true) {
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val text = stringResource(R.string.list_share_text, d.list.title, "$BASE_URL/l/${d.list.id}")
+                IconBtn(Icons.Filled.Share, {
+                    ctx.startActivity(android.content.Intent.createChooser(
+                        android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text), null))
+                })
+                Spacer(Modifier.width(8.dp))
+            }
             if (d?.list?.mine == true) {
                 IconBtn(Icons.Filled.Add, { adding = true }, tint = Green)
                 Spacer(Modifier.width(8.dp))

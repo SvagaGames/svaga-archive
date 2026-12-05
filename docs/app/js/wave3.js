@@ -1,5 +1,5 @@
 import { html, useState, useEffect } from './preact.js';
-import { api } from './api.js';
+import { api, BASE } from './api.js';
 import {
   a, t, ru, store, update, useStore, toast, remember, errorText, go, back, statusName, STATUS_COLOR, levelName, achTitle,
   ago, plural,
@@ -248,6 +248,16 @@ export function Lists() {
   </div>`;
 }
 
+/** A public list goes out as a link to its web page (opens without the app). */
+async function shareList(d) {
+  const url = `${BASE}/l/${d.id}`;
+  const text = t('list_share_text', d.title);
+  const tgApp = globalThis.Telegram?.WebApp;
+  if (tgApp?.initData) { tgApp.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`); return; }
+  if (navigator.share) { try { await navigator.share({ title: d.title, text, url }); return; } catch (e) { if (e?.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); toast(t('link_copied')); } catch { prompt('', url); }
+}
+
 export function ListPage({ id }) {
   const s = useStore();
   const [n, setN] = useState(0);
@@ -259,7 +269,8 @@ export function ListPage({ id }) {
     <button class="btn sec small pgback" onClick=${back}>← ${t('back')}</button>
     <div class="head"><div><h1>${d.title}</h1><p class="muted small">${a('list_meta', d.owner?.name || '', d.count)}</p>${d.description && html`<p>${d.description}</p>`}</div>
       ${d.mine ? html`<button class="btn danger small" onClick=${async () => { try { await api.deleteList(d.id); back(); } catch (e) { toast(errorText(e)); } }}>${t('delete')}</button>`
-        : html`<button class="btn sec small" onClick=${async () => { try { await api.likeList(d.id); setN(n + 1); } catch (e) { toast(errorText(e)); } }}>${d.liked ? '♥' : '♡'} ${d.likes}</button>`}</div>
+        : html`<button class="btn sec small" onClick=${async () => { try { await api.likeList(d.id); setN(n + 1); } catch (e) { toast(errorText(e)); } }}>${d.liked ? '♥' : '♡'} ${d.likes}</button>`}
+      ${d.public && html`<button class="btn sec small" onClick=${() => shareList(d)}>↗ ${t('share')}</button>`}</div>
     ${!(d.items || []).length ? html`<${Empty} text=${a('list_no_games')} />` : html`<div class="grid">${d.items.map((x) => html`<div>
       <${GameTile} g=${s.games.get(x.gameId) || blank(x.gameId)} lib=${s.library.get(x.gameId)} />
       ${x.note && html`<p class="muted small">${x.note}</p>`}

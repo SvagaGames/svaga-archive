@@ -1469,4 +1469,5 @@
     <string name="fb_sent">Thank you! The message is sent.</string>
     <string name="fb_too_short">Write a few more words</string>
     <string name="crash_send">SEND TO THE CREATOR</string>
+    <string name="list_share_text">“%1$s” — a game list in Svaga Archive: %2$s</string>
 </resources>
