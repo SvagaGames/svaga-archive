@@ -282,7 +282,24 @@ function PulseTab() {
     <div class="list">${p.cohorts.map((c) => html`<div class="lrow col" style="align-items:stretch">
       <div class="row"><b class="grow">${t('pulse_cohort_week')}: ${c.week.slice(8)}.${c.week.slice(5, 7)}</b><span class="muted">${c.size}</span></div>
       <div class="row gap wrap small"><span>${t('pulse_w1')}: ${pct(c.firstWeek, c.size)}</span><span>${t('pulse_d7')}: ${pct(c.day7, c.size)}</span><span>${t('pulse_d30')}: ${pct(c.day30, c.size)}</span></div></div>`)}</div>
+    ${p.life?.heroes > 0 && html`<${LifePulse} l=${p.life} />`}
     <p class="muted small">${t('pulse_since').replace('%s', p.countingSince.split('-').reverse().join('.'))}</p>`;
+}
+
+function LifePulse({ l }) {
+  const maxL = Math.max(1, ...l.levels.map((x) => x.heroes));
+  const tile = (v, k) => html`<div class="card col grow"><b class="big">${v}</b><span class="muted small">${t(k)}</span></div>`;
+  return html`<h3>${t('pl_title')}</h3>
+    <div class="row gap wrap">
+      <div class="card col grow"><b class="big">${l.heroes}</b><span class="muted small">${t('pl_heroes')} · ${l.week} ${t('pl_week')}</span></div>
+      <div class="card col grow"><b class="big">${l.median_level}</b><span class="muted small">${t('pl_median')} · ${t('pl_max')} ${l.max_level}</span></div>
+      ${tile(String(l.avg_streak).replace('.', ','), 'pl_streak')}${tile(l.streak7, 'pl_streak7')}</div>
+    <div class="row gap wrap">${tile(l.avg_deeds, 'pl_deeds')}${tile(String(l.avg_bosses).replace('.', ','), 'pl_bosses')}${tile(String(l.avg_chapters).replace('.', ','), 'pl_chapters')}</div>
+    <h3>${t('pl_levels')}</h3>
+    <div class="list">${l.levels.map((x) => html`<div class="lrow"><span style="width:70px">${x.range}</span>
+      <div class="grow" style="height:10px;background:var(--panel);border-radius:5px;overflow:hidden"><div style=${`height:100%;width:${Math.round((x.heroes * 100) / maxL)}%;background:var(--green)`}></div></div><b style="width:40px;text-align:right">${x.heroes}</b></div>`)}</div>
+    <h3>${t('pl_classes')}</h3>
+    <div class="list">${l.classes.map((c) => html`<div class="lrow"><span class="grow">${c.heroClass === '—' ? t('pl_nocl') : t(`cl_${c.heroClass}`)}</span><b>${c.heroes}</b></div>`)}</div>`;
 }
 
 function ModTab() {
