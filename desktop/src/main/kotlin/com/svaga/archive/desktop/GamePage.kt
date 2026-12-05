@@ -100,6 +100,7 @@ fun GameScreen(app: AppState, id: Int) {
                     }
                 }
             }
+            SeriesBlock(app, id)
             GameExtras(app, g)
             if (similar.isNotEmpty()) {
                 SectionTitle(L.t("similar"))

@@ -30,6 +30,7 @@ sealed class Screen {
     data class Quest(val id: String) : Screen()
     data class Predict(val id: String) : Screen()
     data class ListPage(val id: Long) : Screen()
+    data class SeriesPage(val id: Int) : Screen()
     data object Quiz : Screen()
     data object Wheel : Screen()
     data object Year : Screen()

@@ -143,7 +143,7 @@ private fun JSONObject.str(k: String): String? = if (isNull(k)) null else optStr
 private fun JSONObject.intOrNull(k: String): Int? = if (isNull(k)) null else optInt(k)
 private fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else List(length()) { optString(it) }
 private fun JSONArray?.ints(): List<Int> = if (this == null) emptyList() else List(length()) { optInt(it) }
-private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else List(length()) { getJSONObject(it) }
+internal fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else List(length()) { getJSONObject(it) }
 
 fun parseGame(o: JSONObject) = Game(
     o.getInt("id"), o.optString("name"), o.str("summary"), o.str("releaseDate"), o.intOrNull("rating"), o.str("cover"),
@@ -406,6 +406,8 @@ class Api {
     suspend fun translation(id: Int, lang: String): String? = io {
         runCatching { call("GET", "/v1/catalog/games/$id/translation?lang=$lang").str("summary") }.getOrNull()
     }
+
+    suspend fun series(id: Int): Series = io { parseSeries(call("GET", "/v1/catalog/games/$id/series")) }
 
     suspend fun similar(id: Int): List<Game> = io {
         runCatching { call("GET", "/v1/catalog/games/$id/similar").optJSONArray("similar").objects().map { parseGame(it) } }.getOrDefault(emptyList())

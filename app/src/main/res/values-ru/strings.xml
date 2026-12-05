@@ -1092,7 +1092,7 @@
     <string name="series_timeline">Хронология</string>
     <string name="series_this">Эта игра</string>
     <string name="series_all">Все</string>
-    <string name="series_span">С %1$d по %2$d — %3$d лет серии</string>
+    <string name="series_span">С %1$d по %2$d · лет серии: %3$d</string>
     <string name="pmap_title">Карта игрового опыта</string>
     <string name="pmap_empty">Отметь, на каких платформах проходишь игры, — здесь появится карта.</string>
     <string name="pmap_row">%1$d игр · пройдено %2$d</string>

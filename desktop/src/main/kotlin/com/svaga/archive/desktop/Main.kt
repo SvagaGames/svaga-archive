@@ -142,6 +142,7 @@ private fun Root(app: AppState) {
                         is Screen.Quest -> key(s.id) { QuestScreen(app, s.id) }
                         is Screen.Predict -> key(s.id) { PredictScreen(app, s.id) }
                         is Screen.ListPage -> key(s.id) { ListPage(app, s.id) }
+                        is Screen.SeriesPage -> key(s.id) { SeriesScreen(app, s.id) }
                         Screen.Quiz -> QuizScreen(app)
                         Screen.Wheel -> WheelScreen(app)
                         Screen.Year -> YearScreen(app)
