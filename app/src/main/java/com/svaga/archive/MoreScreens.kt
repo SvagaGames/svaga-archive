@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.ShoppingCart
@@ -80,6 +81,7 @@ fun SettingsScreen(vm: AppViewModel, nav: Nav) {
     val ctx = LocalContext.current
     var langDialog by remember { mutableStateOf(false) }
     var nameDialog by remember { mutableStateOf(false) }
+    var feedbackDialog by remember { mutableStateOf(false) }
     var logoutDialog by remember { mutableStateOf(false) }
     var deleteDialog by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) vm.uploadAvatar(uri) }
@@ -190,6 +192,8 @@ fun SettingsScreen(vm: AppViewModel, nav: Nav) {
                 SettingRow(Icons.Filled.Settings, stringResource(R.string.platforms_screen), onClick = { nav.go(Routes.PLATFORMS) })
                 Divider1()
                 SettingRow(Icons.Filled.Create, stringResource(R.string.add_game_title), onClick = { nav.go(Routes.ADD_GAME) })
+                Divider1()
+                SettingRow(Icons.Filled.Email, stringResource(R.string.fb_title), subtitle = stringResource(R.string.fb_row_hint), onClick = { feedbackDialog = true })
             }
             Label(stringResource(R.string.integrations))
             SvCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp), padding = 0.dp) {
@@ -285,9 +289,44 @@ fun SettingsScreen(vm: AppViewModel, nav: Nav) {
             }
         }
     }
+    if (feedbackDialog) FeedbackDialog(vm) { feedbackDialog = false }
     if (deleteDialog) DeleteAccountDialog(vm) { deleteDialog = false }
     if (logoutDialog) {
         ConfirmDialog(stringResource(R.string.logout), vm.email, { logoutDialog = false; vm.logout() }, { logoutDialog = false }, confirmText = stringResource(R.string.logout))
+    }
+}
+
+@Composable
+fun FeedbackDialog(vm: AppViewModel, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    var kind by remember { mutableStateOf("bug") }
+    var text by remember { mutableStateOf("") }
+    var withLog by remember { mutableStateOf(true) }
+    Dialog(onDismissRequest = onClose) {
+        Column(Modifier.fillMaxWidth().clip(CardShape).background(Panel).padding(20.dp)) {
+            H2(stringResource(R.string.fb_title))
+            Caption(stringResource(R.string.fb_hint), Modifier.padding(top = 4.dp), maxLines = 2)
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("bug" to R.string.fb_bug, "idea" to R.string.fb_idea, "other" to R.string.fb_other).forEach { (k, r) ->
+                    SvButton(stringResource(r), { kind = k }, Modifier.weight(1f), kind = if (kind == k) BtnKind.Primary else BtnKind.Secondary)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            SvField(text, { text = it.take(3000) }, stringResource(R.string.fb_text), singleLine = false, minLines = 4)
+            if (kind == "bug") {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(withLog, { withLog = it })
+                    Caption(stringResource(R.string.fb_log), maxLines = 2)
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SvButton(stringResource(R.string.cancel), onClose, Modifier.weight(1f), kind = BtnKind.Secondary)
+                SvButton(stringResource(R.string.fb_send), { vm.sendFeedback(ctx, kind, text, withLog, onClose) }, Modifier.weight(1f),
+                    enabled = text.trim().length >= 5 && !vm.feedbackBusy)
+            }
+        }
     }
 }
 

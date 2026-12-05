@@ -49,7 +49,9 @@ fun App(vm: AppViewModel = viewModel()) {
     Box(Modifier.fillMaxSize().background(Bg)) {
         Box(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
             when {
-                crashText != null -> CrashScreen(crashText) {
+                crashText != null -> CrashScreen(crashText, onSend = {
+                    vm.sendFeedback(context, "bug", "Сбой приложения", true) { CrashLog.clear(context); crash = null }
+                }) {
                     CrashLog.clear(context)
                     crash = null
                 }
@@ -137,7 +139,7 @@ fun AchievementToast(t: UiToast, onClick: () -> Unit) {
 }
 
 @Composable
-fun CrashScreen(text: String, onClose: () -> Unit) {
+fun CrashScreen(text: String, onSend: () -> Unit = {}, onClose: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Bg).padding(16.dp)) {
         H2(stringResource(R.string.crash_title), color = Red)
         Spacer(Modifier.height(12.dp))
@@ -145,7 +147,9 @@ fun CrashScreen(text: String, onClose: () -> Unit) {
             Text(text, color = Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
         }
         Spacer(Modifier.height(12.dp))
-        SvButton(stringResource(R.string.crash_close), onClose, Modifier.fillMaxWidth())
+        SvButton(stringResource(R.string.crash_send), onSend, Modifier.fillMaxWidth())
+        Spacer(Modifier.height(8.dp))
+        SvButton(stringResource(R.string.crash_close), onClose, Modifier.fillMaxWidth(), kind = BtnKind.Secondary)
     }
 }
 

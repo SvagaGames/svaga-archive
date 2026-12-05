@@ -27,7 +27,14 @@ object CrashLog {
         return if (f.exists()) f.readText().take(3000) else null
     }
 
+    /** The closed crash stays as "last_crash.txt" so a bug report can carry it. */
     fun clear(context: Context) {
-        File(context.filesDir, FILE).delete()
+        val f = File(context.filesDir, FILE)
+        if (f.exists()) f.renameTo(File(context.filesDir, "last_crash.txt"))
+    }
+
+    fun last(context: Context): String? {
+        val f = File(context.filesDir, "last_crash.txt")
+        return if (f.exists()) f.readText().take(3000) else null
     }
 }

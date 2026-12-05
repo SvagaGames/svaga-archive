@@ -99,6 +99,9 @@ const T = {
     approve_btn: 'Подтвердить', approve_ok: 'Вход на устройстве «%1$s» подтверждён', approve_bad: 'Код не найден или устарел',
     approve_ask: 'Подтвердить вход в Svaga Archive на другом устройстве (код %1$s)? Подтверждай, только если вход начал ты сам.',
     messages: 'Сообщения', news: 'Новости', flair: 'Оформление', integrations: 'Steam и RA', creator: 'Панель создателя', moderation: 'Модерация',
+    fb_title: 'Ошибка или идея', fb_hint: 'Нашли ошибку или есть идея? Напишите — создатель читает каждое сообщение.', fb_bug: 'Ошибка', fb_idea: 'Идея', fb_other: 'Другое',
+    fb_text: 'Что случилось или что хотите предложить', fb_log: 'Приложить журнал ошибок приложения', fb_send: 'Отправить', fb_sent: 'Спасибо! Сообщение отправлено.',
+    fb_tab: 'Отзывы', fb_empty: 'Новых отзывов нет', fb_new: 'Новые', fb_planned: 'В планах', fb_done: 'Сделано', fb_rejected: 'Отклонено', fb_show_log: 'Журнал', fb_guest: 'без входа',
     pulse: 'Пульс', pulse_today: 'Сегодня', pulse_week: 'За 7 дней', pulse_month: 'За 30 дней', pulse_players: 'Игроков всего', pulse_new: 'новых за неделю',
     pulse_daily: 'Игроков по дням', pulse_apps: 'Где играют (30 дней)', pulse_cohorts: 'Возвращаются ли новички', pulse_cohort_week: 'Неделя регистрации',
     pulse_w1: 'В первую неделю', pulse_d7: 'Через 7 дней', pulse_d30: 'Через 30 дней', pulse_wait: 'рано', pulse_since: 'Считается с %s. Только общие числа, без имён и содержимого.',
@@ -168,6 +171,9 @@ const T = {
     approve_btn: 'Confirm', approve_ok: 'Signed in on “%1$s”', approve_bad: 'The code is wrong or expired',
     approve_ask: 'Confirm signing in to Svaga Archive on another device (code %1$s)? Confirm only if you started it yourself.',
     messages: 'Messages', news: 'News', flair: 'Profile look', integrations: 'Steam and RA', creator: 'Creator panel', moderation: 'Moderation',
+    fb_title: 'Bug or idea', fb_hint: 'Found a bug or have an idea? Write it here — the creator reads every message.', fb_bug: 'Bug', fb_idea: 'Idea', fb_other: 'Other',
+    fb_text: 'What happened or what you suggest', fb_log: 'Attach the app error log', fb_send: 'Send', fb_sent: 'Thank you! The message is sent.',
+    fb_tab: 'Feedback', fb_empty: 'No new feedback', fb_new: 'New', fb_planned: 'Planned', fb_done: 'Done', fb_rejected: 'Rejected', fb_show_log: 'Log', fb_guest: 'not signed in',
     pulse: 'Pulse', pulse_today: 'Today', pulse_week: 'Last 7 days', pulse_month: 'Last 30 days', pulse_players: 'Players in total', pulse_new: 'new this week',
     pulse_daily: 'Players by day', pulse_apps: 'Where they play (30 days)', pulse_cohorts: 'Do newcomers come back', pulse_cohort_week: 'Sign-up week',
     pulse_w1: 'In the first week', pulse_d7: 'After 7 days', pulse_d30: 'After 30 days', pulse_wait: 'too early', pulse_since: 'Counted since %s. Totals only, no names or content.',
@@ -367,3 +373,9 @@ export function rewardName(r) {
   if (r.kind === 'badge') return a('season_reward_badge', nm(`badge_${r.code}`));
   return r.code;
 }
+
+// the last errors of this page, so a player can attach them to a bug report (kept in memory only)
+export const errLog = [];
+const keepErr = (m) => { errLog.push(`${new Date().toISOString().slice(11, 19)} ${String(m).slice(0, 400)}`); if (errLog.length > 40) errLog.shift(); };
+addEventListener('error', (e) => keepErr(`${e.message} @ ${(e.filename || '').split('/').pop()}:${e.lineno}`));
+addEventListener('unhandledrejection', (e) => keepErr(`unhandled: ${e.reason?.message || e.reason}`));

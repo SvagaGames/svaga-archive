@@ -254,3 +254,43 @@ private fun played(seconds: Long): String {
         else -> L.a("act_time_m", m)
     }
 }
+
+
+/** A bug report or an idea straight to the creator. */
+@Composable
+fun FeedbackCard(app: AppState) {
+    val scope = rememberCoroutineScope()
+    var kind by remember { mutableStateOf("bug") }
+    var text by remember { mutableStateOf("") }
+    var withLog by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    SectionTitle(L.t("fb_title"))
+    Card(Modifier.fillMaxWidth()) {
+        Caption(L.t("fb_hint"))
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("bug", "idea", "other").forEach { k -> Chip(L.t("fb_$k"), kind == k, { kind = k }) }
+        }
+        Spacer(Modifier.height(10.dp))
+        Field(text, { text = it.take(3000) }, L.t("fb_text"), singleLine = false, minLines = 4)
+        if (kind == "bug") {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                androidx.compose.material3.Checkbox(withLog, { withLog = it })
+                Caption(L.t("fb_log"))
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        SvButton(L.t("fb_send"), {
+            busy = true
+            scope.launch {
+                try {
+                    app.api.feedback(kind, text.trim(), if (withLog && kind == "bug") ErrorLog.read() else null)
+                    text = ""
+                    app.toast = L.t("fb_sent")
+                } catch (e: Exception) {
+                    app.toast = errorText(e)
+                } finally { busy = false }
+            }
+        }, enabled = !busy && text.trim().length >= 5)
+    }
+}

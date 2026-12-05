@@ -121,7 +121,7 @@
     <string name="ach_liked_10_d">Get 10 likes on your comments</string>
     <string name="ach_avatar_t">Face of the archive</string>
     <string name="ach_avatar_d">Set a profile photo</string>
-    <string name="crash_title">LAST CRASH (send a screenshot to the developer)</string>
+    <string name="crash_title">LAST CRASH</string>
     <string name="crash_close">CLOSE</string>
     <string name="ach_unlocked">ACHIEVEMENT UNLOCKED!</string>
     <string name="hide_added">Hide games I added</string>
@@ -1457,4 +1457,16 @@
     <string name="act_time_hm">played %1$d h %2$d min</string>
     <string name="act_time_h">played %1$d h</string>
     <string name="act_time_m">played %1$d min</string>
+    <string name="fb_title">Bug or idea</string>
+    <string name="fb_row_hint">Write to the creator: a bug, an idea or anything else</string>
+    <string name="fb_hint">The creator reads every message.</string>
+    <string name="fb_bug">Bug</string>
+    <string name="fb_idea">Idea</string>
+    <string name="fb_other">Other</string>
+    <string name="fb_text">What happened or what you suggest</string>
+    <string name="fb_log">Attach the last crash report</string>
+    <string name="fb_send">Send</string>
+    <string name="fb_sent">Thank you! The message is sent.</string>
+    <string name="fb_too_short">Write a few more words</string>
+    <string name="crash_send">SEND TO THE CREATOR</string>
 </resources>

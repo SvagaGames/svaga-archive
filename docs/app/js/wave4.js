@@ -227,12 +227,40 @@ export function Integrations() {
 export function Creator() {
   const [tab, setTab] = useState('mod');
   if (!isStaff()) return html`<div class="page"><${Empty} text="—" /></div>`;
-  const tabs = [['mod', a('mod_title')], ['dups', t('cr_dups')], ['hidden', t('cr_hidden')], ...(isCreator() ? [['pulse', t('pulse')], ['users', t('cr_users')]] : [])];
+  const tabs = [['mod', a('mod_title')], ['dups', t('cr_dups')], ['hidden', t('cr_hidden')], ...(isCreator() ? [['feedback', t('fb_tab')], ['pulse', t('pulse')], ['users', t('cr_users')]] : [])];
   return html`<div class="page">
     <h1>${isCreator() ? t('creator') : t('moderation')}</h1>
     <div class="chips">${tabs.map(([k, l]) => html`<${Chip} label=${l} on=${tab === k} color="var(--gold)" onClick=${() => setTab(k)} />`)}</div>
-    ${tab === 'mod' ? html`<${ModTab} />` : tab === 'dups' ? html`<${DupsTab} />` : tab === 'hidden' ? html`<${HiddenTab} />` : tab === 'pulse' ? html`<${PulseTab} />` : html`<${UsersTab} />`}
+    ${tab === 'mod' ? html`<${ModTab} />` : tab === 'dups' ? html`<${DupsTab} />` : tab === 'hidden' ? html`<${HiddenTab} />` : tab === 'pulse' ? html`<${PulseTab} />` : tab === 'feedback' ? html`<${FeedbackTab} />` : html`<${UsersTab} />`}
   </div>`;
+}
+
+const FB_APP = { android: 'Android', windows: 'Windows', web: 'Web', telegram: 'Telegram', life: 'Svaga Life', other: '—' };
+function FeedbackTab() {
+  const [st, setSt] = useState('');
+  const [n, setN] = useState(0);
+  const [logs, setLogs] = useState({});
+  const [d, err, retry] = useLoad(() => api.feedbackList(st), [st, n]);
+  const set = async (f, status) => { try { await api.feedbackSet(f.id, status); setN(n + 1); } catch (e) { toast(errorText(e)); } };
+  const showLog = async (f) => { try { const l = await api.feedbackLog(f.id); setLogs({ ...logs, [f.id]: l || '—' }); } catch (e) { toast(errorText(e)); } };
+  const c = d?.counts || {};
+  return html`<div class="chips">${[['', `${t('fb_new')} · ${t('fb_planned')}`, (c.new || 0) + (c.planned || 0)], ['done', t('fb_done'), c.done || 0], ['rejected', t('fb_rejected'), c.rejected || 0]]
+      .map(([k, l, k2]) => html`<${Chip} label=${`${l} (${k2})`} on=${st === k} onClick=${() => setSt(k)} />`)}</div>
+    ${!d ? (err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`)
+      : !d.items.length ? html`<${Empty} text=${t('fb_empty')} />`
+      : d.items.map((f) => html`<div class="card col">
+        <div class="row gap wrap small"><span class=${`pill ${f.kind === 'bug' ? 'red' : f.kind === 'idea' ? 'amber' : ''}`}>${t(`fb_${f.kind}`)}</span>
+          ${f.status !== 'new' && html`<span class="pill">${t(`fb_${f.status}`)}</span>`}
+          <span class="muted">${FB_APP[f.app] || f.app}${f.version ? ` ${f.version}` : ''}${f.device ? ` · ${f.device}` : ''} · ${ago(f.createdAt)}</span>
+          ${f.user ? html`<a class="muted" href=${`#/user/${f.user.id}`}>${f.user.name}</a>` : html`<span class="muted">${t('fb_guest')}</span>`}</div>
+        <p class="pre">${f.text}</p>
+        ${logs[f.id] && html`<pre class="small fb-log">${logs[f.id]}</pre>`}
+        <div class="row gap wrap">
+          ${f.hasLog && !logs[f.id] && html`<button class="btn sec small" onClick=${() => showLog(f)}>${t('fb_show_log')}</button>`}
+          ${f.status !== 'planned' && html`<button class="btn sec small" onClick=${() => set(f, 'planned')}>${t('fb_planned')}</button>`}
+          ${f.status !== 'done' && html`<button class="btn small" onClick=${() => set(f, 'done')}>${t('fb_done')}</button>`}
+          ${f.status !== 'rejected' && html`<button class="btn danger small" onClick=${() => set(f, 'rejected')}>${t('fb_rejected')}</button>`}
+        </div></div>`)}`;
 }
 
 function PulseTab() {

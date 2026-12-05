@@ -121,7 +121,7 @@
     <string name="ach_liked_10_d">Получи 10 лайков на комментарии</string>
     <string name="ach_avatar_t">Лицо архива</string>
     <string name="ach_avatar_d">Поставь фото профиля</string>
-    <string name="crash_title">ПОСЛЕДНИЙ СБОЙ (пришли скриншот разработчику)</string>
+    <string name="crash_title">ПОСЛЕДНИЙ СБОЙ</string>
     <string name="crash_close">ЗАКРЫТЬ</string>
     <string name="ach_unlocked">ДОСТИЖЕНИЕ ПОЛУЧЕНО!</string>
     <string name="hide_added">Скрыть добавленные мной</string>
@@ -1465,4 +1465,16 @@
     <string name="act_time_hm">в игре %1$d ч %2$d мин</string>
     <string name="act_time_h">в игре %1$d ч</string>
     <string name="act_time_m">в игре %1$d мин</string>
+    <string name="fb_title">Ошибка или идея</string>
+    <string name="fb_row_hint">Написать создателю: ошибка, идея или что-то ещё</string>
+    <string name="fb_hint">Создатель читает каждое сообщение.</string>
+    <string name="fb_bug">Ошибка</string>
+    <string name="fb_idea">Идея</string>
+    <string name="fb_other">Другое</string>
+    <string name="fb_text">Что случилось или что хотите предложить</string>
+    <string name="fb_log">Приложить отчёт о последнем сбое</string>
+    <string name="fb_send">Отправить</string>
+    <string name="fb_sent">Спасибо! Сообщение отправлено.</string>
+    <string name="fb_too_short">Напишите чуть подробнее</string>
+    <string name="crash_send">ОТПРАВИТЬ СОЗДАТЕЛЮ</string>
 </resources>

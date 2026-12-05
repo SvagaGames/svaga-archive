@@ -8,7 +8,7 @@ import { Spinner, ErrorBox, Empty, Chip, Cover, Avatar, GameTile, Progress } fro
 import { Season, Bingo, Events, Quest, Predict, Friends, User } from './wave2.js';
 import { Quiz, Wheel, Year, Collection, Lists, ListPage, AllComments, GameComments, GameExtras, Notifications, pollUnread } from './wave3.js';
 import { Messages, News, Flair, Integrations, Creator, DeleteGame } from './wave4.js';
-import { isStaff, isCreator } from './core.js';
+import { isStaff, isCreator, errLog } from './core.js';
 import { inTg, initData, tgUser, pending, setupTelegram, syncBackButton, haptic, askWriteAccess, confirmTg } from './tg.js';
 
 setupTelegram();
@@ -613,6 +613,7 @@ function Settings() {
     <${SvagaIdSection} />
     <${TelegramSection} />
     <${ApproveSection} />
+    <${FeedbackForm} />
     <h3>${t('language')}</h3>
     <div class="chips"><${Chip} label="Русский" on=${ru()} onClick=${() => setLang('ru')} /><${Chip} label="English" on=${!ru()} onClick=${() => setLang('en')} /></div>
     <div class="card col">
@@ -622,6 +623,29 @@ function Settings() {
       <a class="btn sec" href="https://github.com/SvagaGames/svaga-archive/releases/download/desktop-latest/SvagaArchive-Setup.exe">${t('windows')}</a>
     </div>
   </div>`;
+}
+
+/** A bug report or an idea straight to the creator. */
+function FeedbackForm() {
+  const [kind, setKind] = useState('bug');
+  const [text, setText] = useState('');
+  const [withLog, setWithLog] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    setBusy(true);
+    try {
+      await api.feedback(kind, text.trim(), withLog && kind === 'bug' ? errLog.join('\n') : undefined);
+      setText(''); toast(t('fb_sent')); haptic('success');
+    } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
+  };
+  return html`<h3>${t('fb_title')}</h3>
+    <div class="card col">
+      <p class="muted small">${t('fb_hint')}</p>
+      <div class="chips">${['bug', 'idea', 'other'].map((k) => html`<${Chip} label=${t(`fb_${k}`)} on=${kind === k} onClick=${() => setKind(k)} />`)}</div>
+      <textarea rows="4" maxlength="3000" placeholder=${t('fb_text')} value=${text} onInput=${(e) => setText(e.target.value)}></textarea>
+      ${kind === 'bug' && html`<label class="row gap small"><input type="checkbox" checked=${withLog} onChange=${(e) => setWithLog(e.target.checked)} />${t('fb_log')}</label>`}
+      <button class="btn" disabled=${busy || text.trim().length < 5} onClick=${send}>${t('fb_send')}</button>
+    </div>`;
 }
 
 /** Google, VK and Telegram linked to the account (Svaga ID), plus the Yandex note while it is off on the server. */

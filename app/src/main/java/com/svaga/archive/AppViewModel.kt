@@ -931,6 +931,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "games_required" -> R.string.err_games_required
             "invalid_dates" -> R.string.err_dates
             "invalid_hours" -> R.string.err_hours
+            "too_short" -> R.string.fb_too_short
             else -> when {
                 e.http == 429 -> R.string.err_too_many
                 e.http >= 500 -> R.string.err_server
@@ -1550,6 +1551,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 handle(e)
+            }
+        }
+    }
+
+    var feedbackBusy by mutableStateOf(false)
+        private set
+
+    /** A bug report or an idea to the creator; the last crash goes along with a bug report if the player agrees. */
+    fun sendFeedback(context: Context, kind: String, text: String, withLog: Boolean, done: () -> Unit = {}) {
+        if (feedbackBusy) return
+        feedbackBusy = true
+        viewModelScope.launch {
+            try {
+                api.feedback(kind, text.trim(), if (withLog && kind == "bug") CrashLog.read(context) ?: CrashLog.last(context) else null)
+                showNotice(R.string.fb_sent)
+                done()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showNotice(errorRes(e))
+            } finally {
+                feedbackBusy = false
             }
         }
     }

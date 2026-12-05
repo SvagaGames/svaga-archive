@@ -158,6 +158,22 @@ private fun parseLib(o: JSONObject) = LibraryItem(
 fun avatarUrl(userId: String, version: Int) = "$BASE_URL/v1/users/$userId/avatar?v=$version"
 
 /** Where the app keeps its files: %APPDATA%\SvagaArchive on Windows. */
+/** Errors that reached the top, kept in a small file so a bug report can carry them. */
+object ErrorLog {
+    private val file get() = java.io.File(AppDirs.root, "errors.log")
+    fun install() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching {
+                val old = if (file.exists()) file.readText().takeLast(12000) else ""
+                file.writeText(old + "\n" + java.time.LocalDateTime.now().withNano(0) + " " + t.name + ": " + e.stackTraceToString().take(3000))
+            }
+            previous?.uncaughtException(t, e)
+        }
+    }
+    fun read(): String? = runCatching { file.takeIf { it.exists() }?.readText()?.takeLast(15000) }.getOrNull()
+}
+
 object AppDirs {
     val root: File by lazy {
         val base = System.getenv("APPDATA")?.let { File(it) } ?: File(System.getProperty("user.home"), ".svaga")
@@ -284,6 +300,13 @@ class Api {
     }
 
     /** The Telegram bot's @name when Telegram is on at the server: the code can be confirmed there too. */
+    suspend fun feedback(kind: String, text: String, log: String?) = io {
+        val b = JSONObject().put("kind", kind).put("text", text).put("version", APP_VERSION)
+            .put("device", "${System.getProperty("os.name")} ${System.getProperty("os.version")}".take(80))
+        if (!log.isNullOrBlank()) b.put("log", log)
+        execute("POST", "/v1/feedback", b, Store.access != null)
+    }
+
     suspend fun telegramBot(): String? = io {
         val o = execute("GET", "/v1/telegram/info", null, false)
         if (o.optBoolean("enabled")) o.str("bot") else null

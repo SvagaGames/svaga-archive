@@ -57,7 +57,12 @@ import java.awt.Dimension
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 
-fun main() = application {
+fun main() {
+    ErrorLog.install()
+    runApp()
+}
+
+fun runApp() = application {
     val app = remember { AppState() }
     val state = rememberWindowState(size = DpSize(1280.dp, 820.dp), position = WindowPosition(Alignment.Center))
     Window(

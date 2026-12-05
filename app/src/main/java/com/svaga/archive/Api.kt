@@ -788,6 +788,13 @@ class ApiClient(private val store: TokenStore) {
      * The sign-in in the browser returns to the app by a svagaarchive:// link. Another app could catch that link,
      * so the code in it only works together with a secret that never leaves this app (like PKCE).
      */
+    suspend fun feedback(kind: String, text: String, log: String?) = io {
+        val b = JSONObject().put("kind", kind).put("text", text).put("version", BuildConfig.VERSION_NAME)
+            .put("device", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE}".take(80))
+        if (!log.isNullOrBlank()) b.put("log", log)
+        execute("POST", "/v1/feedback", b, store.access != null)
+    }
+
     fun oauthStartUrl(provider: String): String {
         val verifier = android.util.Base64.encodeToString(ByteArray(32).also { java.security.SecureRandom().nextBytes(it) },
             android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP)

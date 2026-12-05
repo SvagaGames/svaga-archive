@@ -220,6 +220,7 @@ fun SettingsScreen(app: AppState) {
             Caption(L.t("refresh_auto"))
         }
         SvagaIdCard(app)
+        FeedbackCard(app)
         SectionTitle(L.t("language"))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Русский", L.ru, { L.set("ru") })
