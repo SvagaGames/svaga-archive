@@ -140,3 +140,61 @@ fun SeriesScreen(app: AppState, gameId: Int) {
         }
     }
 }
+
+
+data class PlatformExp(val platform: String, val games: Int, val completed: Int, val seconds: Long)
+data class GenStep(val generation: Int, val games: Int, val completed: Int, val platforms: List<String>)
+data class PlatformMap(val items: List<PlatformExp>, val unassigned: Int, val path: List<GenStep>)
+
+fun parsePlatformMap(o: JSONObject) = PlatformMap(
+    o.optJSONArray("items").objects().map { PlatformExp(it.optString("platform"), it.optInt("games"), it.optInt("completed"), it.optLong("seconds")) },
+    o.optInt("unassigned"),
+    o.optJSONArray("path").objects().map { g ->
+        GenStep(g.optInt("generation"), g.optInt("games"), g.optInt("completed"), g.optJSONArray("platforms")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList())
+    },
+)
+
+/** Profile: where the player plays, and the path through console generations. */
+@Composable
+fun PlatformMapCard(app: AppState) {
+    var m by remember { mutableStateOf<PlatformMap?>(null) }
+    var all by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { m = runCatching { app.api.platformMap() }.getOrNull() }
+    val map = m ?: return
+    SectionTitle(L.a("pmap_title") + " · " + map.items.size)
+    Card(Modifier.fillMaxWidth()) {
+        if (map.items.isEmpty()) { Caption(L.a("pmap_empty")); return@Card }
+        if (map.path.isNotEmpty()) {
+            Caption(L.a("pmap_path_hint"))
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                map.path.forEachIndexed { i, g ->
+                    if (i > 0) Body("→", Modifier.padding(horizontal = 8.dp), color = Muted)
+                    Column(Modifier.clip(RoundedCornerShape(14.dp)).background(Panel2).padding(10.dp).widthIn(min = 130.dp)) {
+                        Body(L.a("pmap_gen", g.generation), weight = FontWeight.Bold, size = 14.sp)
+                        Caption(g.platforms.take(3).joinToString(", ") + if (g.platforms.size > 3) "…" else "", color = Ink, maxLines = 1)
+                        Caption(L.a("pmap_gen_row", g.games, g.completed), maxLines = 1)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+        val max = map.items.maxOf { it.games }.coerceAtLeast(1)
+        val colors = listOf(Cyan, Purple, Amber, Green, Pink)
+        (if (all) map.items else map.items.take(10)).forEachIndexed { i, p ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Body(p.platform, Modifier.weight(1f), size = 14.sp, weight = FontWeight.SemiBold, maxLines = 1)
+                Caption(L.a("pmap_row", p.games, p.completed), maxLines = 1)
+            }
+            Spacer(Modifier.height(4.dp))
+            Box(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp)).background(Panel2)) {
+                Box(Modifier.fillMaxWidth(p.games / max.toFloat()).fillMaxHeight().clip(RoundedCornerShape(7.dp)).background(colors[i % 5].copy(alpha = 0.35f)))
+                Box(Modifier.fillMaxWidth(p.completed / max.toFloat()).fillMaxHeight().clip(RoundedCornerShape(7.dp)).background(colors[i % 5]))
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        if (map.items.size > 10) SvButton(L.a(if (all) "pmap_less" else "pmap_more", map.items.size), { all = !all }, kind = BtnKind.Secondary)
+        Caption(L.a("pmap_legend"))
+        if (map.unassigned > 0) Caption(L.a("pmap_unassigned", map.unassigned), color = Amber)
+    }
+}

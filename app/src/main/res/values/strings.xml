@@ -1470,4 +1470,8 @@
     <string name="fb_too_short">Write a few more words</string>
     <string name="crash_send">SEND TO THE CREATOR</string>
     <string name="list_share_text">“%1$s” — a game list in Svaga Archive: %2$s</string>
+    <string name="pmap_path">Gaming path</string>
+    <string name="pmap_path_hint">Console generations you played through, from the oldest to the newest.</string>
+    <string name="pmap_gen">Generation %1$d</string>
+    <string name="pmap_gen_row">%1$d games · completed %2$d</string>
 </resources>

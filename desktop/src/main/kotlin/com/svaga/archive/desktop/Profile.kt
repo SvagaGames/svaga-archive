@@ -107,6 +107,7 @@ fun ProfileScreen(app: AppState) {
         Spacer(Modifier.height(16.dp))
         SvButton(L.t("nav_achievements") + " →", { app.go(Screen.Achievements) }, kind = BtnKind.Secondary)
         DayStats(app)
+        PlatformMapCard(app)
         MyEvents(app)
     }
 }

@@ -9,7 +9,7 @@ import { Season, Bingo, Events, Quest, Predict, Friends, User } from './wave2.js
 import { Quiz, Wheel, Year, Collection, Lists, ListPage, AllComments, GameComments, GameExtras, Notifications, pollUnread } from './wave3.js';
 import { Messages, News, Flair, Integrations, Creator, DeleteGame } from './wave4.js';
 import { isStaff, isCreator, errLog } from './core.js';
-import { SeriesBlock, SeriesPage } from './series.js';
+import { SeriesBlock, SeriesPage, PlatformMap } from './series.js';
 import { inTg, initData, tgUser, pending, setupTelegram, syncBackButton, haptic, askWriteAccess, confirmTg } from './tg.js';
 
 setupTelegram();
@@ -443,6 +443,7 @@ function Profile() {
     ${err && html`<${ErrorBox} text=${err} retry=${retry} />`}
     <a class="btn sec" href="#/achievements">${t('achievements')} →</a>
     <${DayStats} />
+    <${PlatformMap} />
     <${MyEvents} />
   </div>`;
 }

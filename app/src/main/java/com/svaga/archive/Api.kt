@@ -281,7 +281,8 @@ data class Series(val name: String?, val kind: String?, val main: List<Game>, va
     val size: Int get() = main.size + spinoffs.size + remakes.size + related.size
 }
 data class PlatformExp(val platform: String, val games: Int, val completed: Int, val playing: Int, val seconds: Long)
-data class PlatformMap(val items: List<PlatformExp>, val unassigned: Int, val total: Int, val hidden: Boolean)
+data class GenStep(val generation: Int, val games: Int, val completed: Int, val platforms: List<String>)
+data class PlatformMap(val items: List<PlatformExp>, val unassigned: Int, val total: Int, val hidden: Boolean, val path: List<GenStep> = emptyList())
 
 data class RuTranslation(
     val id: Long,
@@ -949,6 +950,10 @@ class ApiClient(private val store: TokenStore) {
                 PlatformExp(it.optString("platform"), it.optInt("games"), it.optInt("completed"), it.optInt("playing"), it.optLong("seconds"))
             },
             o.optInt("unassigned"), o.optInt("total"), o.optBoolean("hidden"),
+            (o.optJSONArray("path") ?: JSONArray()).objects().map { g ->
+                GenStep(g.optInt("generation"), g.optInt("games"), g.optInt("completed"),
+                    (g.optJSONArray("platforms") ?: JSONArray()).let { a -> List(a.length()) { a.optString(it) } })
+            },
         )
     }
 

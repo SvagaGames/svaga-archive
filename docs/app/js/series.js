@@ -76,3 +76,27 @@ export function SeriesPage({ id }) {
             ${lib?.status && html`<div class="small" style=${`color:${STATUS_COLOR[lib.status]}`}>${statusName(lib.status)}</div>`}</div></a></div>`;
     })}</div></div>`;
 }
+
+const BAR = ['#3EE0FF', '#B98BFF', '#FFB547', '#3DDC84', '#FF6FB5'];
+/** Profile: platforms the player plays on (bars) and the path through console generations. */
+export function PlatformMap() {
+  const [m, setM] = useState(null);
+  const [all, setAll] = useState(false);
+  useEffect(() => { api.platformMap().then(setM).catch(() => setM(null)); }, []);
+  if (!m) return null;
+  const max = Math.max(1, ...m.items.map((x) => x.games));
+  const shown = all ? m.items : m.items.slice(0, 10);
+  const hrs = (s) => (s >= 3600 ? ` · ${a('pmap_hours', String(Math.round(s / 360) / 10).replace('.', ','))}` : '');
+  return html`<h3>${a('pmap_title')} · ${m.items.length}</h3>
+    ${!m.items.length ? html`<p class="muted small">${a('pmap_empty')}</p>` : html`
+      ${m.path?.length > 0 && html`<p class="small muted">${a('pmap_path_hint')}</p><div class="gpath">${m.path.map((g, i) => html`
+        ${i > 0 && html`<span class="gp-arrow">→</span>`}<div class="gp-step"><b>${a('pmap_gen', g.generation)}</b>
+          <span class="small">${g.platforms.slice(0, 3).join(', ')}${g.platforms.length > 3 ? '…' : ''}</span>
+          <span class="small muted">${a('pmap_gen_row', g.games, g.completed)}</span></div>`)}</div>`}
+      <div class="col" style="gap:10px">${shown.map((p, i) => html`<div>
+        <div class="row" style="justify-content:space-between"><b class="small">${p.platform}</b><span class="muted small">${a('pmap_row', p.games, p.completed)}${hrs(p.seconds)}</span></div>
+        <div class="pm-bar"><i style=${`width:${(p.games * 100) / max}%;background:${BAR[i % 5]};opacity:.35`}></i><i style=${`width:${(p.completed * 100) / max}%;background:${BAR[i % 5]}`}></i></div></div>`)}</div>
+      ${m.items.length > 10 && html`<button class="link small" onClick=${() => setAll(!all)}>${all ? a('pmap_less') : a('pmap_more', m.items.length)}</button>`}
+      <p class="muted small">${a('pmap_legend')}</p>
+      ${m.unassigned > 0 && html`<p class="amber small">${a('pmap_unassigned', m.unassigned)}</p>`}`}`;
+}

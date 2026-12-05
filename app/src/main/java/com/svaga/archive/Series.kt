@@ -151,6 +151,23 @@ fun PlatformMapSection(vm: AppViewModel, nav: Nav) {
         Caption(stringResource(R.string.pmap_empty), Modifier.padding(horizontal = 20.dp), maxLines = 3)
         return
     }
+    if (m.path.isNotEmpty()) {
+        Caption(stringResource(R.string.pmap_path_hint), Modifier.padding(horizontal = 20.dp), maxLines = 2)
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            items(m.path.size) { i ->
+                val g = m.path[i]
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (i > 0) Text("→", color = Muted, modifier = Modifier.padding(end = 8.dp))
+                    Column(Modifier.clip(RoundedCornerShape(14.dp)).background(Panel).border(1.dp, Stroke, RoundedCornerShape(14.dp)).padding(10.dp).widthIn(min = 120.dp)) {
+                        Body(stringResource(R.string.pmap_gen, g.generation), size = 14.sp, weight = FontWeight.Bold)
+                        Caption(g.platforms.take(3).joinToString(", ") + if (g.platforms.size > 3) "…" else "", color = Ink, maxLines = 1)
+                        Caption(stringResource(R.string.pmap_gen_row, g.games, g.completed), maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
     val max = m.items.maxOf { it.games }.coerceAtLeast(1)
     val shown = if (all) m.items else m.items.take(10)
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

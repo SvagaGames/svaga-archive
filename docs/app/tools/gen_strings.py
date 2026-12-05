@@ -5,7 +5,7 @@ import json, re, xml.etree.ElementTree as ET
 PREFIXES = ('status_', 'sec_', 'lvl_', 'rank_', 'ach2_', 'ach_cat_', 'frame_', 'bg_', 'badge_', 'season_', 'bingo_', 'quiz_', 'wheel_',
             'year_', 'collection_', 'list_', 'lists_', 'comment', 'notifications_', 'n_', 'chat_', 'news_', 'steam_', 'ra_', 'flair_',
             'unlock_', 'mod_', 'admin_', 'pass_', 'feed_', 'friends_', 'ev_', 'evq_', 'evs_', 'avatar_', 'profile_', 'creator_',
-            'myev_', 'act_', 'err_steam', 'provider_off', 'err_last_method', 'series_')
+            'myev_', 'act_', 'err_steam', 'provider_off', 'err_last_method', 'series_', 'pmap_')
 def unesc(s):
     s = (s or '').strip()
     if len(s) >= 2 and s[0] == '"' and s[-1] == '"': s = s[1:-1]

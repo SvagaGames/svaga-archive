@@ -1478,4 +1478,8 @@
     <string name="fb_too_short">Напишите чуть подробнее</string>
     <string name="crash_send">ОТПРАВИТЬ СОЗДАТЕЛЮ</string>
     <string name="list_share_text">«%1$s» — подборка игр в Svaga Archive: %2$s</string>
+    <string name="pmap_path">Игровой путь</string>
+    <string name="pmap_path_hint">Поколения консолей, через которые ты прошёл, — от самого старого к новому.</string>
+    <string name="pmap_gen">%1$d-е поколение</string>
+    <string name="pmap_gen_row">%1$d игр · пройдено %2$d</string>
 </resources>

@@ -407,6 +407,8 @@ class Api {
         runCatching { call("GET", "/v1/catalog/games/$id/translation?lang=$lang").str("summary") }.getOrNull()
     }
 
+    suspend fun platformMap(): PlatformMap = io { parsePlatformMap(call("GET", "/v1/me/platform-map")) }
+
     suspend fun series(id: Int): Series = io { parseSeries(call("GET", "/v1/catalog/games/$id/series")) }
 
     suspend fun similar(id: Int): List<Game> = io {

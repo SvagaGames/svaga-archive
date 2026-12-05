@@ -233,6 +233,7 @@ export const api = {
   feedbackList: (status) => call('GET', `/v1/admin/feedback${status ? `?status=${status}` : ''}`),
   feedbackLog: (id) => call('GET', `/v1/admin/feedback/${id}/log`).then((o) => o.log),
   feedbackSet: (id, status) => call('POST', `/v1/admin/feedback/${id}`, { status }),
+  platformMap: () => call('GET', '/v1/me/platform-map'),
   series: (id) => call('GET', `/v1/catalog/games/${id}/series`),
   pulseSections: () => call('GET', '/v1/admin/pulse/sections').then((o) => o.items || []),
   pulse: () => call('GET', '/v1/admin/pulse'),
