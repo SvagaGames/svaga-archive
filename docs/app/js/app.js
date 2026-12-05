@@ -9,6 +9,7 @@ import { Season, Bingo, Events, Quest, Predict, Friends, User } from './wave2.js
 import { Quiz, Wheel, Year, Collection, Lists, ListPage, AllComments, GameComments, GameExtras, Notifications, pollUnread } from './wave3.js';
 import { Messages, News, Flair, Integrations, Creator, DeleteGame } from './wave4.js';
 import { isStaff, isCreator, errLog } from './core.js';
+import { SeriesBlock, SeriesPage } from './series.js';
 import { inTg, initData, tgUser, pending, setupTelegram, syncBackButton, haptic, askWriteAccess, confirmTg } from './tg.js';
 
 setupTelegram();
@@ -366,6 +367,7 @@ function Game({ id }) {
       ${g.releaseDate && html`<div><h3>${t('released')}</h3><p>${g.releaseDate.slice(0, 10)}</p></div>`}
     </div>
     ${g.screenshots?.length > 0 && html`<h3>${t('screens')}</h3><div class="hscroll">${g.screenshots.slice(0, 12).map((u) => html`<img class="shot" src=${u} loading="lazy" alt="" />`)}</div>`}
+    <${SeriesBlock} key=${`s${id}`} id=${id} />
     <${GameExtras} g=${g} />
     ${similar.length > 0 && html`<h3>${t('similar')}</h3><div class="hscroll">${similar.slice(0, 16).map((x) => html`<div class="hs-tile"><${GameTile} g=${x} lib=${s.library.get(x.id)} /></div>`)}</div>`}
     <${GameComments} id=${id} />
@@ -835,6 +837,7 @@ function App() {
     case 'year': page = html`<${Year} />`; break;
     case 'collection': page = html`<${Collection} />`; break;
     case 'lists': page = html`<${Lists} />`; break;
+    case 'series': page = html`<${SeriesPage} key=${route.arg} id=${route.arg} />`; break;
     case 'list': page = html`<${ListPage} key=${route.arg} id=${route.arg} />`; break;
     case 'comments': page = html`<${AllComments} />`; break;
     case 'notifications': page = html`<${Notifications} />`; break;

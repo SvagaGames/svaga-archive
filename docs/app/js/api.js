@@ -233,6 +233,7 @@ export const api = {
   feedbackList: (status) => call('GET', `/v1/admin/feedback${status ? `?status=${status}` : ''}`),
   feedbackLog: (id) => call('GET', `/v1/admin/feedback/${id}/log`).then((o) => o.log),
   feedbackSet: (id, status) => call('POST', `/v1/admin/feedback/${id}`, { status }),
+  series: (id) => call('GET', `/v1/catalog/games/${id}/series`),
   pulse: () => call('GET', '/v1/admin/pulse'),
   userGamesQueue: () => call('GET', '/v1/admin/user-games').then((o) => o.items || []),
   keepUserGame: (id) => call('POST', `/v1/admin/user-games/${id}/keep`),

@@ -259,3 +259,10 @@ html.tg .pgback { display: none !important; }
 .pulse-bars .pb{flex:1;background:var(--gold);border-radius:3px 3px 0 0;min-width:4px;opacity:.85}
 b.big{font-size:1.6em}
 .fb-log{max-height:220px;overflow:auto;white-space:pre-wrap;background:rgba(255,255,255,.04);padding:8px;border-radius:8px}
+.hs-tile.this{position:relative}.hs-tile .this-pill{position:absolute;left:6px;top:6px;background:var(--bg)}
+.tl{display:flex;flex-direction:column}.tl-row{display:flex;align-items:stretch;gap:0}
+.tl-year{width:52px;text-align:right;font-weight:800;padding-top:18px}
+.tl-rail{width:30px;position:relative;display:flex;justify-content:center}.tl-rail:before{content:'';position:absolute;top:0;bottom:0;width:3px;background:var(--line,#232836)}
+.tl-rail i{position:relative;margin-top:20px;width:14px;height:14px;border-radius:50%;border:3px solid;box-sizing:border-box}
+.tl-card{flex:1;display:flex;gap:10px;align-items:center;margin:6px 0;padding:8px;border-radius:16px;background:var(--panel,#14171F);border:1px solid var(--line,#232836);color:inherit}
+.tl-card.me{border-color:var(--cyan);background:rgba(62,224,255,.08)}

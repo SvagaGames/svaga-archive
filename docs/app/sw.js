@@ -1,8 +1,8 @@
 // Svaga Archive web: the app files work offline; game data always comes from the server.
-const SHELL = 'svaga-shell-v11';
+const SHELL = 'svaga-shell-v12';
 const IMAGES = 'svaga-images-v1';
 const FILES = ['./', 'index.html', 'app.css', 'manifest.webmanifest', 'icon-192.png', 'icon-180.png',
-  'js/app.js', 'js/wave2.js', 'js/wave3.js', 'js/wave4.js', 'js/core.js', 'js/ui.js', 'js/api.js', 'js/strings.js', 'js/preact.js', 'js/tg.js'];
+  'js/app.js', 'js/wave2.js', 'js/wave3.js', 'js/wave4.js', 'js/core.js', 'js/ui.js', 'js/api.js', 'js/strings.js', 'js/preact.js', 'js/tg.js', 'js/series.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
