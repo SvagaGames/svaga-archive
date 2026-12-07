@@ -253,9 +253,9 @@ fun levelName(level: Int): String = when {
 }
 
 @Composable
-fun tierName(tier: Int): String = stringResource(TIER_NAMES[(tier - 1).coerceIn(0, 4)])
+fun tierName(tier: Int): String = when (tier) { 6 -> "Аметист"; 7 -> "Рубин"; else -> stringResource(TIER_NAMES[(tier - 1).coerceIn(0, 4)]) }
 
-val ROMAN = listOf("", "I", "II", "III", "IV", "V")
+val ROMAN = listOf("", "I", "II", "III", "IV", "V, "VI", "VII")
 
 data class FilterItem(val id: Int, val en: String, val ru: String) {
     fun label(): String = if (isRussian()) ru else en
