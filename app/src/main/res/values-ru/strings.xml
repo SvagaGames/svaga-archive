@@ -375,7 +375,7 @@
     <string name="ev_favorite">добавил(а) в избранное</string>
     <string name="ev_rated">оценил(а) игру</string>
     <string name="ev_status">перенёс(ла) в «%1$s»</string>
-    <string name="feed_news">Новости</string>
+    <string name="feed_news">Журнал</string>
     <string name="find_friends">Найти друзей</string>
     <string name="friends_feed_hint">Добавьте друзей, чтобы видеть, во что они играют, что проходят и как оценивают.</string>
     <string name="friends_feed_no_friends">Друзей пока нет</string>
