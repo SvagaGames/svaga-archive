@@ -369,7 +369,7 @@
     <string name="calendar_empty_hint">Сюда попадут игры из вашей библиотеки с датой выхода.</string>
     <string name="calendar_hint">Ближайшие и недавние релизы</string>
     <string name="calendar_mine">Моя библиотека</string>
-    <string name="calendar_title">График релизов</string>
+    <string name="calendar_title">Календарь релизов</string>
     <string name="community_title">Сообщество Svaga</string>
     <string name="details_title">Подробности</string>
     <string name="ev_favorite">добавил(а) в избранное</string>
