@@ -77,9 +77,24 @@ private fun NewsTab(vm: AppViewModel, nav: Nav) {
                 SvButton(stringResource(R.string.news_new), { nav.go(Routes.NEWS_NEW) }, Modifier.fillMaxWidth().padding(16.dp), icon = Icons.Filled.Add)
             }
         }
+        item {
+            SearchBar(vm.newsQuery, { vm.setNewsFilter(q = it) }, stringResource(R.string.journal_search), Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            ChipRow {
+                SvChip(stringResource(R.string.journal_all), vm.newsCategory == null && vm.newsParts == null, { vm.setNewsFilter(category = null, parts = null) })
+                JOURNAL_CATS.forEach { c -> SvChip(journalCat(c), vm.newsCategory == c, { vm.setNewsFilter(category = if (vm.newsCategory == c) null else c, parts = null) }) }
+            }
+            vm.newsParts?.let { p ->
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Caption(stringResource(R.string.journal_all_parts) + ": " + p, Modifier.weight(1f), color = Cyan, maxLines = 2)
+                    IconBtn(Icons.Filled.Close, { vm.setNewsFilter(parts = null) }, size = 32.dp, filled = false, tint = Muted)
+                }
+            }
+        }
         if (vm.news.isEmpty()) {
             item {
-                if (vm.newsLoading || !vm.newsLoaded) LoadingBox() else EmptyState(stringResource(R.string.news_empty), hint = stringResource(R.string.news_empty_hint))
+                if (vm.newsLoading || !vm.newsLoaded) LoadingBox()
+                else if (vm.newsQuery.isNotBlank() || vm.newsCategory != null) EmptyState(stringResource(R.string.journal_nothing))
+                else EmptyState(stringResource(R.string.news_empty), hint = stringResource(R.string.news_empty_hint))
             }
         }
         items(vm.news, key = { it.id }) { n -> NewsCard(n, vm, nav) }
@@ -96,6 +111,7 @@ private fun NewsCard(n: NewsItem, vm: AppViewModel, nav: Nav) {
     var expanded by rememberSaveable(n.id) { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        JournalLine(n) { vm.setNewsFilter(q = "", category = null, parts = it) }
         H2(n.title)
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -108,13 +124,15 @@ private fun NewsCard(n: NewsItem, vm: AppViewModel, nav: Nav) {
             if (vm.role == "creator") Icon(Icons.Filled.Delete, null, tint = Faint, modifier = Modifier.size(20.dp).clickable { confirm = true })
         }
         if (!n.imageUrl.isNullOrBlank()) {
+            var zoom by remember { mutableStateOf(false) }
             Spacer(Modifier.height(10.dp))
             AsyncImage(
                 model = n.imageUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f).clip(CardShape).background(Panel2),
+                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f).clip(CardShape).background(Panel2).clickable { zoom = true },
             )
+            if (zoom) FullImage(n.imageUrl) { zoom = false }
         }
         if (n.body.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
@@ -321,3 +339,24 @@ fun PeopleScreen(vm: AppViewModel, nav: Nav) {
     }
 }
 
+
+
+@Composable
+fun journalCat(c: String): String = stringResource(when (c) {
+    "history" -> R.string.jcat_history; "review" -> R.string.jcat_review; "research" -> R.string.jcat_research
+    "analytics" -> R.string.jcat_analytics; "series" -> R.string.jcat_series; "platforms" -> R.string.jcat_platforms
+    "studio" -> R.string.jcat_studio; else -> R.string.jcat_news
+})
+
+/** «№ 003 · История · Atari… · Часть 1» above a publication of the Journal. */
+@Composable
+fun JournalLine(n: NewsItem, onParts: ((String) -> Unit)? = null) {
+    Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        n.issue?.let { Text(stringResource(R.string.journal_issue, it.toString().padStart(3, '0')), color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+        Text("  " + journalCat(n.category), color = Amber, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        n.partsTitle?.let { pt ->
+            Text("  · " + pt + (n.part?.let { " · " + stringResource(R.string.journal_part, it) } ?: ""), color = Muted, fontSize = 13.sp, maxLines = 1,
+                modifier = if (onParts != null) Modifier.clickable { onParts(pt) } else Modifier)
+        }
+    }
+}

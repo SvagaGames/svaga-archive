@@ -424,12 +424,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var newsError by mutableStateOf<Int?>(null)
 
+    var newsQuery by mutableStateOf("")
+        private set
+    var newsCategory by mutableStateOf<String?>(null)
+        private set
+    var newsParts by mutableStateOf<String?>(null)
+        private set
+    private var newsSearchJob: kotlinx.coroutines.Job? = null
+
+    /** The Journal's filters: a word or a number, a section, or all parts of one cycle. */
+    fun setNewsFilter(q: String = newsQuery, category: String? = newsCategory, parts: String? = newsParts) {
+        newsQuery = q; newsCategory = category; newsParts = parts
+        newsSearchJob?.cancel()
+        newsSearchJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(300)
+            newsLoading = false
+            loadNews()
+        }
+    }
+
     fun loadNews(append: Boolean = false) {
         if (newsLoading) return
         viewModelScope.launch {
             newsLoading = true
             try {
-                val list = api.news(if (append) news.size else 0)
+                val list = api.news(if (append) news.size else 0, newsQuery, newsCategory, newsParts)
                 news = if (append) news + list else list
                 newsMore = list.size >= 20
             } catch (e: CancellationException) {
@@ -443,11 +462,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun postNews(title: String, body: String, imageUrl: String, onDone: () -> Unit) {
+    fun postNews(title: String, body: String, imageUrl: String, category: String = "news", partsTitle: String = "", part: Int? = null, onDone: () -> Unit) {
         newsError = null
         viewModelScope.launch {
             try {
-                val item = api.postNews(title.trim(), body.trim(), imageUrl.trim().ifBlank { null })
+                val item = api.postNews(title.trim(), body.trim(), imageUrl.trim().ifBlank { null }, category, partsTitle.trim().ifBlank { null }, part)
                 news = listOf(item) + news
                 onDone()
             } catch (e: CancellationException) {

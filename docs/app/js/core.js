@@ -40,7 +40,7 @@ export function plural(name, n) {
 /** Web-only texts. */
 const T = {
   ru: {
-    library: 'Библиотека', catalog: 'Каталог', profile: 'Профиль', achievements: 'Достижения', settings: 'Настройки',
+    library: 'Библиотека', catalog: 'Каталог игр', profile: 'Профиль', achievements: 'Достижения', settings: 'Настройки',
     login_title: 'Вход в Svaga Archive', login_sub: 'Свой аккаунт Svaga ID: почта и пароль, Google, VK или Telegram. Телефон не нужен; если Archive есть и на Android, аккаунт тот же.',
     forgot: 'Забыли пароль?', forgot_hint: 'Пришлём на почту код для нового пароля.', forgot_send: 'Прислать код', forgot_sent: 'Если такой аккаунт есть, код уже в письме. Он действует 15 минут.', forgot_new: 'Новый пароль (от 8 символов)', forgot_save: 'Сохранить и войти',
     with_phone: 'С телефона', with_email: 'E-mail', sign_up: 'Регистрация',
@@ -76,7 +76,7 @@ const T = {
     goal_of: '%1$d из %2$d игр пройдено всем сообществом', goal_reached: 'Цель достигнута! Награду получают все, кто внёс вклад.',
     goal_people: 'Участников: %1$d · твой вклад: %2$d', pred_lock: 'Приём прогнозов до %1$s (МСК)', pred_locked: 'Прогнозы закрыты',
     pred_stats: 'Мои прогнозы: %1$d/%2$d · очков: %3$d · угадано: %4$d', pts: '%1$d очк.', platform_games: 'Игры этой платформы',
-    quiz: 'Викторина', wheel: 'Колесо', year: 'Мой год', collection: 'Коллекция', lists: 'Подборки', comments: 'Комментарии',
+    quiz: 'Викторина', wheel: 'Колесо', year: 'Мой год', collection: 'Моя коллекция', lists: 'Подборки', comments: 'Комментарии',
     notifications: 'Уведомления', cancel: 'Отмена', create_btn: 'Создать', remove_short: 'Убрать', delete: 'Удалить',
     copy_platform: 'Платформа', copy_region: 'Регион', currency: 'Валюта',
     win_host_hint: 'Режим создателя: нажми на номинанта, чтобы отметить победителя. Нажми ещё раз на победителя, чтобы снять отметку. Очки и награды игрокам начисляются сразу.',
@@ -99,7 +99,7 @@ const T = {
     approve_title: 'Войти на другом устройстве', approve_hint: 'Введи код, который показывает Svaga Archive на компьютере или в браузере.',
     approve_btn: 'Подтвердить', approve_ok: 'Вход на устройстве «%1$s» подтверждён', approve_bad: 'Код не найден или устарел',
     approve_ask: 'Подтвердить вход в Svaga Archive на другом устройстве (код %1$s)? Подтверждай, только если вход начал ты сам.',
-    messages: 'Сообщения', news: 'Новости', flair: 'Оформление', integrations: 'Steam и RA', creator: 'Панель создателя', moderation: 'Модерация',
+    messages: 'Сообщения', news: 'Журнал', flair: 'Оформление', integrations: 'Steam и RA', creator: 'Панель создателя', moderation: 'Модерация',
     share: 'Поделиться', list_share_text: '«%1$s» — подборка игр в Svaga Archive:', link_copied: 'Ссылка скопирована',
     ec_title: 'Подтвердите почту', ec_text: 'Мы отправили код на %s. Введите его, чтобы подтвердить, что почта ваша.', ec_code: 'Код из письма', ec_ok: 'Подтвердить',
     ec_again: 'Отправить код ещё раз', ec_sent: 'Новый код отправлен', ec_done: 'Почта подтверждена', ec_spam: 'Письма нет? Проверьте папку «Спам».', ec_wait: 'Новый код можно запросить через минуту',
@@ -120,7 +120,7 @@ const T = {
     just_now: 'только что', min_ago: '%1$d мин назад', h_ago: '%1$d ч назад', d_ago: '%1$d дн. назад', rare: 'Редкое',
   },
   en: {
-    library: 'Library', catalog: 'Catalog', profile: 'Profile', achievements: 'Achievements', settings: 'Settings',
+    library: 'Library', catalog: 'Game catalog', profile: 'Profile', achievements: 'Achievements', settings: 'Settings',
     login_title: 'Sign in to Svaga Archive', login_sub: 'Your own Svaga ID: e-mail and password, Google, VK or Telegram. No phone needed; with Archive on Android too, it is the same account.',
     forgot: 'Forgot password?', forgot_hint: 'We will send a code for a new password to your e-mail.', forgot_send: 'Send the code', forgot_sent: 'If the account exists, the code is in the letter. It works for 15 minutes.', forgot_new: 'New password (8+ characters)', forgot_save: 'Save and sign in',
     with_phone: 'With phone', with_email: 'E-mail', sign_up: 'Sign up',
@@ -156,7 +156,7 @@ const T = {
     goal_of: '%1$d of %2$d games completed by the community', goal_reached: 'Goal reached! Everyone who contributed gets the reward.',
     goal_people: 'Players: %1$d · your contribution: %2$d', pred_lock: 'Predictions close at %1$s (Moscow)', pred_locked: 'Predictions are closed',
     pred_stats: 'My picks: %1$d/%2$d · points: %3$d · guessed: %4$d', pts: '%1$d pts', platform_games: 'Games for this platform',
-    quiz: 'Quiz', wheel: 'Wheel', year: 'My year', collection: 'Collection', lists: 'Lists', comments: 'Comments',
+    quiz: 'Quiz', wheel: 'Wheel', year: 'My year', collection: 'My collection', lists: 'Lists', comments: 'Comments',
     notifications: 'Notifications', cancel: 'Cancel', create_btn: 'Create', remove_short: 'Remove', delete: 'Delete',
     copy_platform: 'Platform', copy_region: 'Region', currency: 'Currency',
     win_host_hint: 'Creator mode: tap a nominee to mark the winner. Tap the winner again to clear it. Points and rewards go to players right away.',
@@ -179,7 +179,7 @@ const T = {
     approve_title: 'Sign in on another device', approve_hint: 'Enter the code Svaga Archive shows on the computer or in the browser.',
     approve_btn: 'Confirm', approve_ok: 'Signed in on “%1$s”', approve_bad: 'The code is wrong or expired',
     approve_ask: 'Confirm signing in to Svaga Archive on another device (code %1$s)? Confirm only if you started it yourself.',
-    messages: 'Messages', news: 'News', flair: 'Profile look', integrations: 'Steam and RA', creator: 'Creator panel', moderation: 'Moderation',
+    messages: 'Messages', news: 'Journal', flair: 'Profile look', integrations: 'Steam and RA', creator: 'Creator panel', moderation: 'Moderation',
     share: 'Share', list_share_text: '“%1$s” — a game list in Svaga Archive:', link_copied: 'Link copied',
     ec_title: 'Confirm your e-mail', ec_text: 'We sent a code to %s. Enter it to confirm the address is yours.', ec_code: 'Code from the letter', ec_ok: 'Confirm',
     ec_again: 'Send the code again', ec_sent: 'A new code is sent', ec_done: 'E-mail confirmed', ec_spam: 'No letter? Check the Spam folder.', ec_wait: 'You can ask for a new code in a minute',

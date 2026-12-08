@@ -7,6 +7,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -160,7 +163,12 @@ private fun Thread(app: AppState, userId: String, onSent: () -> Unit) {
 @Composable
 fun NewsScreen(app: AppState) {
     var reload by remember { mutableIntStateOf(0) }
-    val (news, error, retry) = rememberLoad(reload) { app.api.news() }
+    var q by remember { mutableStateOf("") }
+    var qq by remember { mutableStateOf("") }
+    var cat by remember { mutableStateOf<String?>(null) }
+    var parts by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(q) { kotlinx.coroutines.delay(350); qq = q.trim() }
+    val (news, error, retry) = rememberLoad(reload, qq, cat, parts) { app.api.news(qq, cat, parts) }
     var writing by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
         Row(Modifier.padding(top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -169,12 +177,26 @@ fun NewsScreen(app: AppState) {
             if (app.isCreator) SvButton(L.a("news_new"), { writing = !writing }, icon = Icons.Filled.Add)
         }
         if (writing) NewsEditor(app) { writing = false; reload++ }
+        Field(q, { q = it.take(80) }, L.a("journal_search"), Modifier.fillMaxWidth(), leading = Icons.Filled.Search)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip(L.a("journal_all"), cat == null && parts == null, { cat = null; parts = null })
+            JOURNAL_CATS.forEach { c -> Chip(L.a("jcat_$c"), cat == c, { parts = null; cat = if (cat == c) null else c }) }
+        }
+        parts?.let { p ->
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Caption(L.a("journal_all_parts") + ": " + p, color = Cyan)
+                Spacer(Modifier.width(8.dp))
+                SvButton("✕", { parts = null }, kind = BtnKind.Secondary)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         when {
             news == null && error != null -> ErrorBox(error, retry)
             news == null -> Loading()
-            news.isEmpty() -> Empty(L.a("news_empty_hint"))
+            news.isEmpty() -> Empty(L.a(if (qq.isNotBlank() || cat != null) "journal_nothing" else "news_empty_hint"))
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(news, key = { it.id }) { n -> NewsCard(app, n) { reload++ } }
+                items(news, key = { it.id }) { n -> NewsCard(app, n, { p -> q = ""; cat = null; parts = p }) { reload++ } }
             }
         }
     }
@@ -186,31 +208,53 @@ private fun NewsEditor(app: AppState, done: () -> Unit) {
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
     var image by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("news") }
+    var partsTitle by remember { mutableStateOf("") }
+    var part by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
         Field(title, { title = it.take(200) }, L.a("news_field_title"))
         Spacer(Modifier.height(8.dp))
-        Field(body, { body = it.take(5000) }, L.a("news_field_body"), singleLine = false, minLines = 4)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            JOURNAL_CATS.forEach { c -> Chip(L.a("jcat_$c"), category == c, { category = c }) }
+        }
+        Spacer(Modifier.height(8.dp))
+        Field(body, { body = it.take(60000) }, L.a("news_field_body"), singleLine = false, minLines = 6)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Field(partsTitle, { partsTitle = it.take(200) }, L.a("journal_parts_title"), Modifier.weight(1f))
+            Field(part, { v -> part = v.filter { it.isDigit() }.take(2) }, L.a("journal_part_no"), Modifier.width(120.dp))
+        }
         Spacer(Modifier.height(8.dp))
         Field(image, { image = it.take(500) }, L.a("news_field_image"))
         Spacer(Modifier.height(10.dp))
         SvButton(L.a("news_publish"), {
             busy = true
-            scope.launch { try { app.api.postNews(title.trim(), body.trim(), image.trim()); done() } catch (e: Exception) { app.toast = errorText(e) } finally { busy = false } }
+            scope.launch { try { app.api.postNews(title.trim(), body.trim(), image.trim(), category, partsTitle.trim().ifBlank { null }, part.toIntOrNull()); done() } catch (e: Exception) { app.toast = errorText(e) } finally { busy = false } }
         }, enabled = title.isNotBlank() && body.isNotBlank(), busy = busy)
     }
 }
 
 @Composable
-private fun NewsCard(app: AppState, n: NewsItem, changed: () -> Unit) {
+private fun NewsCard(app: AppState, n: NewsItem, openParts: (String) -> Unit, changed: () -> Unit) {
     val scope = rememberCoroutineScope()
     var liked by remember(n.id) { mutableStateOf(n.liked) }
     var likes by remember(n.id) { mutableIntStateOf(n.likes) }
     var open by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
         n.imageUrl?.let {
-            Box(Modifier.fillMaxWidth().heightIn(max = 260.dp).aspectRatio(2f).clip(RoundedCornerShape(12.dp)).background(Panel2)) { NetImage(it, Modifier.fillMaxSize(), ContentScale.Crop) }
+            Box(Modifier.fillMaxWidth().heightIn(max = 260.dp).aspectRatio(2f).clip(RoundedCornerShape(12.dp)).background(Panel2)
+                .clickable { app.zoomImage = it }) { NetImage(it, Modifier.fillMaxSize(), ContentScale.Crop) }
             Spacer(Modifier.height(10.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            n.issue?.let { Body(L.a("journal_issue", it.toString().padStart(3, '0')), color = Cyan, weight = FontWeight.Bold, size = 13.sp); Spacer(Modifier.width(10.dp)) }
+            Body(L.a("jcat_${n.category}"), color = Amber, size = 13.sp, weight = FontWeight.SemiBold)
+            n.partsTitle?.let { pt ->
+                Spacer(Modifier.width(10.dp))
+                Text(pt + (n.part?.let { " · " + L.a("journal_part", it) } ?: ""), color = Muted, fontSize = 13.sp, maxLines = 1,
+                    modifier = Modifier.clickable { openParts(pt) })
+            }
         }
         Title(n.title, size = 20.sp)
         Caption(listOfNotNull(n.author, mskDate(n.createdAt)).joinToString(" · "))
@@ -225,6 +269,13 @@ private fun NewsCard(app: AppState, n: NewsItem, changed: () -> Unit) {
             }, kind = BtnKind.Secondary, icon = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder)
             Spacer(Modifier.width(8.dp))
             SvButton(L.a("news_comment_action") + " · ${n.comments}", { open = !open }, kind = BtnKind.Secondary)
+            Spacer(Modifier.width(8.dp))
+            SvButton(L.a("journal_share"), {
+                val title = (n.issue?.let { L.a("journal_issue", it.toString().padStart(3, '0')) + " — " } ?: "") + n.title
+                val text = L.a("journal_share_text", title) + ": $BASE_URL/j/${n.id}"
+                java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(text), null)
+                app.toast = L.a("journal_link_copied")
+            }, kind = BtnKind.Secondary, icon = Icons.Filled.Share)
             Spacer(Modifier.weight(1f))
             if (app.isCreator) SvButton(L.a("chat_delete"), {
                 scope.launch { try { app.api.deleteNews(n.id); changed() } catch (e: Exception) { app.toast = errorText(e) } }

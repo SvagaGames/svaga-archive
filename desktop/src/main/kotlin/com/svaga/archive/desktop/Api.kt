@@ -123,7 +123,9 @@ data class ChatMessage(val id: Long, val mine: Boolean, val body: String, val ga
 data class Conversation(val userId: String, val name: String, val avatarVersion: Int, val unread: Int, val last: ChatMessage)
 data class ChatThread(val userId: String, val name: String, val avatarVersion: Int, val items: List<ChatMessage>, val canWrite: Boolean)
 data class NewsItem(val id: Long, val title: String, val body: String, val imageUrl: String?, val gameId: Int?, val author: String?,
-    val createdAt: String, val likes: Int, val liked: Boolean, val comments: Int)
+    val createdAt: String, val likes: Int, val liked: Boolean, val comments: Int,
+    val issue: Int? = null, val category: String = "news", val partsTitle: String? = null, val part: Int? = null)
+val JOURNAL_CATS = listOf("news", "history", "review", "research", "analytics", "series", "platforms", "studio")
 data class SteamStatus(val configured: Boolean, val steamId: String?, val importedAt: String?)
 data class SteamResult(val owned: Int, val matched: Int, val added: Int, val already: Int, val hours: Int, val unmatched: List<String>)
 data class RaGame(val title: String, val console: String, val icon: String?, val total: Int, val earned: Int, val award: String?)
@@ -710,8 +712,15 @@ class Api {
 
     // ---- news ----
     private fun parseNews(o: JSONObject) = NewsItem(o.optLong("id"), o.optString("title"), o.optString("body"), o.str("imageUrl"), o.intOrNull("gameId"),
-        o.str("author"), o.optString("createdAt"), o.optInt("likes"), o.optBoolean("liked"), o.optInt("comments"))
-    suspend fun news(): List<NewsItem> = io { call("GET", "/v1/news?offset=0").optJSONArray("items").objects().map { parseNews(it) } }
+        o.str("author"), o.optString("createdAt"), o.optInt("likes"), o.optBoolean("liked"), o.optInt("comments"),
+        o.intOrNull("issue"), o.str("category") ?: "news", o.str("partsTitle"), o.intOrNull("part"))
+    suspend fun news(q: String = "", category: String? = null, parts: String? = null): List<NewsItem> = io {
+        val qs = StringBuilder("offset=0")
+        if (q.isNotBlank()) qs.append("&q=").append(java.net.URLEncoder.encode(q.trim(), "UTF-8"))
+        if (category != null) qs.append("&category=").append(category)
+        if (parts != null) qs.append("&parts=").append(java.net.URLEncoder.encode(parts, "UTF-8"))
+        call("GET", "/v1/news?$qs").optJSONArray("items").objects().map { parseNews(it) }
+    }
     suspend fun setNewsLike(id: Long, like: Boolean): Int = io { call(if (like) "POST" else "DELETE", "/v1/news/$id/like").optInt("likes") }
     suspend fun newsComments(id: Long): List<Comment> = io {
         call("GET", "/v1/news/$id/comments?offset=0").optJSONArray("items").objects().map {
@@ -721,9 +730,10 @@ class Api {
     }
     suspend fun postNewsComment(id: Long, text: String) = io { call("POST", "/v1/news/$id/comments", JSONObject().put("body", text)); Unit }
     suspend fun deleteNewsComment(id: Long) = io { call("DELETE", "/v1/news-comments/$id"); Unit }
-    suspend fun postNews(title: String, body: String, imageUrl: String?) = io {
-        val o = JSONObject().put("title", title).put("body", body)
+    suspend fun postNews(title: String, body: String, imageUrl: String?, category: String = "news", partsTitle: String? = null, part: Int? = null) = io {
+        val o = JSONObject().put("title", title).put("body", body).put("category", category)
         if (!imageUrl.isNullOrBlank()) o.put("imageUrl", imageUrl)
+        if (!partsTitle.isNullOrBlank()) { o.put("partsTitle", partsTitle); part?.let { o.put("part", it) } }
         call("POST", "/v1/news", o); Unit
     }
     suspend fun deleteNews(id: Long) = io { call("DELETE", "/v1/news/$id"); Unit }

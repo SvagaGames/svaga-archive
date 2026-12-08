@@ -741,11 +741,20 @@ fun NewsEditorScreen(vm: AppViewModel, nav: Nav) {
     var title by rememberSaveable { mutableStateOf("") }
     var body by rememberSaveable { mutableStateOf("") }
     var image by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf("news") }
+    var partsTitle by rememberSaveable { mutableStateOf("") }
+    var part by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     ScreenScaffold(stringResource(R.string.news_new), nav) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SvField(title, { title = it.take(200) }, stringResource(R.string.news_field_title))
-            SvField(body, { body = it.take(8000) }, stringResource(R.string.news_field_body), singleLine = false, minLines = 8)
+            Caption(stringResource(R.string.journal_category))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                JOURNAL_CATS.forEach { c -> SvChip(journalCat(c), category == c, { category = c }) }
+            }
+            SvField(body, { body = it.take(60000) }, stringResource(R.string.news_field_body), singleLine = false, minLines = 8)
+            SvField(partsTitle, { partsTitle = it.take(200) }, stringResource(R.string.journal_parts_title))
+            if (partsTitle.isNotBlank()) SvField(part, { v -> part = v.filter { it.isDigit() }.take(2) }, stringResource(R.string.journal_part_no), keyboard = androidx.compose.ui.text.input.KeyboardType.Number)
             SvField(image, { image = it.trim() }, stringResource(R.string.news_field_image))
             if (image.startsWith("https://")) {
                 AsyncImage(model = image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f).clip(CardShape).background(Panel2))
@@ -753,7 +762,7 @@ fun NewsEditorScreen(vm: AppViewModel, nav: Nav) {
             vm.newsError?.let { Body(stringResource(it), color = Red, size = 14.sp) }
             SvButton(stringResource(R.string.news_publish), {
                 busy = true
-                vm.postNews(title, body, image) {
+                vm.postNews(title, body, image, category, partsTitle, part.toIntOrNull()) {
                     busy = false
                     nav.back()
                 }

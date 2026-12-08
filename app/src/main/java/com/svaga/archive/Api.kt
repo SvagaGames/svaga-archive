@@ -351,7 +351,13 @@ data class NewsItem(
     val likes: Int = 0,
     val liked: Boolean = false,
     val comments: Int = 0,
+    val issue: Int? = null,
+    val category: String = "news",
+    val partsTitle: String? = null,
+    val part: Int? = null,
 )
+
+val JOURNAL_CATS = listOf("news", "history", "review", "research", "analytics", "series", "platforms", "studio")
 
 // ---- events (The Game Awards predictions) ----
 data class EventBannerInfo(val id: String, val title: String, val subtitle: String, val lockAt: String, val ceremonyAt: String,
@@ -1568,6 +1574,10 @@ class ApiClient(private val store: TokenStore) {
         gameId = it.intOrNull("gameId"),
         author = it.str("author"),
         createdAt = it.optString("createdAt"),
+        issue = it.intOrNull("issue"),
+        category = it.str("category") ?: "news",
+        partsTitle = it.str("partsTitle"),
+        part = it.intOrNull("part"),
         likes = it.optInt("likes", 0),
         liked = it.optBoolean("liked", false),
         comments = it.optInt("comments", 0),
@@ -1726,13 +1736,18 @@ class ApiClient(private val store: TokenStore) {
 
     suspend fun rejectUserGame(id: Int) = io { call("DELETE", "/v1/admin/games/$id"); Unit }
 
-    suspend fun news(offset: Int = 0): List<NewsItem> = io {
-        (call("GET", "/v1/news?offset=$offset").optJSONArray("items") ?: JSONArray()).objects().map { parseNews(it) }
+    suspend fun news(offset: Int = 0, q: String = "", category: String? = null, parts: String? = null): List<NewsItem> = io {
+        val qs = StringBuilder("offset=$offset")
+        if (q.isNotBlank()) qs.append("&q=").append(java.net.URLEncoder.encode(q.trim(), "UTF-8"))
+        if (category != null) qs.append("&category=").append(category)
+        if (parts != null) qs.append("&parts=").append(java.net.URLEncoder.encode(parts, "UTF-8"))
+        (call("GET", "/v1/news?$qs").optJSONArray("items") ?: JSONArray()).objects().map { parseNews(it) }
     }
 
-    suspend fun postNews(title: String, body: String, imageUrl: String?): NewsItem = io {
-        val o = JSONObject().put("title", title).put("body", body)
+    suspend fun postNews(title: String, body: String, imageUrl: String?, category: String = "news", partsTitle: String? = null, part: Int? = null): NewsItem = io {
+        val o = JSONObject().put("title", title).put("body", body).put("category", category)
         if (!imageUrl.isNullOrBlank()) o.put("imageUrl", imageUrl)
+        if (!partsTitle.isNullOrBlank()) { o.put("partsTitle", partsTitle); part?.let { o.put("part", it) } }
         parseNews(call("POST", "/v1/news", o))
     }
 

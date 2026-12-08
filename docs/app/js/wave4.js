@@ -1,5 +1,5 @@
 import { html, useState, useEffect, useRef } from './preact.js';
-import { api } from './api.js';
+import { api, BASE } from './api.js';
 import { a, t, ru, store, useStore, toast, remember, errorText, go, back, sync, ago, mskDate, isCreator, isStaff } from './core.js';
 import { Spinner, ErrorBox, Empty, Chip, Cover, Avatar, Progress } from './ui.js';
 import { useLoad } from './wave2.js';
@@ -77,50 +77,104 @@ function Thread({ uid }) {
 
 // =============================== news ===============================
 
+/** A publication goes out as a link to its web page, readable without the app. */
+async function shareNews(n) {
+  const url = `${BASE}/j/${n.id}`;
+  const text = a('journal_share_text', `${n.issue != null ? `${issueNo(n.issue)} — ` : ''}${n.title}`);
+  const tgApp = globalThis.Telegram?.WebApp;
+  if (tgApp?.initData) { tgApp.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`); return; }
+  if (navigator.share) { try { await navigator.share({ title: n.title, text, url }); return; } catch (e) { if (e?.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(`${text}: ${url}`); toast(a('journal_link_copied')); } catch { prompt('', url); }
+}
+
+/** The cover over the whole screen; a tap, Esc or the cross closes it. */
+function Lightbox({ src, close }) {
+  useEffect(() => {
+    const k = (e) => { if (e.key === 'Escape') close(); };
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, []);
+  return html`<div class="lightbox" onClick=${close}><img src=${src} alt="" /><button class="lb-close" aria-label="✕">✕</button></div>`;
+}
+
+const JCATS = ['news', 'history', 'review', 'research', 'analytics', 'series', 'platforms', 'studio'];
+const issueNo = (n) => (n == null ? '' : a('journal_issue', String(n).padStart(3, '0')));
+
+/** «Журнал»: numbered publications, sections, parts of long pieces, search through all issues. */
 export function News() {
   const [n, setN] = useState(0);
-  const [list, err, retry] = useLoad(() => api.news(), [n]);
+  const [q, setQ] = useState('');
+  const [qq, setQq] = useState('');
+  const [cat, setCat] = useState(null);
+  const [parts, setParts] = useState(null);
+  useEffect(() => { const h = setTimeout(() => setQq(q.trim()), 350); return () => clearTimeout(h); }, [q]);
+  const [list, err, retry] = useLoad(() => api.news({ q: qq, category: cat, parts }), [n, qq, cat, parts]);
   const [writing, setWriting] = useState(false);
   return html`<div class="page narrow">
     <div class="head"><h1>${t('news')}</h1>${isCreator() && html`<button class="btn small" onClick=${() => setWriting(!writing)}>+ ${a('news_new')}</button>`}</div>
     ${writing && html`<${NewsEditor} done=${() => { setWriting(false); setN(n + 1); }} />`}
-    ${!list ? (err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`) : !list.length ? html`<${Empty} text=${a('news_empty_hint')} />`
-      : list.map((x) => html`<${NewsCard} key=${x.id} n=${x} changed=${() => setN(n + 1)} />`)}
+    <input class="search" style="width:100%" placeholder=${a('journal_search')} value=${q} onInput=${(e) => setQ(e.target.value)} />
+    <div class="chips"><${Chip} label=${a('journal_all')} on=${!cat && !parts} onClick=${() => { setCat(null); setParts(null); }} />
+      ${JCATS.map((c) => html`<${Chip} label=${a(`jcat_${c}`)} on=${cat === c} onClick=${() => { setParts(null); setCat(cat === c ? null : c); }} />`)}</div>
+    ${parts && html`<div class="row gap"><span class="pill">${a('journal_all_parts')}: ${parts}</span><button class="link small" onClick=${() => setParts(null)}>✕</button></div>`}
+    ${!list ? (err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`)
+      : !list.length ? html`<${Empty} text=${qq || cat ? a('journal_nothing') : a('news_empty_hint')} />`
+      : list.map((x) => html`<${NewsCard} key=${x.id} n=${x} changed=${() => setN(n + 1)} openParts=${(p) => { setCat(null); setQ(''); setParts(p); }} />`)}
   </div>`;
 }
 
-function NewsEditor({ done }) {
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
-  const [img, setImg] = useState('');
+function NewsEditor({ done, item }) {
+  const [title, setTitle] = useState(item?.title || '');
+  const [body, setBody] = useState(item?.body || '');
+  const [img, setImg] = useState(item?.imageUrl || '');
+  const [cat, setCat] = useState(item?.category || 'news');
+  const [partsTitle, setPartsTitle] = useState(item?.partsTitle || '');
+  const [part, setPart] = useState(item?.part ? String(item.part) : '');
   const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    const f = { title: title.trim(), body: body.trim(), imageUrl: img.trim() || null, category: cat, partsTitle: partsTitle.trim() || null, part: part ? Number(part) : null };
+    try { if (item) await api.editNews(item.id, f); else await api.postNews(f); done(); } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
+  };
   return html`<div class="card col">
     <input placeholder=${a('news_field_title')} maxlength="200" value=${title} onInput=${(e) => setTitle(e.target.value)} />
-    <textarea placeholder=${a('news_field_body')} maxlength="5000" value=${body} onInput=${(e) => setBody(e.target.value)}></textarea>
+    <div class="row gap wrap small"><span class="muted">${a('journal_category')}:</span>${JCATS.map((c) => html`<${Chip} label=${a(`jcat_${c}`)} on=${cat === c} onClick=${() => setCat(c)} />`)}</div>
+    <textarea rows="10" placeholder=${a('news_field_body')} maxlength="60000" value=${body} onInput=${(e) => setBody(e.target.value)}></textarea>
+    <div class="row gap"><input class="grow" placeholder=${a('journal_parts_title')} maxlength="200" value=${partsTitle} onInput=${(e) => setPartsTitle(e.target.value)} />
+      <input style="width:110px" inputmode="numeric" placeholder=${a('journal_part_no')} value=${part} onInput=${(e) => setPart(e.target.value.replace(/\D/g, '').slice(0, 2))} /></div>
     <input placeholder=${a('news_field_image')} value=${img} onInput=${(e) => setImg(e.target.value)} />
-    <button class="btn" disabled=${busy || !title.trim() || !body.trim()} onClick=${async () => {
-      setBusy(true);
-      try { await api.postNews(title.trim(), body.trim(), img.trim()); done(); } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
-    }}>${a('news_publish')}</button></div>`;
+    <div class="row gap">${item && html`<button class="btn sec" onClick=${() => done(true)}>${t('cancel')}</button>`}
+      <button class="btn grow" disabled=${busy || !title.trim() || !body.trim()} onClick=${save}>${a(item ? 'journal_save' : 'news_publish')}</button></div></div>`;
 }
 
-function NewsCard({ n, changed }) {
+function NewsCard({ n, changed, openParts }) {
   const s = useStore();
   const [liked, setLiked] = useState(n.liked);
   const [likes, setLikes] = useState(n.likes);
   const [open, setOpen] = useState(false);
+  const [full, setFull] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [zoom, setZoom] = useState(false);
+  if (editing) return html`<${NewsEditor} item=${n} done=${(cancel) => { setEditing(false); if (!cancel) changed(); }} />`;
+  const long = n.body.length > 900;
   return html`<div class="card">
-    ${n.imageUrl && html`<img class="news-img" src=${n.imageUrl} alt="" loading="lazy" />`}
-    <h2>${n.title}</h2><p class="muted small">${[n.author, mskDate(n.createdAt)].filter(Boolean).join(' · ')}</p>
-    <p class="pre">${n.body}</p>
+    ${n.imageUrl && html`<img class="news-img zoomable" src=${n.imageUrl} alt="" loading="lazy" onClick=${() => setZoom(true)} />`}
+    ${zoom && html`<${Lightbox} src=${n.imageUrl} close=${() => setZoom(false)} />`}
+    <div class="row gap wrap small">${n.issue != null && html`<b class="cyan">${issueNo(n.issue)}</b>`}<span class="pill">${a(`jcat_${n.category || 'news'}`)}</span>
+      ${n.partsTitle && html`<button class="link small" onClick=${() => openParts(n.partsTitle)}>${n.partsTitle}${n.part ? ` · ${a('journal_part', n.part)}` : ''}</button>`}</div>
+    <h2>${n.title}</h2><p class="muted small">${[n.author, mskDate(n.createdAt), n.updatedAt && a('journal_updated', mskDate(n.updatedAt))].filter(Boolean).join(' · ')}</p>
+    <p class="pre">${long && !full ? `${n.body.slice(0, 900).trimEnd()}…` : n.body}</p>
+    ${long && !full && html`<button class="link" onClick=${() => setFull(true)}>${a('journal_read_more')}</button>`}
     <div class="row gap wrap">
       <button class="btn sec small" onClick=${async () => {
         const next = !liked; setLiked(next); setLikes(likes + (next ? 1 : -1));
         try { const o = await api.setNewsLike(n.id, next); if (o.likes != null) setLikes(o.likes); } catch (e) { setLiked(!next); setLikes(likes); toast(errorText(e)); }
       }}>${liked ? '♥' : '♡'} ${likes}</button>
       <button class="btn sec small" onClick=${() => setOpen(!open)}>${a('news_comment_action')} · ${n.comments}</button>
+      <button class="btn sec small" onClick=${() => shareNews(n)}>↗ ${a('journal_share')}</button>
       <span class="grow"></span>
-      ${isCreator() && html`<button class="btn danger small" onClick=${async () => { try { await api.deleteNews(n.id); changed(); } catch (e) { toast(errorText(e)); } }}>${t('delete')}</button>`}
+      ${isCreator() && html`<button class="btn sec small" onClick=${() => setEditing(true)}>${a('journal_edit')}</button>`}
+      ${isCreator() && html`<button class="btn danger small" onClick=${async () => { if (!confirm(a('news_delete'))) return; try { await api.deleteNews(n.id); changed(); } catch (e) { toast(errorText(e)); } }}>${t('delete')}</button>`}
     </div>
     ${open && html`<${NewsComments} id=${n.id} me=${s.profile?.id} />`}
   </div>`;

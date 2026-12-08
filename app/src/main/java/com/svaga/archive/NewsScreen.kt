@@ -24,6 +24,13 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 
 /** Heart and comment counters under a news card. */
 @Composable
@@ -48,6 +55,49 @@ fun NewsCounters(n: NewsItem, onLike: () -> Unit, onComments: () -> Unit) {
                 if (n.comments > 0) n.comments.toString() else stringResource(R.string.news_comment_action),
                 color = Muted, fontSize = 14.sp,
             )
+        }
+        Spacer(Modifier.width(6.dp))
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val text = stringResource(R.string.journal_share_text,
+            (n.issue?.let { stringResource(R.string.journal_issue, it.toString().padStart(3, '0')) + " — " } ?: "") + n.title)
+        Row(
+            Modifier.clip(RoundedCornerShape(12.dp)).clickable { shareNews(ctx, text, n.id) }.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.Share, null, tint = Muted, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.journal_share), color = Muted, fontSize = 14.sp)
+        }
+    }
+}
+
+/** A publication goes out as a link to its web page: readable without the app. */
+fun shareNews(ctx: android.content.Context, text: String, id: Long) {
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+        .putExtra(android.content.Intent.EXTRA_TEXT, "$text: $BASE_URL/j/$id")
+    ctx.startActivity(android.content.Intent.createChooser(send, null))
+}
+
+/** A cover over the whole screen: pinch to zoom, tap to close. */
+@Composable
+fun FullImage(url: String, onClose: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        var scale by remember { mutableStateOf(1f) }
+        var offset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+        Box(
+            Modifier.fillMaxSize().background(Color.Black)
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        scale = (scale * zoom).coerceIn(1f, 5f)
+                        offset = if (scale > 1f) offset + pan else androidx.compose.ui.geometry.Offset.Zero
+                    }
+                }
+                .pointerInput(Unit) { detectTapGestures(onTap = { onClose() }, onDoubleTap = { scale = if (scale > 1f) 1f else 2.5f; offset = androidx.compose.ui.geometry.Offset.Zero }) },
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(url, null, contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y))
+            IconBtn(Icons.Filled.Close, onClose, Modifier.align(Alignment.TopEnd).padding(16.dp), tint = Color.White)
         }
     }
 }
@@ -74,13 +124,16 @@ fun NewsDetailScreen(vm: AppViewModel, nav: Nav, id: Long) {
             item {
                 val n = item
                 if (n == null) LoadingBox() else Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    JournalLine(n)
                     H2(n.title)
                     Spacer(Modifier.height(4.dp))
                     Caption(relativeTime(n.createdAt) + (n.author?.let { " · $it" } ?: ""), maxLines = 1)
                     if (!n.imageUrl.isNullOrBlank()) {
+                        var zoom by remember { mutableStateOf(false) }
                         Spacer(Modifier.height(10.dp))
                         AsyncImage(n.imageUrl, null, contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f).clip(CardShape).background(Panel2))
+                            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f).clip(CardShape).background(Panel2).clickable { zoom = true })
+                        if (zoom) FullImage(n.imageUrl) { zoom = false }
                     }
                     if (n.body.isNotBlank()) {
                         Spacer(Modifier.height(10.dp))

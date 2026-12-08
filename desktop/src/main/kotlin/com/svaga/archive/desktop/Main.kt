@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.isAltPressed
@@ -161,6 +162,13 @@ private fun Root(app: AppState) {
                     }
                     }
                 }
+            }
+        }
+        app.zoomImage?.let { url ->
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.93f)).clickable { app.zoomImage = null }.padding(24.dp),
+                contentAlignment = Alignment.Center) {
+                NetImage(url, Modifier.fillMaxSize(), ContentScale.Fit)
+                SvButton("✕", { app.zoomImage = null }, Modifier.align(Alignment.TopEnd), kind = BtnKind.Secondary)
             }
         }
         app.toast?.let { t ->
