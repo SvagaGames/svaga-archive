@@ -54,9 +54,9 @@ class AppState {
     var signedIn by mutableStateOf(Store.access != null)
         private set
     var profile by mutableStateOf<Profile?>(null)
+        private set
     /** A picture shown over the whole window (a Journal cover); null when closed. */
     var zoomImage by mutableStateOf<String?>(null)
-        private set
 
     /** Library entries by game id. */
     val library = mutableStateMapOf<Int, LibraryItem>()
