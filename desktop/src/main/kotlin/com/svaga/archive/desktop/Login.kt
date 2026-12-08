@@ -44,16 +44,18 @@ fun LoginScreen(app: AppState) {
             Body(L.t("login_sub"), color = Muted, size = 14.sp)
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip(L.t("login_phone"), tab == 0, { tab = 0 })
-                Chip(L.t("login_email"), tab == 1, { tab = 1 })
-                Chip(L.t("login_register"), tab == 2, { tab = 2 })
+                Chip(L.t("login_email"), tab == 0, { tab = 0 })
+                Chip(L.t("login_register"), tab == 1, { tab = 1 })
+                Chip(L.t("login_quick"), tab == 2, { tab = 2 })
+                Chip(L.t("login_phone"), tab == 3, { tab = 3 })
             }
             Spacer(Modifier.height(16.dp))
             Card(Modifier.fillMaxWidth(), padding = 22.dp) {
                 when (tab) {
-                    0 -> PhoneLogin(app)
-                    1 -> EmailLogin(app, register = false)
-                    else -> EmailLogin(app, register = true)
+                    0 -> EmailLogin(app, register = false)
+                    1 -> EmailLogin(app, register = true)
+                    2 -> key("quick") { PhoneLogin(app, phone = false) }
+                    else -> key("phone") { PhoneLogin(app, phone = true) }
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -81,7 +83,7 @@ fun NetLogo() {
 
 /** The PC shows a code; the player confirms it on the phone; we poll until the session arrives. */
 @Composable
-private fun PhoneLogin(app: AppState) {
+private fun PhoneLogin(app: AppState, phone: Boolean) {
     var code by remember { mutableStateOf<DeviceCode?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var expired by remember { mutableStateOf(false) }
@@ -112,7 +114,17 @@ private fun PhoneLogin(app: AppState) {
         expired = true
     }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        code?.let { QuickSignIn(app, it.code); Spacer(Modifier.height(18.dp)) }
+        if (!phone) {
+            // Google, VK and Telegram open in the browser; this window waits for the sign-in there
+            val c0 = code
+            when {
+                error != null -> { Body(error!!, color = Red); Spacer(Modifier.height(10.dp)); SvButton(L.t("retry"), { attempt++ }, kind = BtnKind.Secondary) }
+                expired -> { Body(L.t("phone_expired"), color = Amber); Spacer(Modifier.height(10.dp)); SvButton(L.t("phone_new"), { attempt++ }) }
+                c0 == null -> CircularProgressIndicator(color = Cyan)
+                else -> QuickSignIn(app, c0.code)
+            }
+            return@Column
+        }
         Body(L.t("phone_steps"), size = 14.sp)
         Spacer(Modifier.height(18.dp))
         val c = code
@@ -158,6 +170,8 @@ private fun EmailLogin(app: AppState, register: Boolean) {
     var nick by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var forgot by remember { mutableStateOf(false) }
+    if (forgot) { ForgotPassword(app, email) { forgot = false }; return }
     val submit: () -> Unit = {
         if (!busy && email.isNotBlank() && password.isNotBlank()) {
             busy = true
@@ -182,5 +196,39 @@ private fun EmailLogin(app: AppState, register: Boolean) {
         SvButton(L.t(if (register) "sign_up" else "sign_in"), { submit() }, Modifier.fillMaxWidth(), busy = busy,
             enabled = email.isNotBlank() && password.isNotBlank())
         if (register) Caption(L.t("err_password"), Modifier.fillMaxWidth(), maxLines = 2)
+        else androidx.compose.material3.TextButton({ forgot = true }) { Text(L.t("forgot"), color = Cyan) }
+    }
+}
+
+/** A code to the e-mail, then a new password. */
+@Composable
+private fun ForgotPassword(app: AppState, startEmail: String, onDone: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var email by remember { mutableStateOf(startEmail) }
+    var sent by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    fun run(block: suspend () -> Unit) {
+        busy = true; msg = null
+        scope.launch { try { block() } catch (e: Exception) { msg = errorText(e) } finally { busy = false } }
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Body(L.t("forgot"), weight = FontWeight.Bold)
+        Field(email, { email = it.trim() }, L.t("email"), leading = Icons.Filled.Email)
+        if (!sent) {
+            Caption(L.t("forgot_hint"), maxLines = 3)
+            SvButton(L.t("forgot_send"), { run { app.api.forgot(email); sent = true } }, Modifier.fillMaxWidth(), busy = busy, enabled = email.contains("@"))
+        } else {
+            Caption(L.t("forgot_sent"), maxLines = 3)
+            Field(code, { v -> code = v.filter { it.isDigit() }.take(6) }, L.a("ec_code"))
+            Field(password, { password = it }, L.t("forgot_new"), password = true, leading = Icons.Filled.Lock)
+            SvButton(L.t("forgot_save"), {
+                run { app.api.reset(email, code, password); app.api.login(email, password); app.onSignedIn() }
+            }, Modifier.fillMaxWidth(), busy = busy, enabled = code.length == 6 && password.length >= 8)
+        }
+        msg?.let { Body(it, color = Red, size = 14.sp) }
+        androidx.compose.material3.TextButton(onDone) { Text(L.t("back"), color = Muted) }
     }
 }

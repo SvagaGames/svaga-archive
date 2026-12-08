@@ -368,6 +368,10 @@ class Api {
             o.optInt("sp"), o.optInt("level", 1), o.optBoolean("emailVerified", true), o.optBoolean("mailOn", false))
     }
 
+    suspend fun forgot(email: String) = io { execute("POST", "/v1/auth/forgot", JSONObject().put("email", email), false) }
+    suspend fun reset(email: String, code: String, password: String) =
+        io { execute("POST", "/v1/auth/reset", JSONObject().put("email", email).put("code", code).put("password", password), false) }
+
     suspend fun emailSendCode() = io { call("POST", "/v1/me/email/send-code", JSONObject()) }
     suspend fun emailConfirm(code: String) = io { call("POST", "/v1/me/email/confirm", JSONObject().put("code", code)) }
 

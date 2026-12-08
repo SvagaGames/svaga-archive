@@ -84,6 +84,8 @@ const q = encodeURIComponent;
 
 export const api = {
   // ---- sign-in ----
+  forgot: (email) => execute('POST', '/v1/auth/forgot', { email: email.trim() }, false),
+  reset: (email, code, password) => execute('POST', '/v1/auth/reset', { email: email.trim(), code, password }, false),
   async login(email, password) { saveSession(await execute('POST', '/v1/auth/login', { email: email.trim(), password }, false)); },
   async register(email, password, name) {
     const b = { email: email.trim(), password };

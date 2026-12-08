@@ -194,6 +194,8 @@ function EmailLogin({ register }) {
   const [nick, setNick] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
+  const [forgot, setForgot] = useState(false);
+  if (forgot) return html`<${Forgot} start=${email} back=${() => setForgot(false)} />`;
   const submit = async (e) => {
     e.preventDefault();
     if (busy) return;
@@ -210,8 +212,31 @@ function EmailLogin({ register }) {
     ${register && html`<input placeholder=${t('nick')} maxlength="40" value=${nick} onInput=${(e) => setNick(e.target.value)} />`}
     ${err && html`<p class="red">${err}</p>`}
     <button class="btn" disabled=${busy || !email || !password}>${busy ? '…' : t(register ? 'create' : 'sign_in')}</button>
-    ${register && html`<p class="muted small">${t('err_password')}</p>`}
+    ${register ? html`<p class="muted small">${t('err_password')}</p>` : html`<button type="button" class="link small" onClick=${() => setForgot(true)}>${t('forgot')}</button>`}
   </form>`;
+}
+
+/** Forgot password: a code to the e-mail, then a new password. */
+function Forgot({ start, back: onBack }) {
+  const [email, setEmail] = useState(start || '');
+  const [sent, setSent] = useState(false);
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const run = async (fn) => { setBusy(true); setErr(null); try { await fn(); } catch (x) { setErr(errorText(x)); } finally { setBusy(false); } };
+  return html`<div class="col">
+    <b>${t('forgot')}</b>
+    <input type="email" autocomplete="username" placeholder=${t('email')} value=${email} onInput=${(e) => setEmail(e.target.value.trim())} />
+    ${!sent ? html`<p class="muted small">${t('forgot_hint')}</p>
+        <button class="btn" disabled=${busy || !email.includes('@')} onClick=${() => run(async () => { await api.forgot(email); setSent(true); })}>${t('forgot_send')}</button>`
+      : html`<p class="muted small">${t('forgot_sent')}</p>
+        <input inputmode="numeric" maxlength="6" placeholder=${t('ec_code')} value=${code} onInput=${(e) => setCode(e.target.value.replace(/\D/g, ''))} />
+        <input type="password" autocomplete="new-password" placeholder=${t('forgot_new')} value=${password} onInput=${(e) => setPassword(e.target.value)} />
+        <button class="btn" disabled=${busy || code.length !== 6 || password.length < 8} onClick=${() => run(async () => {
+          await api.reset(email, code, password); await api.login(email, password); update({ signedIn: true }); go('#/library'); })}>${t('forgot_save')}</button>`}
+    ${err && html`<p class="red">${err}</p>`}
+    <button class="link small" onClick=${onBack}>← ${t('back')}</button></div>`;
 }
 
 // =============================== library ===============================

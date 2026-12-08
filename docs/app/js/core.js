@@ -41,7 +41,8 @@ export function plural(name, n) {
 const T = {
   ru: {
     library: 'Библиотека', catalog: 'Каталог', profile: 'Профиль', achievements: 'Достижения', settings: 'Настройки',
-    login_title: 'Вход в Svaga Archive', login_sub: 'Тот же аккаунт, что в приложении: библиотека, оценки и достижения синхронизируются.',
+    login_title: 'Вход в Svaga Archive', login_sub: 'Свой аккаунт Svaga ID: почта и пароль, Google, VK или Telegram. Телефон не нужен; если Archive есть и на Android, аккаунт тот же.',
+    forgot: 'Забыли пароль?', forgot_hint: 'Пришлём на почту код для нового пароля.', forgot_send: 'Прислать код', forgot_sent: 'Если такой аккаунт есть, код уже в письме. Он действует 15 минут.', forgot_new: 'Новый пароль (от 8 символов)', forgot_save: 'Сохранить и войти',
     with_phone: 'С телефона', with_email: 'E-mail', sign_up: 'Регистрация',
     phone_steps: '1. Открой Svaga Archive на Android.\n2. Настройки → «Войти на компьютере».\n3. Введи этот код.',
     phone_waiting: 'Ждём подтверждения…', phone_expired: 'Код устарел.', new_code: 'Новый код',
@@ -120,7 +121,8 @@ const T = {
   },
   en: {
     library: 'Library', catalog: 'Catalog', profile: 'Profile', achievements: 'Achievements', settings: 'Settings',
-    login_title: 'Sign in to Svaga Archive', login_sub: 'The same account as in the app: library, ratings and achievements stay in sync.',
+    login_title: 'Sign in to Svaga Archive', login_sub: 'Your own Svaga ID: e-mail and password, Google, VK or Telegram. No phone needed; with Archive on Android too, it is the same account.',
+    forgot: 'Forgot password?', forgot_hint: 'We will send a code for a new password to your e-mail.', forgot_send: 'Send the code', forgot_sent: 'If the account exists, the code is in the letter. It works for 15 minutes.', forgot_new: 'New password (8+ characters)', forgot_save: 'Save and sign in',
     with_phone: 'With phone', with_email: 'E-mail', sign_up: 'Sign up',
     phone_steps: '1. Open Svaga Archive on Android.\n2. Settings → “Sign in on a computer”.\n3. Enter this code.',
     phone_waiting: 'Waiting for confirmation…', phone_expired: 'The code has expired.', new_code: 'New code',
