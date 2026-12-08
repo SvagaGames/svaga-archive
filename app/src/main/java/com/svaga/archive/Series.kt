@@ -75,36 +75,49 @@ fun SeriesTimelineScreen(vm: AppViewModel, nav: Nav, gameId: Int) {
     LaunchedEffect(gameId) { vm.loadSeries(gameId) }
     val s = vm.series[gameId]
     var only by rememberSaveable { mutableStateOf<String?>(null) }
+    var byStory by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(Bg)) {
         TopBar(stringResource(R.string.series_timeline), nav::back, subtitle = s?.name)
         if (s == null) {
             LoadingBox()
             return@Column
         }
+        // the order of events inside the game world, when it differs from the release order
+        if (s.story.isNotEmpty()) {
+            Segmented(
+                listOf(stringResource(R.string.series_by_release), stringResource(R.string.series_by_story)),
+                if (byStory) 1 else 0, { byStory = it == 1 }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+        val story = byStory && s.story.isNotEmpty()
         ChipRow(Modifier.padding(vertical = 4.dp)) {
             SvChip(stringResource(R.string.series_all), only == null, { only = null })
             listOf("main", "spinoff", "remake").forEach { k ->
                 if (s.timeline.any { it.kind == k }) SvChip(kindLabel(k), only == k, { only = if (only == k) null else k }, accent = kindColor(k))
             }
         }
-        val points = s.timeline.filter { only == null || it.kind == only }
+        val base = if (story) s.story.map { id -> s.timeline.firstOrNull { it.id == id } ?: SeriesPoint(id, "main", null) } else s.timeline
+        val points = base.filter { only == null || it.kind == only }
         val first = points.firstNotNullOfOrNull { it.year }
         val last = points.lastOrNull { it.year != null }?.year
-        if (first != null && last != null) {
+        if (story) {
+            Caption(stringResource(R.string.series_story_note, s.timeline.size - s.story.size), Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 3)
+        } else if (first != null && last != null) {
             Caption(stringResource(R.string.series_span, first, last, last - first), Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 2)
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp)) {
             items(points.size, key = { points[it].id }) { i ->
                 val p = points[i]
                 val g = vm.gamesCache[p.id] ?: return@items
-                val prevYear = points.getOrNull(i - 1)?.year
+                val prevYear = if (story) -1 else points.getOrNull(i - 1)?.year
                 val color = kindColor(p.kind)
                 val status = vm.library[p.id]?.status
                 val isThis = p.id == gameId
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                     // year + rail
                     Column(Modifier.width(56.dp), horizontalAlignment = Alignment.End) {
-                        if (p.year != prevYear) Text(p.year?.toString() ?: "—", color = if (isThis) Cyan else Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                        if (story) Text("${i + 1}", color = if (isThis) Cyan else Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp))
+                        else if (p.year != prevYear) Text(p.year?.toString() ?: "—", color = if (isThis) Cyan else Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(top = 18.dp))
                     }
                     Box(Modifier.width(28.dp).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
@@ -129,7 +142,7 @@ fun SeriesTimelineScreen(vm: AppViewModel, nav: Nav, gameId: Int) {
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Body(g.name, size = 15.sp, weight = FontWeight.SemiBold, maxLines = 2)
-                            Caption(listOfNotNull(kindLabel(p.kind), g.platforms.take(3).joinToString(", ").ifBlank { null }).joinToString(" · "), color = color, maxLines = 1)
+                            Caption(listOfNotNull(kindLabel(p.kind), if (story) p.year?.toString() else null, g.platforms.take(3).joinToString(", ").ifBlank { null }).joinToString(" · "), color = color, maxLines = 1)
                             status?.let { Caption(statusLabel(it), color = statusColor(it), maxLines = 1) }
                         }
                     }

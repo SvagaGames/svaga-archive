@@ -393,6 +393,7 @@ fun UserProfileScreen(vm: AppViewModel, id: String, nav: Nav) {
                 compact(lib?.count { it.rating != null } ?: 0) to stringResource(R.string.num_rated),
             ),
         )
+        UserSocialRow(vm, prof, nav)
         if (p.id != vm.userId) CompatCard(vm, nav, p.id)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             when (p.relation) {
@@ -476,5 +477,52 @@ fun UserProfileScreen(vm: AppViewModel, id: String, nav: Nav) {
             }
         }
         Spacer(Modifier.height(32.dp))
+    }
+}
+
+
+/** Friends of the player, friends in common and when they were last here. Tapping the count opens their friends. */
+@Composable
+private fun UserSocialRow(vm: AppViewModel, prof: PublicProfile, nav: Nav) {
+    var showFriends by remember { mutableStateOf(false) }
+    val seen = when (prof.lastSeen) {
+        "today" -> R.string.seen_today; "week" -> R.string.seen_week; "month" -> R.string.seen_month; "long" -> R.string.seen_long; else -> null
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.user_friends_n, prof.friendsCount), color = Cyan, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable(enabled = prof.friendsCount > 0) { vm.loadUserFriends(prof.person.id); showFriends = true }.padding(vertical = 4.dp),
+            )
+            if (seen != null && prof.person.id != vm.userId) {
+                Text("  ·  " + stringResource(seen), color = Muted, fontSize = 13.sp)
+            }
+        }
+        if (prof.mutualFriends.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                prof.mutualFriends.take(6).forEach { f ->
+                    Box(Modifier.padding(end = 4.dp).clickable { nav.user(f.id) }) { Avatar(f.id, f.avatarVersion, f.name, 28.dp) }
+                }
+                Spacer(Modifier.width(6.dp))
+                Caption(
+                    stringResource(R.string.people_mutual, prof.person.mutual.coerceAtLeast(prof.mutualFriends.size)) + ": " +
+                        prof.mutualFriends.take(3).joinToString(", ") { it.name },
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+    if (showFriends) {
+        androidx.compose.ui.window.Dialog({ showFriends = false }) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).clip(RoundedCornerShape(18.dp)).background(Panel)) {
+                Text(stringResource(R.string.user_friends_title, prof.person.name), color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(16.dp))
+                val list = vm.viewedFriends
+                if (list == null) LoadingBox() else LazyColumn {
+                    items(list, key = { it.id }) { f ->
+                        PersonRow(f, { showFriends = false; nav.user(f.id) }, { vm.friendAction(f.id, it) })
+                    }
+                }
+            }
+        }
     }
 }

@@ -50,29 +50,35 @@ export function SeriesPage({ id }) {
   const s = useSeries(id);
   const st = useStore();
   const [only, setOnly] = useState(null);
+  const [byStory, setByStory] = useState(false);
   if (!s) return html`<div class="page"><button class="btn sec small pgback" onClick=${back}>← ${t('back')}</button><${Spinner} /></div>`;
-  const pts = s.timeline.filter((p) => !only || p.kind === only);
+  // the order of events inside the game world, when it differs from the release order
+  const story = byStory && (s.story || []).length > 0;
+  const base = story ? s.story.map((id) => s.timeline.find((p) => p.id === id) || { id, kind: 'main', year: null }) : s.timeline;
+  const pts = base.filter((p) => !only || p.kind === only);
   const years = pts.map((p) => p.year).filter(Boolean);
   let prev = null;
   return html`<div class="page narrow">
     <button class="btn sec small pgback" onClick=${back}>← ${t('back')}</button>
     <h1>${a('series_timeline')}</h1><p class="muted">${s.name || ''}</p>
+    ${(s.story || []).length > 0 && html`<div class="chips"><${Chip} label=${t('by_release')} on=${!story} onClick=${() => setByStory(false)} />
+      <${Chip} label=${t('by_story')} on=${story} color="#3DDC84" onClick=${() => setByStory(true)} /></div>`}
     <div class="chips"><${Chip} label=${a('series_all')} on=${!only} onClick=${() => setOnly(null)} />
       ${['main', 'spinoff', 'remake'].filter((k) => s.timeline.some((p) => p.kind === k)).map((k) => html`<${Chip} label=${label(k)} on=${only === k} color=${color(k)} onClick=${() => setOnly(only === k ? null : k)} />`)}</div>
-    ${years.length > 1 && html`<p class="muted small">${a('series_span', years[0], years[years.length - 1], years[years.length - 1] - years[0])}</p>`}
-    <div class="tl">${pts.map((p) => {
+    ${story ? html`<p class="muted small">${t('story_note', s.timeline.length - s.story.length)}</p>` : years.length > 1 && html`<p class="muted small">${a('series_span', years[0], years[years.length - 1], years[years.length - 1] - years[0])}</p>`}
+    <div class="tl">${pts.map((p, i) => {
       const g = s.byId.get(p.id);
       if (!g) return null;
       const lib = st.library.get(p.id);
       const showYear = p.year !== prev; prev = p.year;
       const me = p.id === Number(id);
       return html`<div class="tl-row">
-        <div class="tl-year">${showYear ? (p.year ?? '—') : ''}</div>
+        <div class="tl-year">${story ? i + 1 : showYear ? (p.year ?? '—') : ''}</div>
         <div class="tl-rail"><i style=${`border-color:${color(p.kind)};background:${lib?.status === 'completed' ? color(p.kind) : 'var(--bg)'}`}></i></div>
         <a class=${`tl-card${me ? ' me' : ''}`} href=${me ? null : `#/game/${p.id}`}>
           <${Cover} src=${g.cover} name=${g.name} cls="mini" />
           <div class="grow"><b>${g.name}</b>
-            <div class="small" style=${`color:${color(p.kind)}`}>${[label(p.kind), (g.platforms || []).slice(0, 3).join(', ')].filter(Boolean).join(' · ')}</div>
+            <div class="small" style=${`color:${color(p.kind)}`}>${[label(p.kind), story ? p.year : null, (g.platforms || []).slice(0, 3).join(', ')].filter(Boolean).join(' · ')}</div>
             ${lib?.status && html`<div class="small" style=${`color:${STATUS_COLOR[lib.status]}`}>${statusName(lib.status)}</div>`}</div></a></div>`;
     })}</div></div>`;
 }

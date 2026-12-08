@@ -273,3 +273,8 @@ b.big{font-size:1.6em}
 .lightbox{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;cursor:zoom-out;padding:16px}
 .lightbox img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
 .lb-close{position:absolute;top:14px;right:14px;width:42px;height:42px;border-radius:50%;border:0;background:rgba(255,255,255,.14);color:#fff;font-size:20px;cursor:pointer}
+table.rep{width:100%;border-collapse:collapse;font-size:14px}
+table.rep th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;padding:6px 8px}
+table.rep td{padding:6px 8px;border-top:1px solid var(--stroke, rgba(255,255,255,.08));vertical-align:top}
+table.rep td.red{color:var(--red,#ff5a6a)} table.rep td.amber{color:var(--gold,#ffc94d)} table.rep td.green{color:var(--green,#3ddc84)}
+.card b.red{color:var(--red,#ff5a6a)} .card b.amber{color:var(--gold,#ffc94d)} .card b.green{color:var(--green,#3ddc84)}

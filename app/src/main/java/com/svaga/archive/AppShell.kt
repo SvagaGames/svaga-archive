@@ -199,6 +199,8 @@ object Routes {
     const val LEVELS = "levels"
     const val INVITE = "invite"
     const val CHILDHOOD = "childhood"
+    const val REPORTS = "reports"
+    fun report(id: String) = "report/$id"
 }
 
 /** Everything screens need to move around. */
@@ -256,6 +258,10 @@ fun MainNav(vm: AppViewModel) {
         composable(Routes.LEVELS) { LevelsScreen(vm, nav) }
         composable(Routes.INVITE) { InviteScreen(vm, nav) }
         composable(Routes.CHILDHOOD) { ChildhoodScreen(vm, nav) }
+        composable(Routes.REPORTS) { ReportsScreen(vm, nav) }
+        composable("report/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
+            ReportScreen(vm, nav, e.arguments?.getString("id").orEmpty())
+        }
         composable("chat/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
             ChatScreen(vm, e.arguments?.getString("id").orEmpty(), nav)
         }

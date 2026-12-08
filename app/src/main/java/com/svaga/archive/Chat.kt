@@ -111,11 +111,21 @@ fun MessagesScreen(vm: AppViewModel, nav: Nav) {
     val c = vm.chat
     LaunchedEffect(Unit) { c.loadConversations(); if (vm.friends.friends.isEmpty()) vm.loadFriends() }
     var pick by remember { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf("") }
     Column(Modifier.fillMaxSize().background(Bg)) {
         TopBar(stringResource(R.string.chat_title), nav::back, subtitle = stringResource(R.string.chat_subtitle)) {
+            if (c.conversations.orEmpty().any { it.unread > 0 }) {
+                TextButton({ vm.readAllMessages { c.loadConversations(); vm.refreshUnread() } }) {
+                    Text(stringResource(R.string.chat_read_all), color = Cyan, fontSize = 14.sp)
+                }
+            }
             IconBtn(Icons.Filled.Add, { pick = true })
         }
-        val list = c.conversations
+        // with many conversations a name filter helps to find one
+        if (c.conversations.orEmpty().size > 6) {
+            SearchBar(filter, { filter = it }, stringResource(R.string.chat_find), Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        }
+        val list = c.conversations?.let { all -> if (filter.isBlank()) all else all.filter { it.name.contains(filter.trim(), ignoreCase = true) } }
         when {
             list == null && c.error != null -> ErrorState(stringResource(c.error!!), { c.loadConversations() })
             list == null -> LoadingBox()

@@ -168,6 +168,13 @@ export const api = {
   // ---- friends ----
   friends: () => call('GET', '/v1/friends'),
   users: (text) => call('GET', `/v1/users?q=${q(text)}&offset=0`).then((o) => o.items || []),
+  people: (text, offset, sort, seed) => call('GET', `/v1/users?q=${q(text)}&offset=${offset}&sort=${sort}&seed=${q(seed)}`),
+  userFriends: (id) => call('GET', `/v1/users/${id}/friends`).then((o) => o.items || []),
+  readAllMessages: () => call('POST', '/v1/messages/read-all', {}),
+  clearReadNotifications: () => call('DELETE', '/v1/notifications'),
+  reports: () => call('GET', '/v1/admin/reports').then((o) => o.items || []),
+  report: (id) => call('GET', `/v1/admin/reports/${id}`),
+  reportAction: (a, values) => call(a.method || 'POST', a.path, { ...(a.body || {}), ...values }),
   friendAction(id, action) {
     if (action === 'add') return call('POST', `/v1/friends/${id}`);
     if (action === 'accept') return call('POST', `/v1/friends/${id}/accept`);

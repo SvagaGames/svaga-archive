@@ -225,6 +225,8 @@ fun SettingsScreen(vm: AppViewModel, nav: Nav) {
                     SettingRow(Icons.Filled.Star, stringResource(R.string.ch_admin_title), tint = Amber, onClick = { nav.go(Routes.CHALLENGES) })
                     Divider1()
                     SettingRow(Icons.Filled.Add, stringResource(R.string.ugq_title), tint = Amber, onClick = { nav.go(Routes.USER_GAMES) })
+                    Divider1()
+                    SettingRow(Icons.Filled.Info, stringResource(R.string.reports_title), tint = Amber, onClick = { nav.go(Routes.REPORTS) })
                 }
             }
 
@@ -406,7 +408,10 @@ fun notificationText(n: NotificationItem): String {
         "comment_like" -> stringResource(R.string.n_comment_like, name)
         "release" -> stringResource(R.string.n_release, name)
         "release_soon" -> stringResource(R.string.n_release_soon, name)
-        "message" -> stringResource(R.string.n_message, name, n.payload.optString("text"))
+        "message" -> n.payload.optInt("count", 1).let { c ->
+            if (c > 1) stringResource(R.string.n_message_many, name, c, n.payload.optString("text"))
+            else stringResource(R.string.n_message, name, n.payload.optString("text"))
+        }
         "news" -> stringResource(R.string.n_news, n.payload.optString("title"))
         "anniversary" -> stringResource(R.string.n_anniversary, name, androidx.compose.ui.platform.LocalContext.current.resources.getQuantityString(R.plurals.years_count, n.payload.optInt("years"), n.payload.optInt("years")))
         "list_like" -> stringResource(R.string.n_list_like, name, n.payload.optString("title"))
@@ -423,10 +428,22 @@ fun notificationText(n: NotificationItem): String {
 fun NotificationsScreen(vm: AppViewModel, nav: Nav) {
     LaunchedEffect(Unit) { vm.loadNotifications() }
     DisposableEffect(Unit) { onDispose { vm.markAllRead() } }
-    ScreenScaffold(stringResource(R.string.notifications_title), nav) {
+    Column(Modifier.fillMaxSize().background(Bg)) {
+        TopBar(stringResource(R.string.notifications_title), nav::back) {
+            if (vm.notifications.any { it.read }) androidx.compose.material3.TextButton({ vm.clearReadNotifications() }) {
+                Text(stringResource(R.string.notif_clear_read), color = Cyan, fontSize = 14.sp)
+            }
+        }
+        NotificationsList(vm, nav)
+    }
+}
+
+@Composable
+private fun ColumnScope.NotificationsList(vm: AppViewModel, nav: Nav) {
+    run {
         if (vm.notifications.isEmpty()) {
             EmptyState(stringResource(R.string.notifications_empty))
-            return@ScreenScaffold
+            return
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             items(vm.notifications, key = { it.id }) { n ->

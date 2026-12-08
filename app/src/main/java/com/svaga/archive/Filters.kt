@@ -214,7 +214,8 @@ private val LEVEL_NAMES = listOf(
     R.string.lvl_6, R.string.lvl_7, R.string.lvl_8, R.string.lvl_9, R.string.lvl_10,
 )
 
-private val TIER_NAMES = listOf(R.string.tier_1, R.string.tier_2, R.string.tier_3, R.string.tier_4, R.string.tier_5)
+private val TIER_NAMES = listOf(R.string.tier_1, R.string.tier_2, R.string.tier_3, R.string.tier_4, R.string.tier_5,
+    R.string.tier_6, R.string.tier_7, R.string.tier_8, R.string.tier_9, R.string.tier_10)
 
 val ACH_CATEGORIES = listOf("collector", "conqueror", "explorer", "friendship", "social", "popular", "activity", "expert", "player", "planner", "favorite", "quitter", "masterpiece", "harsh", "chronicler", "marathon", "shelf", "cib", "oldschool", "archaeologist", "mobile", "archivist", "cartographer", "localizer", "generous", "veteran", "retrohunter", "quizmaster", "curator", "bingo", "decades", "globetrotter", "quizstreak", "sharpshooter", "tastemaker", "speedrunner", "steady", "superfan", "longhaul", "seasonpass", "picky", "multiplatform", "witness", "sealed", "bookworm", "listfiller", "eighties", "newwave", "rureader", "regular", "critic", "devoted", "theme", "season", "lifehero", "lifedeeds", "lifebosses", "lifestory", "secret")
 
@@ -253,9 +254,9 @@ fun levelName(level: Int): String = when {
 }
 
 @Composable
-fun tierName(tier: Int): String = stringResource(TIER_NAMES[(tier - 1).coerceIn(0, 4)])
+fun tierName(tier: Int): String = stringResource(TIER_NAMES[(tier - 1).coerceIn(0, TIER_NAMES.lastIndex)])
 
-val ROMAN = listOf("", "I", "II", "III", "IV", "V")
+val ROMAN = listOf("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X")
 
 data class FilterItem(val id: Int, val en: String, val ru: String) {
     fun label(): String = if (isRussian()) ru else en

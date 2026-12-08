@@ -201,7 +201,30 @@ data class Person(
     val level: Int = 1,
     val creator: Boolean = false,
     val badge: String? = null,
+    /** Friends in common with me. */
+    val mutual: Int = 0,
+    /** When a pending request was sent (incoming or outgoing). */
+    val requestedAt: String? = null,
+    /** Since when we are friends. */
+    val friendsSince: String? = null,
 )
+
+/** One page of all players. */
+data class PeoplePage(val items: List<Person>, val total: Int, val nextOffset: Int, val hasMore: Boolean)
+
+/** A small face for a row of mutual friends. */
+data class Face(val id: String, val name: String, val avatarVersion: Int)
+
+// ---- the Creator's reports: one format drawn the same way everywhere ----
+data class ReportField(val name: String, val label: String, val multiline: Boolean, val value: String)
+data class ReportOption(val label: String, val value: String)
+data class ReportAction(val label: String, val method: String, val path: String, val body: JSONObject, val fields: List<ReportField>,
+    val optionsName: String?, val options: List<ReportOption>, val confirm: String?)
+data class ReportRow(val cells: List<String>, val tone: String?, val actions: List<ReportAction>)
+data class ReportSection(val title: String, val note: String?, val columns: List<String>, val rows: List<ReportRow>, val actions: List<ReportAction>)
+data class ReportLine(val label: String, val value: String, val tone: String?)
+data class Report(val id: String, val title: String, val summary: List<ReportLine>, val sections: List<ReportSection>, val actions: List<ReportAction>)
+data class ReportItem(val id: String, val title: String, val icon: String)
 
 data class FriendsResult(val friends: List<Person>, val incoming: List<Person>, val outgoing: List<Person>)
 
@@ -220,6 +243,10 @@ data class PublicProfile(
     val frame: String = "none",
     val background: String = "none",
     val badge: String? = null,
+    val friendsCount: Int = 0,
+    val mutualFriends: List<Face> = emptyList(),
+    /** today | week | month | long | null */
+    val lastSeen: String? = null,
 )
 
 // ---- 1.1: retro bingo, profile frames and backgrounds ----
@@ -278,7 +305,7 @@ data class BrowseResult(val items: List<Game>, val rawCount: Int, val nextOffset
 data class Related(val prequels: List<Game>, val sequels: List<Game>)
 data class SeriesPoint(val id: Int, val kind: String, val year: Int?)
 data class Series(val name: String?, val kind: String?, val main: List<Game>, val spinoffs: List<Game>, val remakes: List<Game>,
-    val related: List<Game>, val timeline: List<SeriesPoint>) {
+    val related: List<Game>, val timeline: List<SeriesPoint>, val story: List<Int> = emptyList()) {
     val all: List<Game> get() = main + spinoffs + remakes + related
     val size: Int get() = main.size + spinoffs.size + remakes.size + related.size
 }
@@ -614,6 +641,9 @@ private fun parsePerson(o: JSONObject): Person = Person(
     level = o.optInt("level", 1),
     creator = o.optBoolean("creator", false),
     badge = o.str("badge"),
+    mutual = o.optInt("mutual", 0),
+    requestedAt = o.str("requestedAt"),
+    friendsSince = o.str("friendsSince"),
 )
 
 private fun parseComment(c: JSONObject): Comment = Comment(
@@ -948,7 +978,8 @@ class ApiClient(private val store: TokenStore) {
         val o = call("GET", "/v1/catalog/games/$id/series")
         fun list(k: String) = parseGames(JSONObject().put("items", o.optJSONArray(k) ?: JSONArray()))
         Series(o.str("name"), o.str("kind"), list("main"), list("spinoffs"), list("remakes"), list("related"),
-            (o.optJSONArray("timeline") ?: JSONArray()).objects().map { SeriesPoint(it.optInt("id"), it.optString("kind"), it.intOrNull("year")) })
+            (o.optJSONArray("timeline") ?: JSONArray()).objects().map { SeriesPoint(it.optInt("id"), it.optString("kind"), it.intOrNull("year")) },
+            (o.optJSONArray("story") ?: JSONArray()).let { a -> (0 until a.length()).map { a.optInt(it) } })
     }
 
     suspend fun platformMap(userId: String? = null): PlatformMap = io {
@@ -1369,9 +1400,10 @@ class ApiClient(private val store: TokenStore) {
     }
 
     // ---- players and friends ----
-    suspend fun users(query: String, offset: Int = 0): List<Person> = io {
-        val o = call("GET", "/v1/users?q=" + enc(query) + "&offset=$offset")
-        (o.optJSONArray("items") ?: JSONArray()).objects().map { parsePerson(it) }
+    suspend fun users(query: String, offset: Int = 0, sort: String = "name", seed: String = ""): PeoplePage = io {
+        val o = call("GET", "/v1/users?q=" + enc(query) + "&offset=$offset&sort=$sort&seed=" + enc(seed))
+        val items = (o.optJSONArray("items") ?: JSONArray()).objects().map { parsePerson(it) }
+        PeoplePage(items, o.optInt("total", items.size), o.optInt("nextOffset", offset + items.size), o.optBoolean("hasMore", false))
     }
 
     suspend fun friends(): FriendsResult = io {
@@ -1405,7 +1437,61 @@ class ApiClient(private val store: TokenStore) {
             frame = o.optString("frame", "none").ifBlank { "none" },
             background = o.optString("background", "none").ifBlank { "none" },
             badge = o.str("badge"),
+            friendsCount = o.optInt("friendsCount", 0),
+            mutualFriends = (o.optJSONArray("mutualFriends") ?: JSONArray()).objects().map { Face(it.optString("id"), it.optString("name"), it.optInt("avatarVersion")) },
+            lastSeen = o.str("lastSeen"),
         )
+    }
+
+    suspend fun userFriends(id: String): List<Person> = io {
+        (call("GET", "/v1/users/$id/friends").optJSONArray("items") ?: JSONArray()).objects().map { parsePerson(it) }
+    }
+
+    suspend fun readAllMessages() = io { call("POST", "/v1/messages/read-all", JSONObject()); Unit }
+    suspend fun clearReadNotifications() = io { call("DELETE", "/v1/notifications"); Unit }
+
+    // ---- the Creator's reports ----
+    suspend fun reports(): List<ReportItem> = io {
+        (call("GET", "/v1/admin/reports").optJSONArray("items") ?: JSONArray()).objects()
+            .map { ReportItem(it.optString("id"), it.optString("title"), it.optString("icon")) }
+    }
+
+    private fun parseActions(a: JSONArray?): List<ReportAction> = (a ?: JSONArray()).objects().map { x ->
+        val opt = x.optJSONObject("options")
+        ReportAction(
+            x.optString("label"), x.optString("method", "POST"), x.optString("path"), x.optJSONObject("body") ?: JSONObject(),
+            (x.optJSONArray("fields") ?: JSONArray()).objects().map { ReportField(it.optString("name"), it.optString("label"), it.optBoolean("multiline"), it.optString("value")) },
+            opt?.optString("name"),
+            (opt?.optJSONArray("items") ?: JSONArray()).objects().map { ReportOption(it.optString("label"), it.optString("value")) },
+            x.str("confirm"),
+        )
+    }
+
+    suspend fun report(id: String): Report = io {
+        val o = call("GET", "/v1/admin/reports/$id")
+        Report(
+            o.optString("id"), o.optString("title"),
+            (o.optJSONArray("summary") ?: JSONArray()).objects().map { ReportLine(it.optString("label"), it.optString("value"), it.str("tone")) },
+            (o.optJSONArray("sections") ?: JSONArray()).objects().map { sct ->
+                ReportSection(
+                    sct.optString("title"), sct.str("note"),
+                    (sct.optJSONArray("columns") ?: JSONArray()).let { a -> (0 until a.length()).map { a.optString(it) } },
+                    (sct.optJSONArray("rows") ?: JSONArray()).objects().map { r ->
+                        ReportRow((r.optJSONArray("cells") ?: JSONArray()).let { a -> (0 until a.length()).map { a.optString(it) } }, r.str("tone"), parseActions(r.optJSONArray("actions")))
+                    },
+                    parseActions(sct.optJSONArray("actions")),
+                )
+            },
+            parseActions(o.optJSONArray("actions")),
+        )
+    }
+
+    /** Runs a report button: the action's body plus what the Creator typed or chose. */
+    suspend fun runReportAction(a: ReportAction, values: Map<String, String>) = io {
+        val body = JSONObject(a.body.toString())
+        for ((k, v) in values) body.put(k, v)
+        call(a.method, a.path, body)
+        Unit
     }
 
     private fun nextSeason(o: JSONObject): NextSeason? = o.optJSONObject("next")?.let {

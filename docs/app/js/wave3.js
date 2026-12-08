@@ -117,8 +117,11 @@ export function Wheel() {
 
 // =============================== my year ===============================
 
+// summaries start with 2026 (the year Svaga Archive came out); the coming year is always there as an empty slot
+const YEARS = () => { const out = []; for (let y = 2026; y <= Math.max(2026, new Date().getFullYear()) + 1; y++) out.push(y); return out; };
+
 export function Year() {
-  const now = new Date().getFullYear();
+  const now = Math.max(2026, new Date().getFullYear());
   const [year, setYear] = useState(now);
   const [y, err, retry] = useLoad(() => api.year(year), [year]);
   const [, force] = useState(0);
@@ -126,7 +129,7 @@ export function Year() {
   const gname = (g) => g?.name || store.games.get(g?.id)?.name || '—';
   return html`<div class="page">
     <div class="head"><h1>${a('year_title')}</h1></div>
-    <div class="chips">${[now - 3, now - 2, now - 1, now].map((x) => html`<${Chip} label=${String(x)} on=${year === x} onClick=${() => setYear(x)} />`)}</div>
+    <div class="chips">${YEARS().map((x) => html`<${Chip} label=${String(x)} on=${year === x} onClick=${() => setYear(x)} />`)}</div>
     ${!y ? (err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`)
       : !y.completed && !y.added && !y.rated ? html`<p class="muted">${a('year_empty', year)}</p>`
       : html`<div class="hero" style="--h1:#FF6EA9;--h2:#B98BFF">
@@ -363,7 +366,7 @@ function noticeText(n) {
     case 'season_bonus': return a('n_season_bonus', p.sp || 0);
     case 'monthly_drop': return a('n_monthly_drop', loc('name'), p.from, p.to);
     case 'event_achievement': case 'quest_start': return a(`n_${n.kind}`, p.emoji || '', loc('title'));
-    case 'message': return a('n_message', name, p.text || '');
+    case 'message': return (p.count || 1) > 1 ? t('msg_many', name, p.count, p.text || '') : a('n_message', name, p.text || '');
     case 'news': return a('n_news', p.title || '');
     case 'anniversary': return a('n_anniversary', name, plural('years_count', p.years || 0));
     case 'list_like': return a('n_list_like', name, p.title || '');
@@ -393,9 +396,12 @@ function noticeHref(n) {
 }
 
 export function Notifications() {
-  const [d, err, retry] = useLoad(() => api.notifications(), []);
+  const [n, setN] = useState(0);
+  const [d, err, retry] = useLoad(() => api.notifications(), [n]);
   useEffect(() => { if (d?.unread > 0) api.readAll().then(() => update({ unread: 0 })).catch(() => {}); }, [d]);
-  return html`<div class="page narrow"><h1>${t('notifications')}</h1>
+  const clear = () => api.clearReadNotifications().then(() => setN(n + 1)).catch((e) => toast(errorText(e)));
+  return html`<div class="page narrow"><div class="row gap"><h1 class="grow">${t('notifications')}</h1>
+      ${(d?.items || []).some((x) => x.read) && html`<button class="btn sec small" onClick=${clear}>${t('clear_read')}</button>`}</div>
     ${!d ? (err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`) : !(d.items || []).length ? html`<${Empty} text=${a('notifications_empty')} />`
       : html`<div class="list">${d.items.map((n) => {
         const href = noticeHref(n);

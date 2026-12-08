@@ -237,7 +237,7 @@ export function Friends() {
       <${Chip} label=${t('feed')} on=${fState.tab === 'feed'} onClick=${() => set('feed')} />
       <${Chip} label=${`${t('friends')} ${fr ? fr.friends.length : ''}`} on=${fState.tab === 'friends'} onClick=${() => set('friends')} />
       <${Chip} label=${`${t('requests')} ${fr?.incoming?.length || ''}`} on=${fState.tab === 'requests'} color="var(--pink)" onClick=${() => set('requests')} />
-      <${Chip} label=${t('find')} on=${fState.tab === 'search'} color="var(--purple)" onClick=${() => set('search')} />
+      <${Chip} label=${t('all_players')} on=${fState.tab === 'search'} color="var(--purple)" onClick=${() => set('search')} />
     </div>
     ${fState.tab === 'feed' ? html`<${Feed} />`
       : fState.tab === 'search' ? html`<${Search} changed=${changed} />`
@@ -269,23 +269,43 @@ function Person({ p, changed }) {
   return html`<a class="card row gap" href=${`#/user/${p.id}`}>
     <${Avatar} id=${p.id} v=${p.avatarVersion} name=${p.name} size=${44} />
     <div class="grow"><b>${p.name}</b>${p.creator && html` <span class="pill gold">${a('creator_badge')}</span>`}
-      <p class="muted small">${t('level', p.level || 1)} · ${t('games_n', p.library || 0, p.completed || 0)}</p></div>
+      <p class="muted small">${t('level', p.level || 1)} · ${t('games_n', p.library || 0, p.completed || 0)}</p>
+      ${(p.mutual > 0 || ((p.relation === 'incoming' || p.relation === 'outgoing') && p.requestedAt)) && html`<p class="small cyan">${[
+        p.mutual > 0 ? t('mutual_n', p.mutual) : null, (p.relation === 'incoming' || p.relation === 'outgoing') && p.requestedAt ? ago(p.requestedAt) : null,
+      ].filter(Boolean).join(' · ')}</p>`}</div>
     <${RelationButtons} p=${p} changed=${changed} />
   </a>`;
 }
 
+// all players: newest, shuffled (the same order while paging) or by name; search by any part of a name
+const pState = { sort: 'new', seed: Date.now().toString(36) };
 function Search({ changed }) {
   const [q, setQ] = useState('');
+  const [, force] = useState(0);
   const [list, setList] = useState(null);
+  const [page, setPage] = useState({ total: 0, next: 0, more: false });
+  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
+  const load = async (from, prev) => {
+    setBusy(true); setErr(null);
+    try {
+      const o = await api.people(q.trim(), from, pState.sort, pState.seed);
+      const have = new Set((prev || []).map((x) => x.id));
+      setList([...(prev || []), ...(o.items || []).filter((x) => !have.has(x.id))]);
+      setPage({ total: o.total || 0, next: o.nextOffset || 0, more: Boolean(o.hasMore) });
+    } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
+  };
   useEffect(() => {
-    if (q.trim().length < 2) { setList(null); return undefined; }
-    const h = setTimeout(() => { setErr(null); api.users(q.trim()).then(setList).catch((e) => setErr(errorText(e))); }, 350);
+    const h = setTimeout(() => load(0, null), q ? 350 : 0);
     return () => clearTimeout(h);
-  }, [q]);
+  }, [q, pState.sort, pState.seed]);
+  const sortBy = (k) => { pState.sort = k; if (k === 'random') pState.seed = Date.now().toString(36); force((x) => x + 1); };
   return html`<input type="search" class="wide" placeholder=${t('nick_search')} value=${q} onInput=${(e) => setQ(e.target.value)} />
-    ${err ? html`<p class="red">${err}</p>` : q.trim().length < 2 ? html`<p class="muted small">${t('type2')}</p>`
-      : !list ? html`<${Spinner} />` : !list.length ? html`<${Empty} text=${t('nothing')} />` : list.map((p) => html`<${Person} key=${p.id} p=${p} changed=${changed} />`)}`;
+    <div class="chips">${[['new', 'sort_new'], ['random', 'sort_random'], ['name', 'sort_name']].map(([k, l]) => html`<${Chip} label=${t(l)} on=${pState.sort === k} onClick=${() => sortBy(k)} />`)}
+      <span class="muted small">${t('players_n', page.total)}</span></div>
+    ${err ? html`<p class="red">${err}</p>` : !list ? html`<${Spinner} />` : !list.length ? html`<${Empty} text=${t('nothing')} />`
+      : html`${list.map((p) => html`<${Person} key=${p.id} p=${p} changed=${changed} />`)}
+        ${page.more && html`<div class="more"><button class="btn sec" disabled=${busy} onClick=${() => load(page.next, list)}>${t('show_more')}</button></div>`}`}`;
 }
 
 function Feed() {
@@ -331,7 +351,8 @@ export function User({ id }) {
       <${Avatar} id=${p.person.id} v=${p.person.avatarVersion} name=${p.person.name} size=${80} />
       <div class="grow"><h1>${p.person.name}</h1>
         <div class="row gap"><span class="pill cyan">${t('level', p.level)}</span><b class="purple">${levelName(p.level)}</b></div>
-        <p class="muted small">${p.sp} SP · ${t('ach_n', p.achievements)} · ${t('games_n', p.person.library, p.person.completed)}</p></div>
+        <p class="muted small">${p.sp} SP · ${t('ach_n', p.achievements)} · ${t('games_n', p.person.library, p.person.completed)}</p>
+        <${Social} p=${p} me=${p.person.id === s.profile?.id} /></div>
       ${p.person.id !== s.profile?.id && html`<div class="row gap wrap">${p.person.relation === 'friends' && html`<a class="btn small" href=${`#/messages/${p.person.id}`}>✉ ${t('write')}</a>`}
         <${RelationButtons} p=${p.person} changed=${() => setN(n + 1)} /></div>`}
     </div>
@@ -340,4 +361,21 @@ export function User({ id }) {
         on=${tab === st} color=${STATUS_COLOR[st]} onClick=${() => setTab(st)} />`)}</div>
       ${shown.length ? html`<div class="grid">${shown.map((x) => html`<${GameTile} key=${x.gameId} g=${s.games.get(x.gameId) || blank(x.gameId)} lib=${x} />`)}</div>` : html`<${Empty} text=${t('nothing')} />`}`}
   </div>`;
+}
+
+// friends of the player, friends in common and when they were last here; the count opens their friends
+function Social({ p, me }) {
+  const [list, setList] = useState(null);
+  const [open, setOpen] = useState(false);
+  const seen = !me && p.lastSeen ? t(`seen_${p.lastSeen}`) : null;
+  const show = async () => {
+    setOpen(!open);
+    if (!list) setList(await api.userFriends(p.person.id).catch(() => []));
+  };
+  return html`<p class="small">
+      ${p.friendsCount > 0 ? html`<a href="javascript:void 0" class="cyan" onClick=${show}>${t('friends_n', p.friendsCount)}</a>` : html`<span class="muted">${t('friends_n', 0)}</span>`}
+      ${seen && html`<span class="muted"> · ${seen}</span>`}</p>
+    ${p.mutualFriends?.length > 0 && html`<div class="row gap small">${p.mutualFriends.slice(0, 6).map((f) => html`<a href=${`#/user/${f.id}`} title=${f.name}><${Avatar} id=${f.id} v=${f.avatarVersion} name=${f.name} size=${26} /></a>`)}
+      <span class="muted">${t('mutual_n', Math.max(p.person.mutual || 0, p.mutualFriends.length))}</span></div>`}
+    ${open && html`<div class="card">${!list ? html`<${Spinner} />` : list.map((f) => html`<${Person} key=${f.id} p=${f} />`)}</div>`}`;
 }

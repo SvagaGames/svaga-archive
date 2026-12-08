@@ -60,7 +60,7 @@ fun FriendsScreen(app: AppState) {
             Spacer(Modifier.width(8.dp))
             Chip(L.t("requests") + (fr?.incoming?.size?.takeIf { it > 0 }?.let { "  $it" } ?: ""), FriendsMemory.tab == "requests", { FriendsMemory.tab = "requests" }, accent = Pink)
             Spacer(Modifier.width(8.dp))
-            Chip(L.t("find_players"), FriendsMemory.tab == "search", { FriendsMemory.tab = "search" }, accent = Purple)
+            Chip(L.t("all_players"), FriendsMemory.tab == "search", { FriendsMemory.tab = "search" }, accent = Purple)
         }
         val changed: () -> Unit = { reload++ }
         when (FriendsMemory.tab) {
@@ -124,6 +124,11 @@ fun PersonRow(app: AppState, p: Person, changed: () -> Unit) {
                 if (p.creator) { Spacer(Modifier.width(8.dp)); Pill(L.a("creator_badge"), Gold) }
             }
             Caption(L.t("level", p.level) + " · " + L.t("games_n", p.library, p.completed), maxLines = 1)
+            val extra = listOfNotNull(
+                p.mutual.takeIf { it > 0 }?.let { L.t("mutual_n", it) },
+                p.requestedAt?.takeIf { relation == "incoming" || relation == "outgoing" }?.let { ago(it) },
+            )
+            if (extra.isNotEmpty()) Caption(extra.joinToString(" · "), color = Cyan, maxLines = 1)
         }
         when (relation) {
             "friends" -> SvButton(L.t("remove_friend"), { act("remove", "none") }, kind = BtnKind.Secondary, busy = busy)
@@ -138,31 +143,65 @@ fun PersonRow(app: AppState, p: Person, changed: () -> Unit) {
     }
 }
 
+/** All players: newest, shuffled (the same order while paging) or by name; search by any part of a name. */
+private object PlayersMemory {
+    var sort by mutableStateOf("new")
+    var seed = java.lang.Long.toString(System.currentTimeMillis(), 36)
+}
+
 @Composable
 private fun PlayerSearch(app: AppState, changed: () -> Unit) {
     var q by remember { mutableStateOf("") }
-    var list by remember { mutableStateOf<List<Person>?>(null) }
+    val list = remember { mutableStateListOf<Person>() }
+    var total by remember { mutableIntStateOf(0) }
+    var next by remember { mutableIntStateOf(0) }
+    var more by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(q) {
-        if (q.trim().length < 2) { list = null; return@LaunchedEffect }
-        delay(350)
+    val scope = rememberCoroutineScope()
+    suspend fun load(from: Int) {
+        loading = true
         error = null
         try {
-            list = app.api.users(q.trim())
+            val page = app.api.people(q.trim(), from, PlayersMemory.sort, PlayersMemory.seed)
+            if (from == 0) list.clear()
+            val have = list.map { it.id }.toSet()
+            list.addAll(page.items.filter { it.id !in have })
+            total = page.total; next = page.nextOffset; more = page.hasMore
         } catch (e: Exception) {
             error = errorText(e)
+        } finally {
+            loading = false
         }
     }
+    LaunchedEffect(q, PlayersMemory.sort, PlayersMemory.seed) {
+        if (q.isNotEmpty()) delay(350)
+        load(0)
+    }
     Column {
-        Field(q, { q = it.take(40) }, L.t("players_search"), Modifier.width(420.dp), leading = Icons.Filled.Search)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Field(q, { q = it.take(40) }, L.t("players_search"), Modifier.width(360.dp), leading = Icons.Filled.Search)
+            Spacer(Modifier.width(14.dp))
+            listOf("new" to "sort_new", "random" to "sort_random", "name" to "sort_name").forEach { (k, l) ->
+                Chip(L.t(l), PlayersMemory.sort == k, {
+                    if (k == "random") PlayersMemory.seed = java.lang.Long.toString(System.nanoTime(), 36)
+                    PlayersMemory.sort = k
+                }); Spacer(Modifier.width(6.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+            Caption(L.t("players_n", total))
+        }
         Spacer(Modifier.height(10.dp))
-        val l = list
         when {
-            error != null -> Body(error!!, color = Red)
-            q.trim().length < 2 -> Caption(L.t("type_to_search"))
-            l == null -> Loading(Modifier.height(120.dp))
-            l.isEmpty() -> Empty(L.t("nothing"))
-            else -> PeopleList(app, l, changed)
+            error != null && list.isEmpty() -> Body(error!!, color = Red)
+            loading && list.isEmpty() -> Loading(Modifier.height(120.dp))
+            list.isEmpty() -> Empty(L.t("nothing"))
+            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                items(list, key = { it.id }) { PersonRow(app, it, changed) }
+                if (more) item {
+                    SvButton(L.t("show_more"), { scope.launch { load(next) } }, Modifier.padding(vertical = 10.dp), kind = BtnKind.Secondary, busy = loading)
+                }
+            }
         }
     }
 }
@@ -267,6 +306,7 @@ fun UserScreen(app: AppState, id: String) {
                             }
                             Spacer(Modifier.height(6.dp))
                             Caption("${p.sp} SP · " + L.t("achievements_n", p.achievements) + " · " + L.t("games_n", p.person.library, p.person.completed))
+                            UserSocial(app, p)
                         }
                         if (p.person.id != app.profile?.id) {
                             if (p.person.relation == "friends") {
@@ -322,5 +362,38 @@ private fun PersonActions(app: AppState, p: Person, changed: () -> Unit) {
         "outgoing" -> SvButton(L.t("cancel_request"), { act("remove") }, kind = BtnKind.Secondary, busy = busy)
         "self" -> {}
         else -> SvButton(L.t("add_friend"), { act("add") }, busy = busy)
+    }
+}
+
+
+/** Friends of the player (the count opens them), friends in common and when they were last here. */
+@Composable
+private fun UserSocial(app: AppState, p: PublicProfile) {
+    var open by remember(p.person.id) { mutableStateOf(false) }
+    var list by remember(p.person.id) { mutableStateOf<List<Person>?>(null) }
+    val scope = rememberCoroutineScope()
+    val me = p.person.id == app.profile?.id
+    Spacer(Modifier.height(4.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Body(L.t("friends_n", p.friendsCount), color = Cyan, size = 14.sp, weight = FontWeight.SemiBold,
+            modifier = Modifier.clickable(enabled = p.friendsCount > 0) {
+                open = !open
+                if (list == null) scope.launch { list = runCatching { app.api.userFriends(p.person.id) }.getOrDefault(emptyList()) }
+            }.pointerHoverIcon(PointerIcon.Hand))
+        if (!me && p.lastSeen != null) Caption("  ·  " + L.t("seen_" + p.lastSeen))
+    }
+    if (p.mutualFriends.isNotEmpty()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            p.mutualFriends.take(6).forEach { f ->
+                Box(Modifier.padding(end = 4.dp).clickable { app.open(Screen.User(f.id)) }.pointerHoverIcon(PointerIcon.Hand)) { Avatar(f.id, f.avatarVersion, f.name, 26.dp) }
+            }
+            Caption("  " + L.t("mutual_n", maxOf(p.person.mutual, p.mutualFriends.size)), maxLines = 1)
+        }
+    }
+    if (open) {
+        val l = list
+        Column(Modifier.padding(top = 6.dp).heightIn(max = 320.dp)) {
+            if (l == null) Loading(Modifier.height(60.dp)) else LazyColumn { items(l, key = { it.id }) { PersonRow(app, it) {} } }
+        }
     }
 }

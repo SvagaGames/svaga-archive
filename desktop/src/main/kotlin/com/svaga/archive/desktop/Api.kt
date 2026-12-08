@@ -81,12 +81,21 @@ data class BingoCell(val id: String, val title: String, val emoji: String, val g
 data class Bingo(val started: Boolean, val startsAt: String, val season: String, val endsAt: String, val cells: List<BingoCell>,
     val lines: List<Int>, val linesTotal: Int, val full: Boolean, val next: NextSeason?)
 data class Person(val id: String, val name: String, val avatarVersion: Int, val relation: String, val library: Int, val completed: Int,
-    val level: Int, val creator: Boolean)
+    val level: Int, val creator: Boolean, val mutual: Int = 0, val requestedAt: String? = null)
+data class PeoplePage(val items: List<Person>, val total: Int, val nextOffset: Int, val hasMore: Boolean)
+data class Face(val id: String, val name: String, val avatarVersion: Int)
+// the Creator's reports: one format, drawn the same way in every app
+data class ReportField(val name: String, val label: String, val multiline: Boolean, val value: String)
+data class ReportAction(val label: String, val method: String, val path: String, val body: JSONObject, val fields: List<ReportField>,
+    val optionsName: String?, val options: List<Pair<String, String>>, val confirm: String?)
+data class ReportRow(val cells: List<String>, val tone: String?, val actions: List<ReportAction>)
+data class ReportSection(val title: String, val note: String?, val columns: List<String>, val rows: List<ReportRow>, val actions: List<ReportAction>)
+data class Report(val id: String, val title: String, val summary: List<Triple<String, String, String?>>, val sections: List<ReportSection>, val actions: List<ReportAction>)
 data class Friends(val friends: List<Person>, val incoming: List<Person>, val outgoing: List<Person>)
 data class FeedEvent(val userId: String, val name: String, val avatarVersion: Int, val gameId: Int, val status: String?, val rating: Int?,
     val favorite: Boolean, val at: String)
 data class PublicProfile(val person: Person, val achievements: Int, val library: List<LibraryItem>?, val sp: Int, val level: Int,
-    val levelFrom: Int, val levelTo: Int)
+    val levelFrom: Int, val levelTo: Int, val friendsCount: Int = 0, val mutualFriends: List<Face> = emptyList(), val lastSeen: String? = null)
 data class QuestSummary(val id: String, val kind: String, val emoji: String, val colors: List<Long>, val title: String, val subtitle: String,
     val startsAt: String?, val endsAt: String?, val phase: String, val dateConfirmed: Boolean, val tasksDone: Int, val tasksTotal: Int, val achievementsGot: Int)
 data class QuestTask(val title: String, val need: Int, val have: Int, val done: Boolean)
@@ -490,7 +499,7 @@ class Api {
     // ---- friends ----
     private fun parsePerson(o: JSONObject) = Person(
         o.optString("id"), o.optString("name"), o.optInt("avatarVersion"), o.optString("relation", "none"), o.optInt("library"), o.optInt("completed"),
-        o.optInt("level", 1), o.optBoolean("creator"),
+        o.optInt("level", 1), o.optBoolean("creator"), o.optInt("mutual"), o.str("requestedAt"),
     )
 
     suspend fun friends(): Friends = io {
@@ -501,6 +510,46 @@ class Api {
 
     suspend fun users(query: String): List<Person> = io {
         call("GET", "/v1/users?q=" + enc(query) + "&offset=0").optJSONArray("items").objects().map { parsePerson(it) }
+    }
+
+    /** All players: sort = new | random | name; the same seed keeps a shuffled order while paging. */
+    suspend fun people(query: String, offset: Int, sort: String, seed: String): PeoplePage = io {
+        val o = call("GET", "/v1/users?q=" + enc(query) + "&offset=$offset&sort=$sort&seed=" + enc(seed))
+        val items = o.optJSONArray("items").objects().map { parsePerson(it) }
+        PeoplePage(items, o.optInt("total", items.size), o.optInt("nextOffset", offset + items.size), o.optBoolean("hasMore"))
+    }
+
+    suspend fun userFriends(id: String): List<Person> = io { call("GET", "/v1/users/$id/friends").optJSONArray("items").objects().map { parsePerson(it) } }
+    suspend fun readAllMessages() = io { call("POST", "/v1/messages/read-all", JSONObject()); Unit }
+    suspend fun clearReadNotifications() = io { call("DELETE", "/v1/notifications"); Unit }
+
+    // ---- the Creator's reports ----
+    suspend fun reports(): List<Triple<String, String, String>> = io {
+        call("GET", "/v1/admin/reports").optJSONArray("items").objects().map { Triple(it.optString("id"), it.optString("title"), it.optString("icon")) }
+    }
+    private fun strings(a: org.json.JSONArray?): List<String> = if (a == null) emptyList() else List(a.length()) { a.optString(it) }
+    private fun actions(a: org.json.JSONArray?): List<ReportAction> = a.objects().map { x ->
+        val opt = x.optJSONObject("options")
+        ReportAction(x.optString("label"), x.optString("method", "POST"), x.optString("path"), x.optJSONObject("body") ?: JSONObject(),
+            x.optJSONArray("fields").objects().map { ReportField(it.optString("name"), it.optString("label"), it.optBoolean("multiline"), it.optString("value")) },
+            opt?.optString("name"), opt?.optJSONArray("items").objects().map { it.optString("label") to it.optString("value") }, x.str("confirm"))
+    }
+    suspend fun report(id: String): Report = io {
+        val o = call("GET", "/v1/admin/reports/$id")
+        Report(o.optString("id"), o.optString("title"),
+            o.optJSONArray("summary").objects().map { Triple(it.optString("label"), it.optString("value"), it.str("tone")) },
+            o.optJSONArray("sections").objects().map { sc ->
+                ReportSection(sc.optString("title"), sc.str("note"), strings(sc.optJSONArray("columns")),
+                    sc.optJSONArray("rows").objects().map { r -> ReportRow(strings(r.optJSONArray("cells")), r.str("tone"), actions(r.optJSONArray("actions"))) },
+                    actions(sc.optJSONArray("actions")))
+            },
+            actions(o.optJSONArray("actions")))
+    }
+    suspend fun runReportAction(a: ReportAction, values: Map<String, String>) = io {
+        val body = JSONObject(a.body.toString())
+        values.forEach { (k, v) -> body.put(k, v) }
+        call(a.method, a.path, body)
+        Unit
     }
 
     /** add / accept / remove (also declines a request and cancels an own one). */
@@ -526,6 +575,8 @@ class Api {
             parsePerson(o.getJSONObject("person")), o.optInt("achievements"),
             if (o.isNull("library")) null else o.getJSONArray("library").objects().map { parseLib(it) },
             o.optInt("sp"), o.optInt("level", 1), o.optInt("levelFrom"), o.optInt("levelTo", 100),
+            o.optInt("friendsCount"), o.optJSONArray("mutualFriends").objects().map { Face(it.optString("id"), it.optString("name"), it.optInt("avatarVersion")) },
+            o.str("lastSeen"),
         )
     }
 

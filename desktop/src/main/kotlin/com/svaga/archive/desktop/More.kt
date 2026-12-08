@@ -51,7 +51,7 @@ private fun monthName(m: Int, short: Boolean = false): String =
 
 @Composable
 fun YearScreen(app: AppState) {
-    val now = LocalDate.now().year
+    val now = maxOf(2026, LocalDate.now().year)
     var year by remember { mutableIntStateOf(now) }
     val (y, error, retry) = rememberLoad(year) { app.api.year(year) }
     LaunchedEffect(y) {
@@ -63,7 +63,8 @@ fun YearScreen(app: AppState) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Title(L.a("year_title"))
             Spacer(Modifier.weight(1f))
-            ((now - 3)..now).forEach { yy -> Chip("$yy", year == yy, { year = yy }); Spacer(Modifier.width(6.dp)) }
+            // summaries start with 2026; the coming year is always there as an empty slot
+            (2026..maxOf(2026, now) + 1).forEach { yy -> Chip("$yy", year == yy, { year = yy }); Spacer(Modifier.width(6.dp)) }
         }
         Spacer(Modifier.height(14.dp))
         when {
@@ -428,7 +429,7 @@ fun noticeText(n: Notice): String {
         "season_bonus" -> L.a("n_season_bonus", p.optInt("sp"))
         "monthly_drop" -> L.a("n_monthly_drop", loc("name"), p.optInt("from"), p.optInt("to"))
         "event_achievement", "quest_start" -> L.a("n_${n.kind}", p.optString("emoji"), loc("title"))
-        "message" -> L.a("n_message", name, p.optString("text"))
+        "message" -> if (p.optInt("count", 1) > 1) L.t("msg_many", name, p.optInt("count"), p.optString("text")) else L.a("n_message", name, p.optString("text"))
         "news" -> L.a("n_news", p.optString("title"))
         "anniversary" -> L.a("n_anniversary", name, L.plural("years_count", p.optInt("years")))
         "list_like" -> L.a("n_list_like", name, p.optString("title"))
@@ -462,10 +463,18 @@ fun noticeTarget(n: Notice): Screen? {
 
 @Composable
 fun NotificationsScreen(app: AppState) {
-    val (data, error, retry) = rememberLoad(Unit) { app.api.notifications() }
+    var reload by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val (data, error, retry) = rememberLoad(reload) { app.api.notifications() }
     LaunchedEffect(data) { if (data != null && data.first > 0) { runCatching { app.api.readAll() }; app.unread = 0 } }
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
-        Row(Modifier.padding(top = 20.dp, bottom = 12.dp)) { Title(L.a("notifications_title").lowercase().replaceFirstChar { it.uppercase() }) }
+        Row(Modifier.padding(top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Title(L.a("notifications_title").lowercase().replaceFirstChar { it.uppercase() })
+            Spacer(Modifier.width(16.dp))
+            if (data?.second?.any { it.read } == true) SvButton(L.t("clear_read"), {
+                scope.launch { runCatching { app.api.clearReadNotifications() }; reload++ }
+            }, kind = BtnKind.Secondary)
+        }
         when {
             data == null && error != null -> ErrorBox(error, retry)
             data == null -> Loading()

@@ -41,7 +41,10 @@ import kotlinx.coroutines.launch
 fun MessagesScreen(app: AppState, openWith: String? = null) {
     var selected by remember { mutableStateOf(openWith) }
     var reload by remember { mutableIntStateOf(0) }
-    val (convs, error, retry) = rememberLoad(reload) { app.api.conversations() }
+    val (all, error, retry) = rememberLoad(reload) { app.api.conversations() }
+    var find by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val convs = all?.let { l -> if (find.isBlank()) l else l.filter { it.name.contains(find.trim(), ignoreCase = true) } }
     LaunchedEffect(convs) { if (selected == null) selected = convs?.firstOrNull()?.userId }
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(320.dp).fillMaxHeight().background(Panel.copy(alpha = 0.5f)).padding(16.dp)) {
@@ -49,9 +52,18 @@ fun MessagesScreen(app: AppState, openWith: String? = null) {
                 SvButton(L.t("back"), { app.back() }, kind = BtnKind.Secondary, icon = Icons.AutoMirrored.Filled.ArrowBack)
                 Spacer(Modifier.height(10.dp))
             }
-            Title(L.a("chat_title"), size = 22.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Title(L.a("chat_title"), Modifier.weight(1f), size = 22.sp)
+                if (all?.any { it.unread > 0 } == true) SvButton(L.t("read_all"), {
+                    scope.launch { runCatching { app.api.readAllMessages() }; reload++ }
+                }, kind = BtnKind.Secondary)
+            }
             Caption(L.a("chat_subtitle"))
             Spacer(Modifier.height(10.dp))
+            if ((all?.size ?: 0) > 6) {
+                Field(find, { find = it.take(40) }, L.t("find_chat"))
+                Spacer(Modifier.height(8.dp))
+            }
             when {
                 convs == null && error != null -> ErrorBox(error, retry)
                 convs == null -> Loading()

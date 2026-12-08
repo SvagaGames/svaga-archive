@@ -225,6 +225,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var peopleJob: Job? = null
     private var lastPeopleQuery = ""
+    /** All players: new (by registration), random (shuffled, the same order while paging) or name. */
+    var peopleSort by mutableStateOf("new")
+        private set
+    var peopleTotal by mutableStateOf(0)
+        private set
+    var peopleHasMore by mutableStateOf(false)
+        private set
+    private var peopleOffset = 0
+    private var peopleSeed = java.lang.Long.toString(System.currentTimeMillis(), 36)
+    /** The friends of a viewed profile. */
+    var viewedFriends by mutableStateOf<List<Person>?>(null)
+        private set
 
     var feed by mutableStateOf<List<Comment>>(emptyList())
         private set
@@ -1129,6 +1141,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun clearReadNotifications() {
+        viewModelScope.launch {
+            try {
+                api.clearReadNotifications()
+                notifications = notifications.filter { !it.read }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handle(e)
+            }
+        }
+    }
+
     // ---------- catalog ----------
     fun selectSection(key: String) {
         if (key == section) return
@@ -1980,7 +2005,62 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         peopleJob = viewModelScope.launch {
             delay(300)
             try {
-                people = api.users(query.trim())
+                val page = api.users(query.trim(), 0, peopleSort, peopleSeed)
+                people = page.items
+                peopleTotal = page.total
+                peopleHasMore = page.hasMore
+                peopleOffset = page.nextOffset
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handle(e)
+            }
+        }
+    }
+
+    fun setPeopleOrder(sort: String) {
+        if (sort == "random") peopleSeed = java.lang.Long.toString(System.nanoTime(), 36)
+        peopleSort = sort
+        searchPeople(lastPeopleQuery)
+    }
+
+    fun morePeople() {
+        if (!peopleHasMore || peopleJob?.isActive == true) return
+        peopleJob = viewModelScope.launch {
+            try {
+                val page = api.users(lastPeopleQuery.trim(), peopleOffset, peopleSort, peopleSeed)
+                val have = people.map { it.id }.toSet()
+                people = people + page.items.filter { it.id !in have }
+                peopleTotal = page.total
+                peopleHasMore = page.hasMore
+                peopleOffset = page.nextOffset
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handle(e)
+            }
+        }
+    }
+
+    fun loadUserFriends(id: String) {
+        viewedFriends = null
+        viewModelScope.launch {
+            try {
+                viewedFriends = api.userFriends(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                viewedFriends = emptyList()
+                handle(e)
+            }
+        }
+    }
+
+    fun readAllMessages(done: () -> Unit = {}) {
+        viewModelScope.launch {
+            try {
+                api.readAllMessages()
+                done()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -2006,7 +2086,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 api.friendAction(personId, action)
                 loadFriends()
-                searchPeople(lastPeopleQuery)
+                // the list of all players keeps its pages: only this person's button changes
+                val rel = when (action) {
+                    "add" -> if (people.firstOrNull { it.id == personId }?.relation == "incoming") "friends" else "outgoing"
+                    "accept" -> "friends"
+                    else -> "none"
+                }
+                people = people.map { if (it.id == personId) it.copy(relation = rel) else it }
+                viewedFriends = viewedFriends?.map { if (it.id == personId) it.copy(relation = rel) else it }
                 if (viewedProfile?.person?.id == personId) loadProfileOf(personId, reset = false)
             } catch (e: CancellationException) {
                 throw e

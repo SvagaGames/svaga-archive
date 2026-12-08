@@ -272,6 +272,12 @@ fun PersonRow(p: Person, onClick: () -> Unit, onAction: (String) -> Unit) {
                 }
             }
             Caption(stringResource(R.string.level_n, p.level) + " · " + stringResource(R.string.people_games, p.library, p.completed), maxLines = 1)
+            // what helps to decide: friends in common, and when a request came
+            val extra = listOfNotNull(
+                p.mutual.takeIf { it > 0 }?.let { stringResource(R.string.people_mutual, it) },
+                p.requestedAt?.takeIf { p.relation == "incoming" || p.relation == "outgoing" }?.let { relativeTime(it) },
+            )
+            if (extra.isNotEmpty()) Caption(extra.joinToString(" · "), maxLines = 1, color = Cyan)
         }
         when (p.relation) {
             "none" -> SvChip(stringResource(R.string.friend_add), false, { onAction("add") })
@@ -279,14 +285,17 @@ fun PersonRow(p: Person, onClick: () -> Unit, onAction: (String) -> Unit) {
                 IconBtn(Icons.Filled.Check, { onAction("accept") }, tint = Green, size = 38.dp)
                 IconBtn(Icons.Filled.Close, { onAction("remove") }, tint = Red, size = 38.dp)
             }
-            "outgoing" -> Caption(stringResource(R.string.friend_sent), maxLines = 1)
+            "outgoing" -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Caption(stringResource(R.string.friend_sent), maxLines = 1)
+                IconBtn(Icons.Filled.Close, { onAction("remove") }, tint = Muted, size = 34.dp)
+            }
             "friends" -> Icon(Icons.Filled.Favorite, null, tint = Pink)
             else -> Spacer(Modifier.width(1.dp))
         }
     }
 }
 
-/** Friends, requests and search across all players. */
+/** Friends, requests and all players (newest, shuffled or by name; search by any part of a name). */
 @Composable
 fun PeopleList(vm: AppViewModel, nav: Nav, modifier: Modifier = Modifier) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -295,24 +304,28 @@ fun PeopleList(vm: AppViewModel, nav: Nav, modifier: Modifier = Modifier) {
         vm.loadFriends()
         vm.searchPeople(query)
     }
-    val requests = vm.friends.incoming + vm.friends.outgoing
-    val list = when (tab) {
-        0 -> vm.friends.friends
-        1 -> requests
-        else -> vm.people
-    }
     Column(modifier.fillMaxSize()) {
         Spacer(Modifier.height(8.dp))
         ChipRow {
             SvChip(stringResource(R.string.people_friends), tab == 0, { tab = 0 }, count = vm.friends.friends.size)
             SvChip(stringResource(R.string.people_requests), tab == 1, { tab = 1 }, accent = Pink, count = vm.friends.incoming.size)
-            SvChip(stringResource(R.string.people_all), tab == 2, { tab = 2 }, accent = Amber)
+            SvChip(stringResource(R.string.people_all), tab == 2, { tab = 2 }, accent = Amber, count = vm.peopleTotal.takeIf { it > 0 })
         }
         if (tab == 2) {
             SearchBar(query, {
                 query = it
                 vm.searchPeople(it)
             }, stringResource(R.string.people_search), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            ChipRow {
+                listOf("new" to R.string.people_sort_new, "random" to R.string.people_sort_random, "name" to R.string.people_sort_name).forEach { (k, r) ->
+                    SvChip(stringResource(r), vm.peopleSort == k, { vm.setPeopleOrder(k) })
+                }
+            }
+        }
+        val list = when (tab) {
+            0 -> vm.friends.friends
+            1 -> vm.friends.incoming + vm.friends.outgoing
+            else -> vm.people
         }
         if (list.isEmpty()) {
             EmptyState(
@@ -322,8 +335,21 @@ fun PeopleList(vm: AppViewModel, nav: Nav, modifier: Modifier = Modifier) {
             )
         } else {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BottomBarSpace)) {
-                items(list, key = { it.id }) { p ->
-                    PersonRow(p, { nav.user(p.id) }, { vm.friendAction(p.id, it) })
+                if (tab == 1) {
+                    if (vm.friends.incoming.isNotEmpty()) item { SectionHeader(stringResource(R.string.people_incoming)) }
+                    items(vm.friends.incoming, key = { "i" + it.id }) { p -> PersonRow(p, { nav.user(p.id) }, { vm.friendAction(p.id, it) }) }
+                    if (vm.friends.outgoing.isNotEmpty()) item { SectionHeader(stringResource(R.string.people_outgoing)) }
+                    items(vm.friends.outgoing, key = { "o" + it.id }) { p -> PersonRow(p, { nav.user(p.id) }, { vm.friendAction(p.id, it) }) }
+                } else {
+                    items(list, key = { it.id }) { p ->
+                        PersonRow(p, { nav.user(p.id) }, { vm.friendAction(p.id, it) })
+                    }
+                    if (tab == 2 && vm.peopleHasMore) {
+                        item {
+                            LaunchedEffect(vm.people.size) { vm.morePeople() }
+                            SvButton(stringResource(R.string.load_more), { vm.morePeople() }, Modifier.fillMaxWidth().padding(16.dp), kind = BtnKind.Secondary)
+                        }
+                    }
                 }
             }
         }

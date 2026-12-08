@@ -195,6 +195,7 @@ fun CreatorScreen(app: AppState) {
         add("mod" to L.a("mod_title"))
         add("dups" to L.t("cr_dups"))
         add("hidden" to L.t("cr_hidden"))
+        if (app.isCreator) add("reports" to L.t("reports"))
         if (app.isCreator) add("users" to L.t("cr_users"))
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
@@ -207,6 +208,7 @@ fun CreatorScreen(app: AppState) {
             "mod" -> ModQueueTab(app)
             "dups" -> DupsTab(app)
             "hidden" -> HiddenTab(app)
+            "reports" -> ReportsTab(app)
             else -> UsersTab(app)
         }
     }

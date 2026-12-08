@@ -25,6 +25,8 @@ data class SeriesPoint(val id: Int, val kind: String, val year: Int?)
 data class Series(
     val name: String?, val main: List<Game>, val spinoffs: List<Game>, val remakes: List<Game>, val related: List<Game>,
     val timeline: List<SeriesPoint>,
+    /** Game ids in the order of events inside the game world (empty when it is the release order or unknown). */
+    val story: List<Int> = emptyList(),
 ) {
     val all: List<Game> get() = main + spinoffs + remakes + related
 }
@@ -34,6 +36,7 @@ fun parseSeries(o: JSONObject): Series {
     return Series(
         o.optString("name").takeIf { it.isNotBlank() && it != "null" }, list("main"), list("spinoffs"), list("remakes"), list("related"),
         o.optJSONArray("timeline").objects().map { SeriesPoint(it.optInt("id"), it.optString("kind"), if (it.isNull("year")) null else it.optInt("year")) },
+        o.optJSONArray("story")?.let { a -> List(a.length()) { a.optInt(it) } } ?: emptyList(),
     )
 }
 
@@ -88,6 +91,7 @@ private fun Text0(text: String, modifier: Modifier) =
 fun SeriesScreen(app: AppState, gameId: Int) {
     val s = loadSeries(app, gameId)
     var only by remember { mutableStateOf<String?>(null) }
+    var byStory by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             SvButton(L.t("back"), { app.back() }, kind = BtnKind.Secondary, icon = Icons.AutoMirrored.Filled.ArrowBack)
@@ -97,15 +101,26 @@ fun SeriesScreen(app: AppState, gameId: Int) {
             Title(L.a("series_timeline"))
             s.name?.let { Caption(it) }
             Spacer(Modifier.height(8.dp))
+            // the order of events inside the game world, when it differs from the release order
+            if (s.story.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip(L.t("by_release"), !byStory, { byStory = false })
+                    Chip(L.t("by_story"), byStory, { byStory = true }, accent = Green)
+                }
+                Spacer(Modifier.height(8.dp))
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(L.a("series_all"), only == null, { only = null })
                 listOf("main", "spinoff", "remake").filter { k -> s.timeline.any { it.kind == k } }
                     .forEach { k -> Chip(kindLabel(k), only == k, { only = if (only == k) null else k }, accent = kindColor(k)) }
             }
         }
-        val pts = s.timeline.filter { only == null || it.kind == only }
+        val story = byStory && s.story.isNotEmpty()
+        val base = if (story) s.story.map { id -> s.timeline.firstOrNull { it.id == id } ?: SeriesPoint(id, "main", null) } else s.timeline
+        val pts = base.filter { only == null || it.kind == only }
         val years = pts.mapNotNull { it.year }
-        if (years.size > 1) Caption(L.a("series_span", years.first(), years.last(), years.last() - years.first()), Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
+        if (story) Caption(L.t("story_note", s.timeline.size - s.story.size), Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
+        else if (years.size > 1) Caption(L.a("series_span", years.first(), years.last(), years.last() - years.first()), Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(bottom = 32.dp)) {
             items(pts.size) { i ->
                 val p = pts[i]
@@ -115,7 +130,8 @@ fun SeriesScreen(app: AppState, gameId: Int) {
                 val me = p.id == gameId
                 Row(Modifier.fillMaxWidth().widthIn(max = 820.dp).height(IntrinsicSize.Min)) {
                     Box(Modifier.width(60.dp).padding(top = 18.dp), contentAlignment = Alignment.TopEnd) {
-                        if (p.year != pts.getOrNull(i - 1)?.year) Body(p.year?.toString() ?: "—", weight = FontWeight.Bold, color = if (me) Cyan else Ink)
+                        if (story) Body("${i + 1}", weight = FontWeight.Bold, color = if (me) Cyan else Ink)
+                        else if (p.year != pts.getOrNull(i - 1)?.year) Body(p.year?.toString() ?: "—", weight = FontWeight.Bold, color = if (me) Cyan else Ink)
                     }
                     Box(Modifier.width(30.dp).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
                         Box(Modifier.width(3.dp).fillMaxHeight().background(Stroke))
@@ -131,7 +147,7 @@ fun SeriesScreen(app: AppState, gameId: Int) {
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Body(g.name, weight = FontWeight.SemiBold, maxLines = 2)
-                            Caption(listOfNotNull(kindLabel(p.kind), g.platforms.take(3).joinToString(", ").ifBlank { null }).joinToString(" · "), color = color, maxLines = 1)
+                            Caption(listOfNotNull(kindLabel(p.kind), if (story) p.year?.toString() else null, g.platforms.take(3).joinToString(", ").ifBlank { null }).joinToString(" · "), color = color, maxLines = 1)
                             status?.let { Caption(statusName(it), color = statusColor(it), maxLines = 1) }
                         }
                     }

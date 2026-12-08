@@ -1,6 +1,6 @@
 import { html, useState, useEffect, useRef } from './preact.js';
 import { api, BASE } from './api.js';
-import { a, t, ru, store, useStore, toast, remember, errorText, go, back, sync, ago, mskDate, isCreator, isStaff } from './core.js';
+import { a, t, ru, store, update, useStore, toast, remember, errorText, go, back, sync, ago, mskDate, isCreator, isStaff } from './core.js';
 import { Spinner, ErrorBox, Empty, Chip, Cover, Avatar, Progress } from './ui.js';
 import { useLoad } from './wave2.js';
 
@@ -12,12 +12,18 @@ async function fillGames(ids) {
 // =============================== messages ===============================
 
 export function Messages({ uid }) {
-  const [list, err, retry] = useLoad(() => api.conversations(), [uid]);
+  const [k, setK] = useState(0);
+  const [find, setFind] = useState('');
+  const [all, err, retry] = useLoad(() => api.conversations(), [uid, k]);
+  const list = all && (find.trim() ? all.filter((c) => c.name.toLowerCase().includes(find.trim().toLowerCase())) : all);
+  const readAll = () => api.readAllMessages().then(() => { update({ unreadMessages: 0 }); setK(k + 1); }).catch((e) => toast(errorText(e)));
   useEffect(() => { if (!uid && list?.length && matchMedia('(min-width: 900px)').matches) go(`#/messages/${list[0].userId}`); }, [list, uid]);
   // on phones: the list or the chat; on wide screens: both side by side
   return html`<div class="page chat-page">
     <div class=${`chat-list${uid ? ' hide-narrow' : ''}`}>
-      <h1>${a('chat_title')}</h1><p class="muted small">${a('chat_subtitle')}</p>
+      <div class="row gap"><h1 class="grow">${a('chat_title')}</h1>${all?.some((c) => c.unread > 0) && html`<button class="btn sec small" onClick=${readAll}>${t('read_all')}</button>`}</div>
+      <p class="muted small">${a('chat_subtitle')}</p>
+      ${all?.length > 6 && html`<input type="search" class="wide" placeholder=${t('find_chat')} value=${find} onInput=${(e) => setFind(e.target.value)} />`}
       ${!list ? (err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`) : !list.length ? html`<p class="muted small">${a('chat_empty_hint')}</p>`
         : html`<div class="list">${list.map((c) => html`<a class=${`lrow${uid === c.userId ? ' me' : ''}`} href=${`#/messages/${c.userId}`}>
           <${Avatar} id=${c.userId} v=${c.avatarVersion} name=${c.name} size=${40} />
@@ -281,12 +287,54 @@ export function Integrations() {
 export function Creator() {
   const [tab, setTab] = useState('mod');
   if (!isStaff()) return html`<div class="page"><${Empty} text="—" /></div>`;
-  const tabs = [['mod', a('mod_title')], ['dups', t('cr_dups')], ['hidden', t('cr_hidden')], ...(isCreator() ? [['feedback', t('fb_tab')], ['pulse', t('pulse')], ['users', t('cr_users')]] : [])];
+  const tabs = [['mod', a('mod_title')], ['dups', t('cr_dups')], ['hidden', t('cr_hidden')], ...(isCreator() ? [['feedback', t('fb_tab')], ['pulse', t('pulse')], ['reports', t('reports')], ['users', t('cr_users')]] : [])];
   return html`<div class="page">
     <h1>${isCreator() ? t('creator') : t('moderation')}</h1>
     <div class="chips">${tabs.map(([k, l]) => html`<${Chip} label=${l} on=${tab === k} color="var(--gold)" onClick=${() => setTab(k)} />`)}</div>
-    ${tab === 'mod' ? html`<${ModTab} />` : tab === 'dups' ? html`<${DupsTab} />` : tab === 'hidden' ? html`<${HiddenTab} />` : tab === 'pulse' ? html`<${PulseTab} />` : tab === 'feedback' ? html`<${FeedbackTab} />` : html`<${UsersTab} />`}
+    ${tab === 'mod' ? html`<${ModTab} />` : tab === 'dups' ? html`<${DupsTab} />` : tab === 'hidden' ? html`<${HiddenTab} />` : tab === 'pulse' ? html`<${PulseTab} />` : tab === 'feedback' ? html`<${FeedbackTab} />` : tab === 'reports' ? html`<${ReportsTab} />` : html`<${UsersTab} />`}
   </div>`;
+}
+
+// ---------- the Creator's reports: the server sends one format, drawn here and in the apps the same way ----------
+const TONE = { red: 'red', amber: 'amber', green: 'green' };
+function ReportsTab() {
+  const [id, setId] = useState('server');
+  const [n, setN] = useState(0);
+  const [list] = useLoad(() => api.reports(), []);
+  const [r, err, retry] = useLoad(() => api.report(id), [id, n]);
+  const [ask, setAsk] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (act, values = {}) => {
+    setBusy(true);
+    try { await api.reportAction(act, values); setAsk(null); setN(n + 1); } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
+  };
+  const start = (act) => {
+    if (!(act.fields || []).length && !act.options && !act.confirm) run(act);
+    else setAsk({ act, values: Object.fromEntries((act.fields || []).map((f) => [f.name, f.value || ''])) });
+  };
+  const btns = (acts, cls = 'sec') => (acts || []).map((x) => html`<button class=${`btn ${cls} small`} disabled=${busy} onClick=${() => start(x)}>${x.label}</button>`);
+  return html`<div class="chips">${(list || []).map((x) => html`<${Chip} label=${`${x.icon} ${x.title}`} on=${id === x.id} onClick=${() => setId(x.id)} />`)}
+      <button class="btn sec small" onClick=${() => setN(n + 1)}>${t('refresh')}</button></div>
+    ${!r ? (err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`) : html`
+      <div class="card col">${(r.summary || []).map((l) => html`<div class="row gap"><span class="grow muted">${l.label}</span><b class=${TONE[l.tone] || ''}>${l.value}</b></div>`)}</div>
+      ${(r.actions || []).length > 0 && html`<div class="row gap wrap">${btns(r.actions, '')}</div>`}
+      ${(r.sections || []).map((sec) => html`<h3>${sec.title}</h3>${sec.note && html`<p class="muted small">${sec.note}</p>`}
+        ${(sec.actions || []).length > 0 && html`<div class="row gap wrap">${btns(sec.actions, '')}</div>`}
+        ${!sec.rows.length ? html`<p class="muted small">—</p>` : html`<div class="card" style="overflow-x:auto"><table class="rep">
+          ${sec.columns.length > 1 && html`<tr>${sec.columns.map((c) => html`<th>${c}</th>`)}<th></th></tr>`}
+          ${sec.rows.map((row) => html`<tr>${row.cells.map((c, i) => html`<td class=${i === row.cells.length - 1 && row.tone ? TONE[row.tone] : i === 0 ? '' : 'muted'}>${c}</td>`)}
+            <td class="row gap">${btns(row.actions)}</td></tr>`)}</table></div>`}`)}`}
+    ${ask && html`<div class="lightbox" onClick=${(e) => e.target === e.currentTarget && setAsk(null)}>
+      <div class="card col" style="max-width:560px;width:92vw;max-height:86vh;overflow:auto">
+        <h3>${ask.act.label}</h3>${ask.act.confirm && html`<p>${ask.act.confirm}</p>`}
+        ${(ask.act.fields || []).map((f) => html`<label class="small muted">${f.label}</label>${f.multiline
+          ? html`<textarea rows="10" class="wide" value=${ask.values[f.name]} onInput=${(e) => setAsk({ ...ask, values: { ...ask.values, [f.name]: e.target.value } })}></textarea>`
+          : html`<input class="wide" value=${ask.values[f.name]} onInput=${(e) => setAsk({ ...ask, values: { ...ask.values, [f.name]: e.target.value } })} />`}`)}
+        ${ask.act.options ? html`<div class="col gap">${ask.act.options.items.map((o) => html`<button class="btn sec" style="justify-content:flex-start;text-align:left" disabled=${busy} onClick=${() => run(ask.act, { [ask.act.options.name]: o.value })}>${o.label}</button>`)}
+            <button class="btn sec small" onClick=${() => setAsk(null)}>${t('cancel')}</button></div>`
+          : html`<div class="row gap"><button class="btn" disabled=${busy} onClick=${() => run(ask.act, ask.values)}>${t('done_btn')}</button>
+            <button class="btn sec" onClick=${() => setAsk(null)}>${t('cancel')}</button></div>`}
+      </div></div>`}`;
 }
 
 const FB_APP = { android: 'Android', windows: 'Windows', web: 'Web', telegram: 'Telegram', life: 'Svaga Life', other: '—' };

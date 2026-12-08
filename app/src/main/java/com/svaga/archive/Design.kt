@@ -151,6 +151,11 @@ fun tierColor(tier: Int): Color = when (tier) {
     3 -> Color(0xFFFFC233)
     4 -> Color(0xFF9FE8D8)
     5 -> Color(0xFF3EE0FF)
+    6 -> Color(0xFFB98BFF)
+    7 -> Color(0xFFFF6FB5)
+    8 -> Color(0xFFFF8A3D)
+    9 -> Color(0xFF3DDC84)
+    10 -> Color(0xFFFFF4C2)
     else -> Muted
 }
 
