@@ -628,6 +628,25 @@ function Settings() {
   </div>`;
 }
 
+/** Shown until the e-mail of the account is confirmed with the code from the letter. */
+function EmailConfirm() {
+  const p = useStore().profile;
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!p || p.emailVerified !== false || !p.mailOn) return null;
+  const ok = async () => {
+    setBusy(true);
+    try { await api.emailConfirm(code.trim()); toast(t('ec_done')); haptic('success'); update({ profile: { ...p, emailVerified: true } }); refreshAll(); }
+    catch (e) { toast(errorText(e)); } finally { setBusy(false); }
+  };
+  const again = async () => { try { await api.emailSendCode(); toast(t('ec_sent')); } catch (e) { toast(errorText(e)); } };
+  return html`<div class="card warn col" style="margin-bottom:16px">
+    <b>${t('ec_title')}</b><p class="small">${t('ec_text').replace('%s', p.email)}</p>
+    <div class="row gap wrap"><input class="grow" inputmode="numeric" maxlength="6" placeholder=${t('ec_code')} value=${code} onInput=${(e) => setCode(e.target.value.replace(/\D/g, ''))} />
+      <button class="btn" disabled=${busy || code.length !== 6} onClick=${ok}>${t('ec_ok')}</button></div>
+    <div class="row gap wrap small"><button class="link" onClick=${again}>${t('ec_again')}</button><span class="muted">${t('ec_spam')}</span></div></div>`;
+}
+
 /** A bug report or an idea straight to the creator. */
 function FeedbackForm() {
   const [kind, setKind] = useState('bug');
@@ -860,7 +879,7 @@ function App() {
       ${s.profile && html`<a class="me" href="#/profile"><${Avatar} id=${s.profile.id} v=${s.profile.avatarVersion} name=${s.profile.displayName || s.profile.email} size=${34} />
         <div><b>${s.profile.displayName || s.profile.email}</b><span class="muted small">${t('level', s.profile.level)}</span></div></a>`}
     </nav>
-    <main>${page}</main>
+    <main><${EmailConfirm} />${page}</main>
     <nav class="tabs">
       ${TABS_MOBILE.map(([k, icon, label]) => html`<a class=${`tab${tabOn(k) ? ' on' : ''}`} href=${`#/${k}`} onClick=${() => haptic('light')}><span>${icon}${k === 'more' && s.unread + s.unreadMessages > 0 ? html`<b class="count">${s.unread + s.unreadMessages}</b>` : ''}</span><small>${t(label)}</small></a>`)}
     </nav>

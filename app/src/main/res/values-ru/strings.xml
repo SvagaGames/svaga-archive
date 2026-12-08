@@ -1482,4 +1482,13 @@
     <string name="pmap_path_hint">Поколения консолей, через которые ты прошёл, — от самого старого к новому.</string>
     <string name="pmap_gen">%1$d-е поколение</string>
     <string name="pmap_gen_row">%1$d игр · пройдено %2$d</string>
+    <string name="ec_title">Подтвердите почту</string>
+    <string name="ec_text">Мы отправили код на %1$s. Введите его, чтобы подтвердить, что почта ваша.</string>
+    <string name="ec_code">Код из письма</string>
+    <string name="ec_ok">Подтвердить</string>
+    <string name="ec_again">Ещё раз</string>
+    <string name="ec_sent">Новый код отправлен</string>
+    <string name="ec_done">Почта подтверждена</string>
+    <string name="ec_spam">Письма нет? Проверьте папку «Спам».</string>
+    <string name="ec_wait">Новый код можно запросить через минуту</string>
 </resources>

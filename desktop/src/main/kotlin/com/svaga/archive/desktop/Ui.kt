@@ -216,6 +216,8 @@ fun errorText(e: Throwable): String = when ((e as? ApiException)?.code) {
     "email_taken" -> L.t("err_taken")
     "weak_password", "invalid_password" -> L.t("err_password")
     "banned" -> L.t("err_banned")
+    "too_soon" -> L.a("ec_wait")
+    "invalid_code" -> L.a("err_reset_code")
     null -> L.t("err_generic", e.message ?: e::class.simpleName ?: "?")
     else -> L.t("err_generic", (e as ApiException).code)
 }

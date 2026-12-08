@@ -128,6 +128,8 @@ export const api = {
 
   // ---- profile ----
   me: () => call('GET', '/v1/me'),
+  emailSendCode: () => call('POST', '/v1/me/email/send-code', {}),
+  emailConfirm: (code) => call('POST', '/v1/me/email/confirm', { code }),
   achievements: () => call('GET', '/v1/me/achievements'),
   rename: (name) => call('PATCH', '/v1/me', { displayName: name }),
   uploadAvatar: (blob) => call('PUT', '/v1/me/avatar', blob),

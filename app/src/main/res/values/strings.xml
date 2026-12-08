@@ -1474,4 +1474,13 @@
     <string name="pmap_path_hint">Console generations you played through, from the oldest to the newest.</string>
     <string name="pmap_gen">Generation %1$d</string>
     <string name="pmap_gen_row">%1$d games · completed %2$d</string>
+    <string name="ec_title">Confirm your e-mail</string>
+    <string name="ec_text">We sent a code to %1$s. Enter it to confirm the address is yours.</string>
+    <string name="ec_code">Code from the letter</string>
+    <string name="ec_ok">Confirm</string>
+    <string name="ec_again">Send again</string>
+    <string name="ec_sent">A new code is sent</string>
+    <string name="ec_done">E-mail confirmed</string>
+    <string name="ec_spam">No letter? Check the Spam folder.</string>
+    <string name="ec_wait">You can ask for a new code in a minute</string>
 </resources>

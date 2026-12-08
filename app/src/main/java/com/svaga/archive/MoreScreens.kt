@@ -87,6 +87,7 @@ fun SettingsScreen(vm: AppViewModel, nav: Nav) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) vm.uploadAvatar(uri) }
     ScreenScaffold(stringResource(R.string.settings_title), nav, subtitle = stringResource(R.string.settings_subtitle)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            EmailConfirmCard(vm)
             Label(stringResource(R.string.profile_account))
             SvCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp), padding = 0.dp) {
                 SettingRow(Icons.Filled.Person, stringResource(R.string.profile_nick), subtitle = vm.displayName.ifBlank { vm.email }, onClick = { nameDialog = true })
@@ -293,6 +294,26 @@ fun SettingsScreen(vm: AppViewModel, nav: Nav) {
     if (deleteDialog) DeleteAccountDialog(vm) { deleteDialog = false }
     if (logoutDialog) {
         ConfirmDialog(stringResource(R.string.logout), vm.email, { logoutDialog = false; vm.logout() }, { logoutDialog = false }, confirmText = stringResource(R.string.logout))
+    }
+}
+
+/** Until the account's e-mail is confirmed with the code from the letter. */
+@Composable
+fun EmailConfirmCard(vm: AppViewModel) {
+    if (!vm.emailUnconfirmed) return
+    var code by remember { mutableStateOf("") }
+    SvCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), border = Amber) {
+        Body(stringResource(R.string.ec_title), weight = FontWeight.Bold)
+        Caption(stringResource(R.string.ec_text, vm.email), Modifier.padding(top = 4.dp), maxLines = 4)
+        Spacer(Modifier.height(10.dp))
+        SvField(code, { v -> code = v.filter { it.isDigit() }.take(6) }, stringResource(R.string.ec_code),
+            keyboard = androidx.compose.ui.text.input.KeyboardType.Number)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SvButton(stringResource(R.string.ec_again), { vm.resendEmailCode() }, Modifier.weight(1f), kind = BtnKind.Secondary)
+            SvButton(stringResource(R.string.ec_ok), { vm.confirmEmail(code) }, Modifier.weight(1f), enabled = code.length == 6 && !vm.emailBusy)
+        }
+        Caption(stringResource(R.string.ec_spam), Modifier.padding(top = 8.dp), maxLines = 2)
     }
 }
 

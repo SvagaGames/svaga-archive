@@ -74,6 +74,7 @@ fun LibraryScreen(vm: AppViewModel, nav: Nav, status: String, onStatus: (String)
                 if (query.isNotEmpty()) IconBtn(Icons.Filled.Close, { query = "" }, size = 32.dp, filled = false, tint = Muted)
             })
         }
+        EmailConfirmCard(vm)
         Spacer(Modifier.height(8.dp))
         ChipRow {
             LIB_KEYS.forEach { key ->

@@ -294,3 +294,36 @@ fun FeedbackCard(app: AppState) {
         }, enabled = !busy && text.trim().length >= 5)
     }
 }
+
+
+/** Until the account's e-mail is confirmed with the code from the letter. */
+@Composable
+fun EmailConfirmBar(app: AppState) {
+    val p = app.profile ?: return
+    if (p.emailVerified || !p.mailOn) return
+    val scope = rememberCoroutineScope()
+    var code by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    Card(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp), border = Amber) {
+        Body(L.a("ec_title"), weight = FontWeight.Bold)
+        Caption(L.a("ec_text", p.email))
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Field(code, { v -> code = v.filter { it.isDigit() }.take(6) }, L.a("ec_code"), Modifier.width(220.dp))
+            SvButton(L.a("ec_ok"), {
+                busy = true
+                scope.launch {
+                    try {
+                        app.api.emailConfirm(code)
+                        app.toast = L.a("ec_done")
+                        app.profile = app.api.me()
+                    } catch (e: Exception) { app.toast = errorText(e) } finally { busy = false }
+                }
+            }, enabled = !busy && code.length == 6)
+            SvButton(L.a("ec_again"), {
+                scope.launch { try { app.api.emailSendCode(); app.toast = L.a("ec_sent") } catch (e: Exception) { app.toast = errorText(e) } }
+            }, kind = BtnKind.Secondary)
+        }
+        Caption(L.a("ec_spam"))
+    }
+}

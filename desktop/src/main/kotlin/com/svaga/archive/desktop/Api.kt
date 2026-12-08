@@ -52,7 +52,8 @@ data class Identity(val provider: String, val name: String?, val email: String?)
 data class Identities(val hasPassword: Boolean, val items: List<Identity>)
 
 data class Platform(val id: Int, val name: String, val short: String, val logo: String?, val games: Int?)
-data class Profile(val id: String, val email: String, val displayName: String, val avatarVersion: Int, val role: String, val sp: Int, val level: Int)
+data class Profile(val id: String, val email: String, val displayName: String, val avatarVersion: Int, val role: String, val sp: Int, val level: Int,
+    val emailVerified: Boolean = true, val mailOn: Boolean = false)
 data class AchTier(val tier: Int, val goal: Int, val sp: Int, val unlockedAt: String?)
 data class AchItem(
     val code: String, val category: String, val secret: Boolean, val hidden: Boolean, val tier: Int, val tiers: List<AchTier>,
@@ -364,8 +365,11 @@ class Api {
     suspend fun me(): Profile = io {
         val o = call("GET", "/v1/me")
         Profile(o.optString("id"), o.optString("email"), o.str("displayName") ?: "", o.optInt("avatarVersion"), o.optString("role", "user"),
-            o.optInt("sp"), o.optInt("level", 1))
+            o.optInt("sp"), o.optInt("level", 1), o.optBoolean("emailVerified", true), o.optBoolean("mailOn", false))
     }
+
+    suspend fun emailSendCode() = io { call("POST", "/v1/me/email/send-code", JSONObject()) }
+    suspend fun emailConfirm(code: String) = io { call("POST", "/v1/me/email/confirm", JSONObject().put("code", code)) }
 
     suspend fun achievements(): Achievements = io {
         val o = call("GET", "/v1/me/achievements")

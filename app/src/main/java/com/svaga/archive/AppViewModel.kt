@@ -932,6 +932,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "invalid_dates" -> R.string.err_dates
             "invalid_hours" -> R.string.err_hours
             "too_short" -> R.string.fb_too_short
+            "too_soon" -> R.string.ec_wait
             else -> when {
                 e.http == 429 -> R.string.err_too_many
                 e.http >= 500 -> R.string.err_server
@@ -1526,11 +1527,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---------- e-mail confirmation ----------
+    var emailUnconfirmed by mutableStateOf(false)
+        private set
+    var emailBusy by mutableStateOf(false)
+        private set
+
+    fun confirmEmail(code: String) {
+        if (emailBusy) return
+        emailBusy = true
+        viewModelScope.launch {
+            try {
+                api.emailConfirm(code.trim())
+                emailUnconfirmed = false
+                showNotice(R.string.ec_done)
+                loadProfile()
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { showNotice(errorRes(e)) } finally { emailBusy = false }
+        }
+    }
+
+    fun resendEmailCode() {
+        viewModelScope.launch {
+            try { api.emailSendCode(); showNotice(R.string.ec_sent) }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { showNotice(errorRes(e)) }
+        }
+    }
+
     // ---------- profile ----------
     fun loadProfile() {
         viewModelScope.launch {
             try {
                 val p = api.me()
+                emailUnconfirmed = !p.emailVerified && p.mailOn
                 store.userId = p.id
                 store.createdAt = p.createdAt
                 store.avatarVersion = p.avatarVersion

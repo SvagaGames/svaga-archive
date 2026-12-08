@@ -126,7 +126,9 @@ private fun Root(app: AppState) {
         } else {
             Row(Modifier.fillMaxSize()) {
                 Sidebar(app)
-                Box(Modifier.weight(1f).fillMaxHeight()) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    EmailConfirmBar(app)
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (val s = app.current) {
                         Screen.Catalog -> CatalogScreen(app)
                         Screen.Library -> LibraryScreen(app)
@@ -156,6 +158,7 @@ private fun Root(app: AppState) {
                         Screen.Integrations -> IntegrationsScreen(app)
                         Screen.Flair -> FlairScreen(app)
                         Screen.Creator -> CreatorScreen(app)
+                    }
                     }
                 }
             }

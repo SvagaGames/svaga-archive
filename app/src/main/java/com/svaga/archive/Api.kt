@@ -79,6 +79,8 @@ data class Profile(
     val level: Int = 1,
     val featured: List<String> = emptyList(),
     val notifyComeback: Boolean = true,
+    val emailVerified: Boolean = true,
+    val mailOn: Boolean = false,
 )
 
 data class AchTier(val tier: Int, val goal: Int, val sp: Int, val unlockedAt: String?)
@@ -1042,8 +1044,13 @@ class ApiClient(private val store: TokenStore) {
             level = o.optInt("level", 1),
             featured = o.optJSONArray("featured")?.strings() ?: emptyList(),
             notifyComeback = o.optBoolean("notifyComeback", true),
+            emailVerified = o.optBoolean("emailVerified", true),
+            mailOn = o.optBoolean("mailOn", false),
         )
     }
+
+    suspend fun emailSendCode() = io { call("POST", "/v1/me/email/send-code", JSONObject()) }
+    suspend fun emailConfirm(code: String) = io { call("POST", "/v1/me/email/confirm", JSONObject().put("code", code)) }
 
     suspend fun updateName(name: String): String? = io {
         call("PATCH", "/v1/me", JSONObject().put("displayName", name)).str("displayName")

@@ -100,6 +100,8 @@ const T = {
     approve_ask: 'Подтвердить вход в Svaga Archive на другом устройстве (код %1$s)? Подтверждай, только если вход начал ты сам.',
     messages: 'Сообщения', news: 'Новости', flair: 'Оформление', integrations: 'Steam и RA', creator: 'Панель создателя', moderation: 'Модерация',
     share: 'Поделиться', list_share_text: '«%1$s» — подборка игр в Svaga Archive:', link_copied: 'Ссылка скопирована',
+    ec_title: 'Подтвердите почту', ec_text: 'Мы отправили код на %s. Введите его, чтобы подтвердить, что почта ваша.', ec_code: 'Код из письма', ec_ok: 'Подтвердить',
+    ec_again: 'Отправить код ещё раз', ec_sent: 'Новый код отправлен', ec_done: 'Почта подтверждена', ec_spam: 'Письма нет? Проверьте папку «Спам».', ec_wait: 'Новый код можно запросить через минуту',
     fb_title: 'Ошибка или идея', fb_hint: 'Нашли ошибку или есть идея? Напишите — создатель читает каждое сообщение.', fb_bug: 'Ошибка', fb_idea: 'Идея', fb_other: 'Другое',
     fb_text: 'Что случилось или что хотите предложить', fb_log: 'Приложить журнал ошибок приложения', fb_send: 'Отправить', fb_sent: 'Спасибо! Сообщение отправлено.',
     fb_tab: 'Отзывы', fb_empty: 'Новых отзывов нет', fb_new: 'Новые', fb_planned: 'В планах', fb_done: 'Сделано', fb_rejected: 'Отклонено', fb_show_log: 'Журнал', fb_guest: 'без входа',
@@ -177,6 +179,8 @@ const T = {
     approve_ask: 'Confirm signing in to Svaga Archive on another device (code %1$s)? Confirm only if you started it yourself.',
     messages: 'Messages', news: 'News', flair: 'Profile look', integrations: 'Steam and RA', creator: 'Creator panel', moderation: 'Moderation',
     share: 'Share', list_share_text: '“%1$s” — a game list in Svaga Archive:', link_copied: 'Link copied',
+    ec_title: 'Confirm your e-mail', ec_text: 'We sent a code to %s. Enter it to confirm the address is yours.', ec_code: 'Code from the letter', ec_ok: 'Confirm',
+    ec_again: 'Send the code again', ec_sent: 'A new code is sent', ec_done: 'E-mail confirmed', ec_spam: 'No letter? Check the Spam folder.', ec_wait: 'You can ask for a new code in a minute',
     fb_title: 'Bug or idea', fb_hint: 'Found a bug or have an idea? Write it here — the creator reads every message.', fb_bug: 'Bug', fb_idea: 'Idea', fb_other: 'Other',
     fb_text: 'What happened or what you suggest', fb_log: 'Attach the app error log', fb_send: 'Send', fb_sent: 'Thank you! The message is sent.',
     fb_tab: 'Feedback', fb_empty: 'No new feedback', fb_new: 'New', fb_planned: 'Planned', fb_done: 'Done', fb_rejected: 'Rejected', fb_show_log: 'Log', fb_guest: 'not signed in',
@@ -239,6 +243,7 @@ export function errorText(e) {
     case 'invalid_code': return t('approve_bad');
     case 'steam_not_configured': return a('err_steam_off');
     case 'last_method': return a('err_last_method');
+    case 'too_soon': return t('ec_wait');
     default: return t('err_generic', e?.code || e?.message || '?');
   }
 }
