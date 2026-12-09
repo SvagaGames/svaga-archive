@@ -211,22 +211,8 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
                     AboutBlock(vm, game)
                 }
 
-                // ---------- screenshots ----------
-                if (game.screenshots.isNotEmpty()) {
-                    SectionHeader(stringResource(R.string.section_screens), Modifier.padding(top = 10.dp))
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(game.screenshots) { url ->
-                            AsyncImage(
-                                model = url,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.width(280.dp).aspectRatio(16f / 9f).clip(CardShape).background(Panel2),
-                            )
-                        }
-                    }
-                }
-
-                TrailersBlock(game)
+                // ---------- trailers and screenshots ----------
+                GameMediaRow(game)
                 SpeedrunBlock(vm, id)
 
                 // ---------- release reminder (games that are not out yet) ----------

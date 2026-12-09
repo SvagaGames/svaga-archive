@@ -29,29 +29,31 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 
 /** Trailers and gameplay videos: YouTube thumbnails; a tap opens the video in YouTube or the browser. */
+/** One row: trailers first (tap opens YouTube), then the screenshots. */
 @Composable
-fun TrailersBlock(game: Game) {
-    if (game.videos.isEmpty()) return
+fun GameMediaRow(game: Game) {
+    if (game.videos.isEmpty() && game.screenshots.isEmpty()) return
     val ctx = LocalContext.current
-    SectionHeader(stringResource(R.string.section_trailers), Modifier.padding(top = 10.dp))
+    SectionHeader(stringResource(R.string.section_media), Modifier.padding(top = 10.dp))
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(game.videos, key = { it.id }) { v ->
-            Column(Modifier.width(260.dp).clickable {
+        items(game.videos, key = { "v" + it.id }) { v ->
+            Box(Modifier.width(280.dp).aspectRatio(16f / 9f).clip(CardShape).background(Panel2).clickable {
                 runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=${v.id}"))) }
-            }) {
-                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(CardShape).background(Panel2), contentAlignment = Alignment.Center) {
-                    AsyncImage(
-                        model = "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg", contentDescription = v.name,
-                        contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
-                    )
-                    Box(Modifier.size(48.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(30.dp))
-                    }
-                }
-                if (v.name.isNotBlank()) {
-                    Text(v.name, color = Ink, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            }, contentAlignment = Alignment.Center) {
+                AsyncImage(
+                    model = "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg", contentDescription = v.name,
+                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                )
+                Box(Modifier.size(48.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(30.dp))
                 }
             }
+        }
+        items(game.screenshots) { url ->
+            AsyncImage(
+                model = url, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.width(280.dp).aspectRatio(16f / 9f).clip(CardShape).background(Panel2),
+            )
         }
     }
 }
