@@ -65,6 +65,9 @@ private val Bulbs = listOf(Color(0xFFFF5A6A), Color(0xFFFFD36A), Color(0xFF3DDC8
 /** Soft falling snow; a Canvas takes no touches, so everything under it still works. */
 @Composable
 fun Snowfall(modifier: Modifier = Modifier, count: Int = 40) {
+    // battery saver: no endless animation
+    val saver = (LocalContext.current.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode == true
+    if (saver) return
     val flakes = remember { val r = Random(2027); List(count) { floatArrayOf(r.nextFloat(), r.nextFloat(), 0.7f + r.nextFloat() * 1.8f, 0.4f + r.nextFloat() * 0.6f) } }
     val t by rememberInfiniteTransition(label = "snow").animateFloat(0f, 1f, infiniteRepeatable(tween(18000, easing = LinearEasing)), label = "t")
     Canvas(modifier) {
