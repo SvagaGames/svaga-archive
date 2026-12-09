@@ -151,6 +151,7 @@ private fun Root(app: AppState) {
                         Screen.Wheel -> WheelScreen(app)
                         Screen.Year -> YearScreen(app)
                         Screen.Diary -> DiaryScreen(app)
+                        Screen.Holiday -> HolidayScreen(app)
                         Screen.Collection -> CollectionScreen(app)
                         Screen.Lists -> ListsScreen(app)
                         Screen.Notifications -> NotificationsScreen(app)
@@ -165,6 +166,11 @@ private fun Root(app: AppState) {
                     }
                 }
             }
+        }
+        // New Year: a garland along the top and snow (a Canvas takes no clicks)
+        if (Festive.on()) {
+            Garland(Modifier.align(Alignment.TopCenter))
+            if (Festive.snow) Snowfall(Modifier.fillMaxSize())
         }
         app.zoomImage?.let { url ->
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.93f)).clickable { app.zoomImage = null }.padding(24.dp),
@@ -204,6 +210,7 @@ private fun Sidebar(app: AppState) {
         NavItem(Icons.Filled.Casino, L.a("wheel_title"), app.section == Screen.Wheel) { app.go(Screen.Wheel) }
         NavItem(Icons.Filled.BarChart, L.a("year_title"), app.section == Screen.Year) { app.go(Screen.Year) }
         NavItem(Icons.Filled.CheckCircle, L.a("diary_title"), app.section == Screen.Diary) { app.go(Screen.Diary) }
+        if (Festive.calendarOn()) NavItem(Icons.Filled.Celebration, "🎄 " + L.a("ny_title"), app.section == Screen.Holiday) { app.go(Screen.Holiday) }
         NavItem(Icons.Filled.Inventory2, L.a("collection_mine"), app.section == Screen.Collection) { app.go(Screen.Collection) }
         NavItem(Icons.AutoMirrored.Filled.List, L.a("lists_title"), app.section == Screen.Lists) { app.go(Screen.Lists) }
         NavItem(Icons.AutoMirrored.Filled.Chat, L.t("nav_comments"), app.section == Screen.Comments) { app.go(Screen.Comments) }

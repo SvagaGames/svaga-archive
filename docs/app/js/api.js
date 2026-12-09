@@ -1,6 +1,6 @@
 // Svaga Archive web: the same server and account as the Android and Windows apps.
 export const BASE = (localStorage.getItem('svaga.api') || 'https://45-151-106-142.sslip.io:8443').replace(/\/$/, '');
-export const VERSION = '1.0.2';
+export const VERSION = '1.0.3';
 
 export class ApiError extends Error {
   constructor(code, http) { super(code); this.code = code; this.http = http; }
@@ -198,6 +198,8 @@ export const api = {
   quizBoard: (week) => call('GET', `/v1/quiz/leaderboard?period=${week ? 'week' : 'all'}`).then((o) => o.items || []),
   year: (y) => call('GET', `/v1/me/year?year=${y}`),
   diary: (y) => call('GET', `/v1/me/diary?year=${y || 'all'}`),
+  holiday: () => call('GET', '/v1/holiday'),
+  openDoor: (d) => call('POST', `/v1/holiday/doors/${d}`),
   raGame: (id) => call('GET', `/v1/me/ra/games/${id}`),
   collection: () => call('GET', '/v1/me/collection'),
   gameCopies: (id) => call('GET', `/v1/games/${id}/collection`).then((o) => o.items || []),

@@ -1571,4 +1571,16 @@
     <string name="ra_players">Игроков на RetroAchievements: %1$d</string>
     <string name="ra_rarity">есть у %1$s%% игроков</string>
     <string name="ra_locked">ещё не получено</string>
+    <string name="ny_title">Новогодний календарь</string>
+    <string name="ny_subtitle">20 декабря — 8 января</string>
+    <string name="ny_tile">Окошко дня ждёт: подарки SP и новогодние рамки, фоны и значки</string>
+    <string name="ny_soon">Откроется 20 декабря: окошко с подарком каждый день</string>
+    <string name="ny_calendar_hint">Открывай по окошку в день. Пропущенные можно открыть позже, пока календарь идёт. Открыто: %1$d из 20.</string>
+    <string name="ny_collection">Новогодняя коллекция</string>
+    <string name="ny_collection_hint">Рамки, фоны и значки, которые можно получить только в праздники (20.12–14.01). Полученные остаются навсегда.</string>
+    <string name="ny_gift_sp">+%1$d SP к профилю. Открыто окошек: %2$d из 20.</string>
+    <string name="ny_gift_again">Это окошко уже открыто.</string>
+    <string name="ny_decor">🎄 Новогоднее оформление</string>
+    <string name="ny_decor_hint">Гирлянда и снег в приложении — до 14 января</string>
+    <string name="ny_snow">❄️ Снег</string>
 </resources>

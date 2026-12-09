@@ -365,6 +365,7 @@ function noticeText(n) {
       return a(`n_${n.kind}`, name);
     case 'season_bonus': return a('n_season_bonus', p.sp || 0);
     case 'monthly_drop': return a('n_monthly_drop', loc('name'), p.from, p.to);
+    case 'holiday': return loc('text');
     case 'event_achievement': case 'quest_start': return a(`n_${n.kind}`, p.emoji || '', loc('title'));
     case 'message': return (p.count || 1) > 1 ? t('msg_many', name, p.count, p.text || '') : a('n_message', name, p.text || '');
     case 'news': return a('n_news', p.title || '');
@@ -386,6 +387,7 @@ function noticeHref(n) {
     case 'news': return '#/news';
     case 'list_like': return p.listId ? `#/list/${p.listId}` : null;
     case 'comment_like': case 'release': case 'release_soon': case 'anniversary': case 'comeback': return p.gameId ? `#/game/${p.gameId}` : null;
+    case 'holiday': return '#/holiday';
     case 'achievement': case 'level_up': case 'season_bonus': case 'monthly_drop': return '#/achievements';
     case 'season_level': case 'season_start': return '#/season';
     case 'bingo_line': case 'bingo_full': return '#/bingo';

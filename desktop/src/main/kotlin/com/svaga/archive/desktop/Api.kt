@@ -15,7 +15,7 @@ import java.time.Duration
 /** The same server as the Android app: one account, one library. */
 /** SVAGA_API points the app at a test server (used only for checks before a release). */
 val BASE_URL: String = System.getenv("SVAGA_API")?.trimEnd('/') ?: "https://45-151-106-142.sslip.io:8443"
-const val APP_VERSION = "1.0.2"
+const val APP_VERSION = "1.0.3"
 
 val STATUSES = listOf("playing", "backlog", "completed", "dropped", "wont_play")
 
@@ -148,7 +148,10 @@ data class RaAch(val title: String, val description: String, val points: Int, va
 data class RaSummary(val user: String, val avatar: String?, val points: Int, val truePoints: Int, val gamesCount: Int, val beaten: Int,
     val mastered: Int, val games: List<RaGame>, val recent: List<RaAch>, val byConsole: List<RaConsole> = emptyList())
 data class RaState(val configured: Boolean, val linked: Boolean, val summary: RaSummary?)
-data class CosItem(val code: String, val unlocked: Boolean, val progress: Int, val goal: Int, val month: String?, val kind: String?, val name: String?, val emoji: String?)
+data class CosItem(val code: String, val unlocked: Boolean, val progress: Int, val goal: Int, val month: String?, val kind: String?, val name: String?, val emoji: String?, val hint: String? = null)
+data class HolidayDoor(val day: Int, val date: String, val state: String, val emoji: String?, val sp: Int?)
+data class HolidayItem(val name: String, val style: String?, val emoji: String?, val hint: String, val kind: String, val goal: Int)
+data class Holiday(val opened: Int, val doors: List<HolidayDoor>, val stats: Map<String, Int>, val items: List<HolidayItem>)
 data class Cosmetics(val frame: String, val background: String, val badge: String, val frames: List<CosItem>, val backgrounds: List<CosItem>, val badges: List<CosItem>)
 data class ModItem(val kind: String, val id: Long, val body: String, val gameId: Int?, val gameName: String?, val authorId: String,
     val authorName: String, val reports: Int, val reasons: List<String>, val createdAt: String)
@@ -223,6 +226,12 @@ object Store {
     var lang: String
         get() = data.optString("lang", "ru")
         set(v) { data.put("lang", v); save() }
+    var nyDecor: Boolean
+        get() = data.optBoolean("nyDecor", true)
+        set(v) { data.put("nyDecor", v); save() }
+    var nySnow: Boolean
+        get() = data.optBoolean("nySnow", true)
+        set(v) { data.put("nySnow", v); save() }
 
     fun clearSession() {
         listOf("access", "refresh", "userId").forEach { data.remove(it) }
@@ -821,6 +830,26 @@ class Api {
                     if (a.isNull("rarity")) null else a.optDouble("rarity"))
             })
     }
+    suspend fun holiday(): Holiday = io {
+        val o = call("GET", "/v1/holiday")
+        val a = o.optJSONObject("advent") ?: JSONObject()
+        val st = o.optJSONObject("stats")
+        val it0 = o.optJSONObject("items") ?: JSONObject()
+        Holiday(
+            a.optInt("opened"),
+            a.optJSONArray("doors").objects().map { HolidayDoor(it.optInt("day"), it.optString("date"), it.optString("state"), it.str("emoji"), it.intOrNull("sp")) },
+            st?.let { s -> s.keys().asSequence().associateWith { s.optInt(it) } } ?: emptyMap(),
+            listOf("frames", "backgrounds", "badges").flatMap { k ->
+                it0.optJSONArray(k).objects().map { x ->
+                    HolidayItem(x.optString(if (L.ru) "ru" else "en"), x.str("style"), x.str("emoji"), x.optString(if (L.ru) "hintRu" else "hintEn"), x.optString("kind"), x.optInt("goal"))
+                }
+            },
+        )
+    }
+    suspend fun openDoor(day: Int): Pair<Int, String> = io {
+        val o = call("POST", "/v1/holiday/doors/$day")
+        o.optInt("sp") to (o.optString("emoji") + " " + o.optString(if (L.ru) "ru" else "en"))
+    }
     suspend fun diary(year: Int?): Diary = io {
         val o = call("GET", "/v1/me/diary?year=" + (year?.toString() ?: "all"))
         fun stats(k: String) = o.optJSONArray(k).objects().map { DiaryStat(it.intOrNull("id"), it.optString("name"), it.optInt("count"), if (it.isNull("avgRating")) null else it.optDouble("avgRating"), it.intOrNull("gameId")) }
@@ -844,7 +873,7 @@ class Api {
         fun items(a: JSONArray?) = a.objects().map {
             val m = it.optJSONObject("meta")
             CosItem(it.optString("code"), it.optBoolean("unlocked"), it.optInt("progress"), it.optInt("goal"), m?.str("month"), it.str("kind"),
-                m?.let { x -> x.str(if (L.ru) "ru" else "en") ?: x.str("ru") }, m?.str("emoji"))
+                m?.let { x -> x.str(if (L.ru) "ru" else "en") ?: x.str("ru") }, m?.str("emoji"), m?.str(if (L.ru) "hintRu" else "hintEn"))
         }
         Cosmetics(o.optString("frame", "none"), o.optString("background", "none"), o.optString("badge", "none").ifBlank { "none" },
             items(o.optJSONArray("frames")), items(o.optJSONArray("backgrounds")), items(o.optJSONArray("badges")))

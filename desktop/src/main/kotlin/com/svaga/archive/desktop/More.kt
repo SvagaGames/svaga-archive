@@ -428,6 +428,7 @@ fun noticeText(n: Notice): String {
         "friend_request", "friend_accepted", "friend_declined", "invite_joined", "comment_like", "release", "release_soon" -> L.a("n_${n.kind}", name)
         "season_bonus" -> L.a("n_season_bonus", p.optInt("sp"))
         "monthly_drop" -> L.a("n_monthly_drop", loc("name"), p.optInt("from"), p.optInt("to"))
+        "holiday" -> loc("text")
         "event_achievement", "quest_start" -> L.a("n_${n.kind}", p.optString("emoji"), loc("title"))
         "message" -> if (p.optInt("count", 1) > 1) L.t("msg_many", name, p.optInt("count"), p.optString("text")) else L.a("n_message", name, p.optString("text"))
         "news" -> L.a("n_news", p.optString("title"))
@@ -451,6 +452,7 @@ fun noticeTarget(n: Notice): Screen? {
         "news" -> Screen.News
         "list_like" -> p.optLong("listId", 0L).takeIf { it > 0 }?.let { Screen.ListPage(it) }
         "comment_like", "release", "release_soon", "anniversary", "comeback" -> p.optInt("gameId", 0).takeIf { it > 0 }?.let { Screen.GamePage(it) }
+        "holiday" -> Screen.Holiday
         "achievement", "level_up", "season_bonus", "monthly_drop" -> Screen.Achievements
         "season_level", "season_start" -> Screen.Season
         "bingo_line", "bingo_full" -> Screen.Bingo

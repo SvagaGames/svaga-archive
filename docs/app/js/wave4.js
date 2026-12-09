@@ -225,9 +225,9 @@ export function Flair() {
     <h1>${a('flair_title')}</h1><p class="muted small">${a('flair_subtitle')}</p>
     <div class="chips">${['flair_frames', 'flair_backgrounds', 'flair_badges'].map((k, i) => html`<${Chip} label=${a(k)} on=${tab === i} onClick=${() => setTab(i)} />`)}</div>
     <div class="flair">${items.map((c) => html`<button class=${`fl${c.code === current ? ' on' : ''}${c.unlocked ? '' : ' locked'}`} onClick=${() => pick(c)}>
-      <div class=${`fl-pic t${tab}${c.code !== 'none' ? ' ring' : ''}`}>${!c.unlocked ? '🔒' : tab === 2 ? (c.meta?.emoji || BADGES[c.code] || '🏅') : p && html`<${Avatar} id=${p.id} v=${p.avatarVersion} name=${p.displayName || p.email} size=${50} />`}</div>
+      <div class=${`fl-pic t${tab}${c.code !== 'none' ? ' ring' : ''}${c.meta?.style ? ` st-${c.meta.style}` : ''}`} style=${c.meta?.colors && tab < 2 ? `--c1:${c.meta.colors[0]};--c2:${c.meta.colors[1] || c.meta.colors[0]};--c3:${c.meta.colors[2] || c.meta.colors[0]}` : ''}>${!c.unlocked ? '🔒' : tab === 2 ? (c.meta?.emoji || BADGES[c.code] || '🏅') : p && html`<${Avatar} id=${p.id} v=${p.avatarVersion} name=${p.displayName || p.email} size=${50} />`}</div>
       <b class="small">${name(c)}</b>
-      ${!c.unlocked && html`<span class="muted small">${UNLOCK[c.kind] ? a(UNLOCK[c.kind], c.goal) : ''}</span>${c.goal > 0 && html`<${Progress} value=${c.progress / c.goal} />`}`}
+      ${!c.unlocked && html`<span class="muted small">${UNLOCK[c.kind] ? a(UNLOCK[c.kind], c.goal) : (c.meta?.[ru() ? 'hintRu' : 'hintEn'] || '')}</span>${c.goal > 0 && html`<${Progress} value=${c.progress / c.goal} />`}`}
     </button>`)}</div>
   </div>`;
 }
@@ -566,5 +566,60 @@ export function DeleteGame({ id }) {
       : html`<p class="red small">${t('cr_delete_q')}</p><div class="row gap"><button class="btn danger" onClick=${async () => {
         try { await api.deleteGame(id); toast(t('cr_deleted')); back(); } catch (e) { toast(errorText(e)); }
       }}>${t('cr_delete_game')}</button><button class="btn sec" onClick=${() => setAsk(false)}>${t('cancel')}</button></div>`}
+  </div>`;
+}
+
+// =============================== New Year 2027 ===============================
+const ny = (d) => new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+export const festiveSeason = () => { const d = ny(); return d >= '2026-12-15' && d <= '2027-01-14'; };
+const pref = (k) => { try { return localStorage.getItem(k) !== '0'; } catch { return true; } };
+const setPref = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* private mode */ } };
+
+/** The garland along the top and the snow, from 15 December to 14 January (both can be turned off). */
+export function Festive() {
+  const [, setN] = useState(0);
+  useEffect(() => { const f = () => setN((x) => x + 1); window.addEventListener('svaga-festive', f); return () => window.removeEventListener('svaga-festive', f); }, []);
+  if (!festiveSeason() || !pref('svaga.ny_decor')) return null;
+  const flakes = Array.from({ length: 36 }, (_, i) => i);
+  return html`<div class="festive" aria-hidden="true">
+    <div class="garland">${Array.from({ length: 40 }, (_, i) => html`<i class=${`b${i % 5}`}></i>`)}</div>
+    ${pref('svaga.ny_snow') && html`<div class="snow">${flakes.map((i) => html`<i style=${`left:${(i * 37) % 100}%;animation-duration:${9 + (i % 7) * 2}s;animation-delay:-${(i * 1.7) % 14}s;width:${3 + (i % 4)}px;height:${3 + (i % 4)}px;opacity:${0.35 + (i % 5) * 0.12}`}></i>`)}</div>`}
+  </div>`;
+}
+
+function FestiveSwitches() {
+  const [, setN] = useState(0);
+  if (!festiveSeason()) return null;
+  const flip = (k) => { setPref(k, !pref(k)); setN((x) => x + 1); window.dispatchEvent(new Event('svaga-festive')); };
+  return html`<div class="card col">
+    <label class="check"><input type="checkbox" checked=${pref('svaga.ny_decor')} onChange=${() => flip('svaga.ny_decor')} /> 🎄 ${t('ny_decor')}</label>
+    ${pref('svaga.ny_decor') && html`<label class="check"><input type="checkbox" checked=${pref('svaga.ny_snow')} onChange=${() => flip('svaga.ny_snow')} /> ❄️ ${t('ny_snow')}</label>`}
+  </div>`;
+}
+
+export function Holiday() {
+  const [n, setN] = useState(0);
+  const [h, err, retry] = useLoad(() => api.holiday(), [n]);
+  const open = async (d) => {
+    try { const g = await api.openDoor(d.day); toast(`${g.emoji} ${ru() ? g.ru : g.en} · ${t('ny_gift', g.sp)}`); setN(n + 1); } catch (e) { toast(errorText(e)); }
+  };
+  const iconOf = (x) => x.emoji || ({ garland: '💡', snowcap: '❄️', snow: '🌨️', fireworks: '🎆' })[x.style] || '🎁';
+  return html`<div class="page narrow">
+    <div class="head"><h1>🎄 ${t('holiday')}</h1></div>
+    <p class="muted small">${t('ny_sub')}</p>
+    ${!h ? (err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`) : html`
+      <p class="small">${t('ny_opened', h.advent.opened)}</p>
+      <div class="doors">${h.advent.doors.map((d) => html`<button class=${`door ${d.state}`} disabled=${!(d.state === 'today' || d.state === 'late')} onClick=${() => open(d)}>
+        <span class="e">${d.state === 'opened' ? (d.emoji || '🎁') : d.state === 'locked' || d.state === 'missed' ? (d.emoji || '🔒') : '🎁'}</span>
+        <b>${d.day}</b><span class="muted small">${d.date.slice(8)}.${d.date.slice(5, 7)}</span>${d.sp ? html`<span class="green small">+${d.sp} SP</span>` : ''}</button>`)}</div>
+      <h3>${t('ny_coll')}</h3><p class="muted small">${t('ny_coll_hint')}</p>
+      <div class="list">${[...h.items.frames, ...h.items.backgrounds, ...h.items.badges].map((x) => {
+        const have = Math.min(h.stats?.[x.kind] || 0, x.goal);
+        return html`<a class="lrow" href="#/flair"><span style="font-size:26px">${iconOf(x)}</span>
+          <span class="grow"><b class="small">${ru() ? x.ru : x.en}</b><br /><span class="muted small">${ru() ? x.hintRu : x.hintEn}</span>
+          <${Progress} value=${have / x.goal} color=${have >= x.goal ? 'var(--green)' : 'var(--cyan)'} /></span>
+          <span class="muted small">${have >= x.goal ? '✅' : `${have}/${x.goal}`}</span></a>`;
+      })}</div>
+      <${FestiveSwitches} />`}
   </div>`;
 }

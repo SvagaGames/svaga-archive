@@ -7,7 +7,7 @@ import {
 import { Spinner, ErrorBox, Empty, Chip, Cover, Avatar, GameTile, Progress } from './ui.js';
 import { Season, Bingo, Events, Quest, Predict, Friends, User } from './wave2.js';
 import { Quiz, Wheel, Year, Collection, Lists, ListPage, AllComments, GameComments, GameExtras, Notifications, pollUnread } from './wave3.js';
-import { Messages, News, Flair, Integrations, Creator, DeleteGame, Diary } from './wave4.js';
+import { Messages, News, Flair, Integrations, Creator, DeleteGame, Diary, Holiday, Festive, festiveSeason } from './wave4.js';
 import { isStaff, isCreator, errLog } from './core.js';
 import { SeriesBlock, SeriesPage, PlatformMap } from './series.js';
 import { inTg, initData, tgUser, pending, setupTelegram, syncBackButton, haptic, askWriteAccess, confirmTg } from './tg.js';
@@ -812,6 +812,7 @@ const NAV = [
   ['wheel', '🎲', 'wheel'],
   ['year', '📊', 'year'],
   ['diary', '📔', 'diary'],
+  ['holiday', '🎄', 'holiday'],
   ['collection', '📦', 'collection'],
   ['lists', '📝', 'lists'],
   ['comments', '💬', 'comments'],
@@ -823,7 +824,7 @@ const NAV = [
   ['creator', '🛡️', 'creator'],
   ['settings', '⚙️', 'settings'],
 ];
-const navVisible = ([k]) => k !== 'creator' || isStaff();
+const navVisible = ([k]) => (k !== 'creator' || isStaff()) && (k !== 'holiday' || festiveSeason());
 const navLabel = (k, label) => (k === 'creator' && !isCreator() ? t('moderation') : t(label));
 // bottom tabs on phones
 const TABS_MOBILE = [['library', '📚', 'library'], ['catalog', '🔍', 'catalog'], ['events', '🎉', 'events'], ['profile', '👤', 'profile'], ['more', '☰', 'more']];
@@ -883,6 +884,7 @@ function App() {
     case 'wheel': page = html`<${Wheel} />`; break;
     case 'year': page = html`<${Year} />`; break;
     case 'diary': page = html`<${Diary} />`; break;
+    case 'holiday': page = html`<${Holiday} />`; break;
     case 'collection': page = html`<${Collection} />`; break;
     case 'lists': page = html`<${Lists} />`; break;
     case 'series': page = html`<${SeriesPage} key=${route.arg} id=${route.arg} />`; break;
@@ -911,6 +913,7 @@ function App() {
       ${TABS_MOBILE.map(([k, icon, label]) => html`<a class=${`tab${tabOn(k) ? ' on' : ''}`} href=${`#/${k}`} onClick=${() => haptic('light')}><span>${icon}${k === 'more' && s.unread + s.unreadMessages > 0 ? html`<b class="count">${s.unread + s.unreadMessages}</b>` : ''}</span><small>${t(label)}</small></a>`)}
     </nav>
     ${s.toast && html`<div class="toast">${s.toast}</div>`}
+    <${Festive} />
   </div>`;
 }
 

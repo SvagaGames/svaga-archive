@@ -60,7 +60,7 @@ private fun unlockHint(c: CosItem): String {
         "shelf" to "unlock_shelf", "creator" to "unlock_creator", "seasonLevel" to "unlock_season", "lists" to "unlock_lists", "early" to "unlock_early",
         "inviteLinks" to "unlock_invite_links", "activeDays" to "unlock_active_days", "monthDays" to "unlock_month_days", "invites" to "unlock_invites",
     )
-    val key = map[c.kind] ?: return ""
+    val key = map[c.kind] ?: return c.hint ?: ""
     return if (L.a(key).contains("%")) L.a(key, c.goal) else L.a(key)
 }
 

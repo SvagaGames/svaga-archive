@@ -120,6 +120,31 @@ internal fun DrawScope.drawDynFrame(d: DynItem, spin: Float, pulse: Float) {
                 drawCircle(cols[i % (cols.size - 1)].copy(alpha = 0.6f + 0.4f * pulse), w * 0.34f, Offset(center.x + (r * cos(a)).toFloat(), center.y + (r * sin(a)).toFloat()))
             }
         }
+        // New Year: a wire with blinking bulbs
+        "garland" -> {
+            ring(Brush.sweepGradient(listOf(Color(0xFF1F5A35), Color(0xFF2E7D4A), Color(0xFF1F5A35))), w * 0.7f)
+            val n = 14
+            val base = d.colors.ifEmpty { listOf(Color.Red, Color.Yellow, Color.Green) }
+            for (i in 0 until n) {
+                val a = Math.toRadians(i * 360.0 / n + spin / 6)
+                val r = size.minDimension / 2 - w * 0.35f
+                val on = if (i % 2 == 0) pulse else 1f - pulse
+                val p = Offset(center.x + (r * cos(a)).toFloat(), center.y + (r * sin(a)).toFloat())
+                val c = base[i % base.size]
+                drawCircle(c.copy(alpha = 0.25f * on), w * 0.9f, p)
+                drawCircle(c.copy(alpha = 0.55f + 0.45f * on), w * 0.42f, p)
+            }
+        }
+        // New Year: an icy ring with snow lying on top
+        "snowcap" -> {
+            rotate(spin / 3) { ring(Brush.sweepGradient(cols), w * 1.2f) }
+            val r = size.minDimension / 2 - w * 0.6f
+            drawArc(Color.White, 200f, 140f, false, Offset(center.x - r, center.y - r), androidx.compose.ui.geometry.Size(r * 2, r * 2), style = Stroke(w * 2.2f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            for (k in listOf(-40, -10, 25)) {
+                val a = Math.toRadians(270.0 + k)
+                drawCircle(Color.White, w * 0.55f, Offset(center.x + ((r + w * 0.3f) * cos(a)).toFloat(), center.y + ((r + w * 1.3f) * sin(a)).toFloat()))
+            }
+        }
         "double" -> {
             rotate(spin) { ring(Brush.sweepGradient(cols), w * 1.2f) }
             rotate(-spin) { ring(Brush.sweepGradient(cols.reversed()), w * 0.55f, inset = w * 1.5f) }
@@ -141,6 +166,31 @@ internal fun DrawScope.drawDynBg(d: DynItem) {
             val r = Random(d.code.hashCode())
             repeat(50) {
                 drawCircle(Color.White.copy(alpha = 0.3f + r.nextFloat() * 0.6f), 0.8f + r.nextFloat() * 1.6f, Offset(r.nextFloat() * size.width, r.nextFloat() * size.height * 0.7f))
+            }
+        }
+        // New Year: a night sky with snow and a drift at the bottom
+        "snow" -> {
+            drawRect(Brush.verticalGradient(listOf(Color(0xFF1B3A6B).copy(alpha = 0.75f), c2.copy(alpha = 0.25f), fade)))
+            val r = Random(2027)
+            repeat(70) {
+                drawCircle(Color.White.copy(alpha = 0.35f + r.nextFloat() * 0.6f), 1.2f + r.nextFloat() * 2.4f, Offset(r.nextFloat() * size.width, r.nextFloat() * size.height * 0.8f))
+            }
+            drawOval(Color.White.copy(alpha = 0.18f), Offset(-size.width * 0.2f, size.height * 0.78f), androidx.compose.ui.geometry.Size(size.width * 0.9f, size.height * 0.5f))
+            drawOval(Color.White.copy(alpha = 0.12f), Offset(size.width * 0.45f, size.height * 0.82f), androidx.compose.ui.geometry.Size(size.width * 0.8f, size.height * 0.5f))
+        }
+        // New Year: fireworks over the night
+        "fireworks" -> {
+            drawRect(Brush.verticalGradient(listOf(Color(0xFF140B33).copy(alpha = 0.85f), c2.copy(alpha = 0.25f), fade)))
+            val bursts = listOf(Offset(0.22f, 0.25f) to c0, Offset(0.7f, 0.18f) to c1, Offset(0.52f, 0.45f) to c2, Offset(0.88f, 0.42f) to c0)
+            bursts.forEachIndexed { i, (o, c) ->
+                val p = Offset(size.width * o.x, size.height * o.y)
+                val len = size.minDimension * (0.12f + 0.04f * (i % 2))
+                for (k in 0 until 12) {
+                    val a = Math.toRadians(k * 30.0 + i * 7)
+                    val e = Offset(p.x + (len * cos(a)).toFloat(), p.y + (len * sin(a)).toFloat())
+                    drawLine(c.copy(alpha = 0.7f), Offset(p.x + (len * 0.3f * cos(a)).toFloat(), p.y + (len * 0.3f * sin(a)).toFloat()), e, 2.2f)
+                    drawCircle(c, 2.6f, e)
+                }
             }
         }
         "stripes" -> {

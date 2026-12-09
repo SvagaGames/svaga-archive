@@ -270,6 +270,8 @@ fun HomePlayBlock(vm: AppViewModel, nav: Nav) {
             nav.go(Routes.WHEEL)
         }
     }
+    // New Year: the calendar with a door a day
+    HolidayTile(nav, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
     // December and January: the year in review on the home screen
     if (java.time.LocalDate.now().monthValue in listOf(12, 1)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {

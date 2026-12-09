@@ -45,6 +45,7 @@ import kotlinx.coroutines.delay
 fun App(vm: AppViewModel = viewModel()) {
     val context = LocalContext.current
     var crash by remember { mutableStateOf(CrashLog.read(context)) }
+    LaunchedEffect(Unit) { Festive.load(context) }
     val crashText = crash
     Box(Modifier.fillMaxSize().background(Bg)) {
         Box(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
@@ -68,6 +69,11 @@ fun App(vm: AppViewModel = viewModel()) {
                 )
             }
             vm.longSession?.let { (ses, secs) -> LongSessionDialog(vm, ses, secs) }
+            // New Year: a garland along the top and snow over everything (a Canvas takes no touches)
+            if (Festive.on()) {
+                Garland(Modifier.align(Alignment.TopCenter))
+                if (Festive.snow) Snowfall(Modifier.fillMaxSize())
+            }
             Column(Modifier.align(Alignment.TopCenter).padding(top = 8.dp)) {
                 val t = vm.toast
                 if (t != null) {
@@ -181,6 +187,7 @@ object Routes {
     const val WHEEL = "wheel"
     const val YEAR = "year"
     const val DIARY = "diary"
+    const val HOLIDAY = "holiday"
     const val USER_GAMES = "user_games"
     const val EVENT_ACH = "event_achievements"
     const val QUESTS = "quests"
@@ -285,6 +292,7 @@ fun MainNav(vm: AppViewModel) {
         composable(Routes.WHEEL) { WheelScreen(vm, nav) }
         composable(Routes.YEAR) { YearScreen(vm, nav) }
         composable(Routes.DIARY) { DiaryScreen(vm, nav) }
+        composable(Routes.HOLIDAY) { HolidayScreen(vm, nav) }
         composable(Routes.USER_GAMES) { UserGamesQueueScreen(vm, nav) }
         composable(Routes.EVENT_ACH) { EventAchievementsScreen(vm, nav) }
         composable(Routes.QUESTS) { EventsHubScreen(vm, nav) }

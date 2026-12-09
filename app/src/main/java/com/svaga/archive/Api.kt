@@ -257,7 +257,15 @@ data class NextSeason(val number: Int, val season: String, val startsAt: String)
 data class Ttb(val main: Double?, val extra: Double?, val full: Double?)
 data class Forecast(val games: Int, val known: Int, val hours: Int)
 data class Compat(val hidden: Boolean, val percent: Int, val shared: Int, val lovedBoth: List<Int>, val theyHave: List<Int>, val iHave: List<Int>)
-data class CosItem(val code: String, val unlocked: Boolean, val kind: String?, val progress: Int, val goal: Int, val month: String? = null)
+data class CosItem(val code: String, val unlocked: Boolean, val kind: String?, val progress: Int, val goal: Int, val month: String? = null, val hint: String? = null)
+
+data class HolidayDoor(val day: Int, val date: String, val state: String, val emoji: String?, val sp: Int?)
+data class HolidayItem(val code: String, val name: String, val style: String?, val emoji: String?, val hint: String, val kind: String, val goal: Int)
+data class Holiday(
+    val today: String, val decor: Boolean, val active: Boolean, val from: String, val to: String, val opened: Int, val doors: List<HolidayDoor>,
+    val stats: Map<String, Int>, val frames: List<HolidayItem>, val backgrounds: List<HolidayItem>, val badges: List<HolidayItem>,
+)
+data class DoorGift(val day: Int, val sp: Int, val emoji: String, val name: String, val fresh: Boolean, val opened: Int)
 data class Cosmetics(val frame: String, val background: String, val frames: List<CosItem>, val backgrounds: List<CosItem>, val badge: String = "none", val badges: List<CosItem> = emptyList())
 data class SeasonQuest(val id: String, val title: String, val emoji: String, val goal: Int, val progress: Int, val done: Boolean, val xp: Int)
 data class SeasonSource(val kind: String, val count: Int, val xp: Int)
@@ -1563,7 +1571,8 @@ class ApiClient(private val store: TokenStore) {
 
     private fun parseCos(o: JSONObject): Cosmetics {
         fun items(a: JSONArray?) = (a ?: JSONArray()).objects().map {
-            CosItem(it.optString("code"), it.optBoolean("unlocked"), it.str("kind"), it.optInt("progress"), it.optInt("goal"), it.optJSONObject("meta")?.str("month"))
+            CosItem(it.optString("code"), it.optBoolean("unlocked"), it.str("kind"), it.optInt("progress"), it.optInt("goal"), it.optJSONObject("meta")?.str("month"),
+                it.optJSONObject("meta")?.str(if (isRussian()) "hintRu" else "hintEn"))
         }
         return Cosmetics(
             o.optString("frame", "none"), o.optString("background", "none"), items(o.optJSONArray("frames")), items(o.optJSONArray("backgrounds")),
@@ -1601,6 +1610,28 @@ class ApiClient(private val store: TokenStore) {
     }
 
     suspend fun dropsRaw(): JSONObject = io { call("GET", "/v1/drops") }
+
+    suspend fun holiday(): Holiday = io {
+        val o = call("GET", "/v1/holiday")
+        val ru = isRussian()
+        val a = o.optJSONObject("advent") ?: JSONObject()
+        val st = o.optJSONObject("stats")
+        val items = o.optJSONObject("items") ?: JSONObject()
+        fun list(k: String) = (items.optJSONArray(k) ?: JSONArray()).objects().map {
+            HolidayItem(it.optString("code"), it.optString(if (ru) "ru" else "en"), it.str("style"), it.str("emoji"), it.optString(if (ru) "hintRu" else "hintEn"), it.optString("kind"), it.optInt("goal"))
+        }
+        Holiday(
+            o.optString("today"), o.optBoolean("decor"), o.optBoolean("active"), o.optString("from"), o.optString("to"), a.optInt("opened"),
+            (a.optJSONArray("doors") ?: JSONArray()).objects().map { HolidayDoor(it.optInt("day"), it.optString("date"), it.optString("state"), it.str("emoji"), it.intOrNull("sp")) },
+            st?.let { s -> s.keys().asSequence().associateWith { s.optInt(it) } } ?: emptyMap(),
+            list("frames"), list("backgrounds"), list("badges"),
+        )
+    }
+
+    suspend fun openDoor(day: Int): DoorGift = io {
+        val o = call("POST", "/v1/holiday/doors/$day")
+        DoorGift(o.optInt("day"), o.optInt("sp"), o.optString("emoji"), o.optString(if (isRussian()) "ru" else "en"), o.optBoolean("fresh"), o.optInt("opened"))
+    }
     suspend fun levelsRaw(): JSONObject = io { call("GET", "/v1/levels") }
 
     suspend fun seasonTop(friends: Boolean): List<SeasonTopRow> = io {

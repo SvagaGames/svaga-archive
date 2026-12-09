@@ -88,6 +88,7 @@ fun SettingsScreen(vm: AppViewModel, nav: Nav) {
     ScreenScaffold(stringResource(R.string.settings_title), nav, subtitle = stringResource(R.string.settings_subtitle)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             EmailConfirmCard(vm)
+            FestiveSwitches(Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             Label(stringResource(R.string.profile_account))
             SvCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp), padding = 0.dp) {
                 SettingRow(Icons.Filled.Person, stringResource(R.string.profile_nick), subtitle = vm.displayName.ifBlank { vm.email }, onClick = { nameDialog = true })
@@ -401,6 +402,7 @@ fun notificationText(n: NotificationItem): String {
         "friend_accepted" -> stringResource(R.string.n_friend_accepted, name)
         "invite_joined" -> stringResource(R.string.n_invite_joined, name)
         "season_bonus" -> stringResource(R.string.n_season_bonus, n.payload.optInt("sp"))
+        "holiday" -> n.payload.optString(if (java.util.Locale.getDefault().language == "ru") "text" else "textEn").ifBlank { n.payload.optString("text") }
         "monthly_drop" -> stringResource(R.string.n_monthly_drop, n.payload.optString(if (java.util.Locale.getDefault().language == "ru") "name" else "nameEn"), n.payload.optInt("from"), n.payload.optInt("to"))
         "event_achievement" -> stringResource(R.string.n_event_achievement, n.payload.optString("emoji"), n.payload.optString(if (isRussian()) "title" else "titleEn").ifBlank { n.payload.optString("title") })
         "quest_start" -> stringResource(R.string.n_quest_start, n.payload.optString("emoji"), n.payload.optString(if (isRussian()) "title" else "titleEn").ifBlank { n.payload.optString("title") })
@@ -465,6 +467,7 @@ private fun ColumnScope.NotificationsList(vm: AppViewModel, nav: Nav) {
                                 "message" -> n.payload.optString("userId").takeIf { it.isNotEmpty() }?.let { nav.go(Routes.chat(it)) }
                                 "achievement", "level_up" -> nav.go(Routes.ACHIEVEMENTS)
                                 "monthly_drop" -> nav.go(Routes.LEVELS)
+                                "holiday" -> nav.go(Routes.HOLIDAY)
                                 "event_achievement", "quest_start" -> {
                                     val ev = n.payload.optString("event")
                                     when {

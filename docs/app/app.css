@@ -285,3 +285,30 @@ table.rep td.red{color:var(--red,#ff5a6a)} table.rep td.amber{color:var(--gold,#
 .stats3 b.big { font-size: 28px; }
 .lrow.click { cursor: pointer; } .lrow.click:hover { background: var(--panel2, rgba(255,255,255,.06)); }
 .list.scroll { max-height: 55vh; overflow-y: auto; }
+
+/* New Year 2027: garland, snow, calendar doors, holiday frame and background styles */
+.festive { position: fixed; inset: 0; pointer-events: none; z-index: 40; overflow: hidden; }
+.garland { position: absolute; top: 0; left: 0; right: 0; height: 14px; display: flex; justify-content: space-around;
+  background: radial-gradient(ellipse 12px 8px at 50% 0, transparent 9px, #2a3a2e 10px, transparent 11px) 0 -4px / 24px 14px repeat-x; }
+.garland i { width: 7px; height: 9px; border-radius: 50% 50% 45% 45%; margin-top: 5px; animation: bulb 1.4s ease-in-out infinite alternate; }
+.garland i.b0 { background: #FF5A6A; box-shadow: 0 0 8px #FF5A6A; } .garland i.b1 { background: #FFD36A; box-shadow: 0 0 8px #FFD36A; animation-delay: -.7s; }
+.garland i.b2 { background: #3DDC84; box-shadow: 0 0 8px #3DDC84; } .garland i.b3 { background: #3EE0FF; box-shadow: 0 0 8px #3EE0FF; animation-delay: -.7s; }
+.garland i.b4 { background: #B98BFF; box-shadow: 0 0 8px #B98BFF; }
+@keyframes bulb { from { opacity: .35; } to { opacity: 1; } }
+.snow i { position: absolute; top: -10px; border-radius: 50%; background: #fff; animation: snowfall linear infinite; }
+@keyframes snowfall { from { transform: translate3d(0, -10px, 0); } 50% { transform: translate3d(14px, 50vh, 0); } to { transform: translate3d(-6px, 105vh, 0); } }
+@media (prefers-reduced-motion: reduce) { .snow { display: none; } .garland i { animation: none; } }
+.doors { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 10px 0 16px; }
+.door { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; border-radius: 14px; border: 1px solid var(--stroke);
+  background: var(--panel); color: var(--ink); font: inherit; cursor: default; }
+.door .e { font-size: 24px; }
+.door.today { background: rgba(255, 90, 106, .35); border: 2px solid #FFD36A; cursor: pointer; animation: bulb 1.2s ease-in-out infinite alternate; }
+.door.late { background: rgba(255, 211, 106, .18); cursor: pointer; }
+.door.opened { background: rgba(61, 220, 132, .14); }
+.door.locked, .door.missed { opacity: .6; }
+.fl-pic.t0.ring[style] { box-shadow: 0 0 0 3px var(--c1), 0 0 0 6px var(--c2); }
+.fl-pic.t1[style] { background: linear-gradient(135deg, var(--c1), var(--c2), var(--c3)); }
+.fl-pic.t0.ring.st-garland { box-shadow: 0 0 0 3px #1F5A35, 0 0 10px 4px rgba(255, 211, 106, .55); outline: 3px dotted var(--c1); outline-offset: 2px; }
+.fl-pic.t0.ring.st-snowcap { box-shadow: 0 0 0 3px var(--c2), 0 0 0 6px var(--c3); border-top: 7px solid #fff; }
+.fl-pic.t1.st-snow { background: radial-gradient(circle at 20% 30%, #fff 1.5px, transparent 2px) 0 0 / 14px 14px, linear-gradient(180deg, #1B3A6B, #4F7CFF 70%, #e6fbff); }
+.fl-pic.t1.st-fireworks { background: radial-gradient(circle at 30% 35%, var(--c1) 0 3px, transparent 12px), radial-gradient(circle at 70% 30%, var(--c2) 0 3px, transparent 12px), linear-gradient(180deg, #140B33, #2a1a5e); }

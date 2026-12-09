@@ -1563,4 +1563,16 @@
     <string name="ra_players">Players on RetroAchievements: %1$d</string>
     <string name="ra_rarity">%1$s%% of players have it</string>
     <string name="ra_locked">not earned yet</string>
+    <string name="ny_title">New Year calendar</string>
+    <string name="ny_subtitle">20 December — 8 January</string>
+    <string name="ny_tile">Today\'s door is waiting: SP gifts and New Year frames, backgrounds and badges</string>
+    <string name="ny_soon">Opens on 20 December: a door with a gift every day</string>
+    <string name="ny_calendar_hint">Open one door a day. Missed doors can be opened later while the calendar runs. Opened: %1$d of 20.</string>
+    <string name="ny_collection">New Year collection</string>
+    <string name="ny_collection_hint">Frames, backgrounds and badges you can only earn during the holidays (20 Dec – 14 Jan). Once earned, they stay forever.</string>
+    <string name="ny_gift_sp">+%1$d SP to your profile. Doors opened: %2$d of 20.</string>
+    <string name="ny_gift_again">This door is already open.</string>
+    <string name="ny_decor">🎄 New Year look</string>
+    <string name="ny_decor_hint">A garland and snow in the app — until 14 January</string>
+    <string name="ny_snow">❄️ Snow</string>
 </resources>

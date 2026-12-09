@@ -378,7 +378,7 @@ private fun unlockHint(it: CosItem): String = when (it.kind) {
     "activeDays" -> stringResource(R.string.unlock_active_days, it.goal)
     "monthDays" -> stringResource(R.string.unlock_month_days, it.goal)
     "invites" -> stringResource(R.string.unlock_invites, it.goal)
-    else -> ""
+    else -> it.hint ?: ""
 }
 
 @Composable
