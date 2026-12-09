@@ -852,7 +852,7 @@ fun AddToListDialog(vm: AppViewModel, gameId: Int, close: () -> Unit) {
  * Every match of a name search, not only the first few: pages are loaded one after another and [onPage] gets the
  * list so far, so the first matches show at once and the rest appear as they arrive.
  */
-suspend fun Api.searchAll(query: String, cap: Int = 200, onPage: (List<Game>) -> Unit) {
+suspend fun ApiClient.searchAll(query: String, cap: Int = 200, onPage: (List<Game>) -> Unit) {
     val all = LinkedHashMap<Int, Game>()
     var offset = 0
     repeat(20) {
