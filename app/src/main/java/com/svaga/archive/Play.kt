@@ -372,7 +372,8 @@ fun QuizScreen(vm: AppViewModel, nav: Nav) {
     LaunchedEffect(query) {
         if (query.trim().length < 2) { results = emptyList(); return@LaunchedEffect }
         delay(350)
-        results = try { vm.api.search(query.trim()).take(8) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+        results = emptyList()
+        try { vm.api.searchAll(query.trim()) { results = it } } catch (e: CancellationException) { throw e } catch (e: Exception) { /* keep what came */ }
     }
     if (board) { QuizBoardScreen(vm, nav) { board = false }; return }
     Column(Modifier.fillMaxSize().background(Bg)) {
@@ -782,7 +783,8 @@ fun GamePickerDialog(vm: AppViewModel, close: () -> Unit, pick: (Game) -> Unit) 
     LaunchedEffect(query) {
         if (query.trim().length < 2) { results = emptyList(); return@LaunchedEffect }
         delay(350)
-        results = try { vm.api.search(query.trim()).take(15) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+        results = emptyList()
+        try { vm.api.searchAll(query.trim()) { results = it } } catch (e: CancellationException) { throw e } catch (e: Exception) { /* keep what came */ }
     }
     Dialog(onDismissRequest = close) {
         Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).clip(RoundedCornerShape(22.dp)).background(Bg).padding(vertical = 12.dp)) {
@@ -843,5 +845,21 @@ fun AddToListDialog(vm: AppViewModel, gameId: Int, close: () -> Unit) {
     if (create) ListEditDialog(null, { create = false }) { t, d, p ->
         play.create(t, d, p, gameId) { }
         create = false
+    }
+}
+
+/**
+ * Every match of a name search, not only the first few: pages are loaded one after another and [onPage] gets the
+ * list so far, so the first matches show at once and the rest appear as they arrive.
+ */
+suspend fun Api.searchAll(query: String, cap: Int = 200, onPage: (List<Game>) -> Unit) {
+    val all = LinkedHashMap<Int, Game>()
+    var offset = 0
+    repeat(20) {
+        val r = searchPage(query, GameFilter(), offset)
+        r.items.forEach { all.putIfAbsent(it.id, it) }
+        onPage(all.values.toList())
+        if (all.size >= cap || r.nextOffset < 0 || r.nextOffset <= offset || r.hasMore == false) return
+        offset = r.nextOffset
     }
 }
