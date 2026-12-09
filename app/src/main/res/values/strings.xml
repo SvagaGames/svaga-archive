@@ -1103,6 +1103,14 @@
     <string name="ach2_lifehero_d">Reach hero level %1$d in Svaga Life</string>
     <string name="ach2_lifedeeds_t">Deeds, not words</string>
     <string name="ach2_lifedeeds_d">Do %1$d deeds in Svaga Life</string>
+    <string name="ach2_lifetitles_t">Titled hero</string>
+    <string name="ach2_lifetitles_d">Earn %1$d titles in Svaga Life</string>
+    <string name="ach2_lifeseason_t">Season track</string>
+    <string name="ach2_lifeseason_d">Reach step %1$d of the season track in Svaga Life</string>
+    <string name="ach2_lifebridge_t">Bridge between worlds</string>
+    <string name="ach2_lifebridge_d">Bring %1$d completed games to Svaga Life</string>
+    <string name="ach2_lifefounder_t">Svaga Life founder</string>
+    <string name="ach2_lifefounder_d">Create a Svaga Life hero before 1 March 2027</string>
     <string name="ach2_lifebosses_t">Boss slayer</string>
     <string name="ach2_lifebosses_d">Beat %1$d bosses in Svaga Life</string>
     <string name="ach2_lifestory_t">Against the Fog</string>
@@ -1427,6 +1435,7 @@
     <string name="evq_platform_games">Games for this platform</string>
     <string name="evq_goal_what">games completed by the whole community this month</string>
     <string name="evq_goal_reached">Goal reached! Everyone who contributed gets the reward.</string>
+    <string name="evq_goal_left2">Left to the goal: %1$d</string>
     <string name="evq_goal_left">%1$d games to go</string>
     <string name="evq_goal_people">Players: %1$d</string>
     <string name="evq_goal_mine">Your contribution: %1$d</string>
@@ -1536,4 +1545,22 @@
     <string name="tier_8">Myth</string>
     <string name="tier_9">Titan</string>
     <string name="tier_10">Eternity</string>
+    <string name="diary_title">Completion diary</string>
+    <string name="diary_all">All time</string>
+    <string name="diary_total">completed</string>
+    <string name="diary_avg">average rating</string>
+    <string name="diary_hours">hours</string>
+    <string name="diary_tab_list">Diary</string>
+    <string name="diary_tab_stats">Stats</string>
+    <string name="diary_genres">By genre</string>
+    <string name="diary_series">By series</string>
+    <string name="diary_platforms">By platform</string>
+    <string name="diary_empty">No completed games yet</string>
+    <string name="diary_hint">Mark a game as Completed and it shows up here with its date, rating and play time.</string>
+    <string name="ra_by_console">By console</string>
+    <string name="ra_console_line">%1$d games · %2$d beaten · %3$d mastered</string>
+    <string name="ra_points_of">Achievements: %1$d of %2$d · points: %3$d of %4$d</string>
+    <string name="ra_players">Players on RetroAchievements: %1$d</string>
+    <string name="ra_rarity">%1$s%% of players have it</string>
+    <string name="ra_locked">not earned yet</string>
 </resources>

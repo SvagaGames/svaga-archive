@@ -180,6 +180,7 @@ object Routes {
     const val SEASON = "season"
     const val WHEEL = "wheel"
     const val YEAR = "year"
+    const val DIARY = "diary"
     const val USER_GAMES = "user_games"
     const val EVENT_ACH = "event_achievements"
     const val QUESTS = "quests"
@@ -283,6 +284,7 @@ fun MainNav(vm: AppViewModel) {
         composable(Routes.SEASON) { SeasonScreen(vm, nav) }
         composable(Routes.WHEEL) { WheelScreen(vm, nav) }
         composable(Routes.YEAR) { YearScreen(vm, nav) }
+        composable(Routes.DIARY) { DiaryScreen(vm, nav) }
         composable(Routes.USER_GAMES) { UserGamesQueueScreen(vm, nav) }
         composable(Routes.EVENT_ACH) { EventAchievementsScreen(vm, nav) }
         composable(Routes.QUESTS) { EventsHubScreen(vm, nav) }

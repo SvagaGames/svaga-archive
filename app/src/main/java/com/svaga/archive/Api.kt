@@ -412,7 +412,10 @@ data class QuestSummary(val id: String, val kind: String, val type: String, val 
 }
 data class QuestTask(val id: String, val title: String, val titleEn: String, val need: Int, val have: Int, val done: Boolean)
 data class QuestGoalRow(val rank: Int, val userId: String, val name: String, val avatarVersion: Int, val badge: String?, val count: Int, val me: Boolean)
-data class QuestGoal(val target: Int, val done: Int, val people: Int, val reached: Boolean, val mine: Int, val top: List<QuestGoalRow>)
+data class QuestGoal(
+    val target: Int, val done: Int, val people: Int, val reached: Boolean, val mine: Int, val top: List<QuestGoalRow>,
+    val what: String? = null, val whatEn: String? = null, val hint: String? = null, val hintEn: String? = null,
+)
 data class QuestDetail(val summary: QuestSummary, val platformId: Int?, val players: Int, val tasks: List<QuestTask>,
     val achievements: List<EventAch>, val goal: QuestGoal?)
 data class EventBoardRow(val userId: String, val name: String, val avatarVersion: Int, val badge: String?, val place: Int,
@@ -467,7 +470,32 @@ data class RaAch(val id: Int, val title: String, val description: String, val po
 data class RaSummary(
     val user: String, val avatar: String?, val memberSince: String?, val points: Int, val softPoints: Int, val truePoints: Int,
     val presence: String?, val gamesCount: Int, val beaten: Int, val mastered: Int, val games: List<RaGame>, val recent: List<RaAch>,
-    val stale: Boolean,
+    val stale: Boolean, val byConsole: List<RaConsole> = emptyList(), val achievementsEarned: Int = 0,
+)
+
+data class RaConsole(val console: String, val games: Int, val beaten: Int, val mastered: Int, val earned: Int, val total: Int)
+
+data class RaGameAch(
+    val id: Int, val title: String, val description: String, val points: Int, val truePoints: Int, val badge: String?,
+    val earned: Boolean, val hardcore: Boolean, val at: String?, val rarity: Double?,
+)
+
+data class RaGameDetail(
+    val raId: Int, val title: String, val console: String, val icon: String?, val released: String?, val developer: String?, val genre: String?,
+    val players: Int, val total: Int, val earned: Int, val earnedHardcore: Int, val points: Int, val pointsEarned: Int, val award: String?,
+    val achievements: List<RaGameAch>,
+)
+
+data class DiaryEntry(
+    val id: Int, val name: String?, val rating: Int?, val note: String?, val completedAt: String?, val platform: String?,
+    val releaseYear: Int?, val seconds: Long, val cover: String?, val genres: List<String>,
+)
+
+data class DiaryStat(val id: Int?, val name: String, val count: Int, val avgRating: Double?, val gameId: Int? = null)
+
+data class Diary(
+    val year: Int?, val total: Int, val avgRating: Double?, val seconds: Long,
+    val byGenre: List<DiaryStat>, val bySeries: List<DiaryStat>, val byPlatform: List<DiaryStat>, val entries: List<DiaryEntry>,
 )
 
 data class RaState(val configured: Boolean, val linked: Boolean, val summary: RaSummary?)
@@ -1762,7 +1790,7 @@ class ApiClient(private val store: TokenStore) {
                 QuestGoal(g.optInt("target"), g.optInt("done"), g.optInt("people"), g.optBoolean("reached"), g.optInt("mine"),
                     (g.optJSONArray("top") ?: JSONArray()).objects().map { x ->
                         QuestGoalRow(x.optInt("rank"), x.optString("userId"), x.optString("name"), x.optInt("avatarVersion"), x.str("badge"), x.optInt("count"), x.optBoolean("me"))
-                    })
+                    }, g.str("what"), g.str("whatEn"), g.str("hint"), g.str("hintEn"))
             },
         )
     }
@@ -1946,6 +1974,42 @@ class ApiClient(private val store: TokenStore) {
                         )
                     },
                     stale = x.optBoolean("stale"),
+                    byConsole = (x.optJSONArray("byConsole") ?: JSONArray()).objects().map {
+                        RaConsole(it.optString("console"), it.optInt("games"), it.optInt("beaten"), it.optInt("mastered"), it.optInt("earned"), it.optInt("total"))
+                    },
+                    achievementsEarned = x.optInt("achievementsEarned"),
+                )
+            },
+        )
+    }
+
+    suspend fun raGame(raId: Int, userId: String? = null): RaGameDetail = io {
+        val o = call("GET", (if (userId == null) "/v1/me" else "/v1/users/$userId") + "/ra/games/$raId")
+        RaGameDetail(
+            o.optInt("raId"), o.optString("title"), o.optString("console"), o.str("icon"), o.str("released"), o.str("developer"), o.str("genre"),
+            o.optInt("players"), o.optInt("total"), o.optInt("earned"), o.optInt("earnedHardcore"), o.optInt("points"), o.optInt("pointsEarned"), o.str("award"),
+            (o.optJSONArray("achievements") ?: JSONArray()).objects().map {
+                RaGameAch(
+                    it.optInt("id"), it.optString("title"), it.optString("description"), it.optInt("points"), it.optInt("truePoints"), it.str("badge"),
+                    it.optBoolean("earned"), it.optBoolean("hardcore"), it.str("at"), if (it.isNull("rarity")) null else it.optDouble("rarity"),
+                )
+            },
+        )
+    }
+
+    suspend fun diary(year: Int?, userId: String? = null): Diary = io {
+        val o = call("GET", (if (userId == null) "/v1/me" else "/v1/users/$userId") + "/diary?year=" + (year?.toString() ?: "all"))
+        fun stats(k: String) = (o.optJSONArray(k) ?: JSONArray()).objects().map {
+            DiaryStat(it.intOrNull("id"), it.optString("name"), it.optInt("count"), if (it.isNull("avgRating")) null else it.optDouble("avgRating"), it.intOrNull("gameId"))
+        }
+        Diary(
+            o.intOrNull("year"), o.optInt("total"), if (o.isNull("avgRating")) null else o.optDouble("avgRating"), o.optLong("seconds"),
+            stats("byGenre"), stats("bySeries"), stats("byPlatform"),
+            (o.optJSONArray("entries") ?: JSONArray()).objects().map {
+                DiaryEntry(
+                    it.optInt("id"), it.str("name"), it.intOrNull("rating"), it.str("note"), it.str("completedAt"), it.str("platform"),
+                    it.intOrNull("releaseYear"), it.optLong("seconds"), it.str("cover"),
+                    (it.optJSONArray("genres") ?: JSONArray()).let { a -> (0 until a.length()).map { i -> a.optString(i) } },
                 )
             },
         )

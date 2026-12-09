@@ -282,17 +282,18 @@ private fun GoalBlock(g: QuestGoal, nav: Nav) = Column {
             Text("${g.done}", color = if (g.reached) QGold else Cyan, fontSize = 34.sp, fontWeight = FontWeight.Black)
             Text(" / ${g.target}", color = Muted, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 5.dp))
         }
-        Caption(stringResource(R.string.evq_goal_what), maxLines = 2)
+        Caption((if (isRussian()) g.what else g.whatEn ?: g.what) ?: stringResource(R.string.evq_goal_what), maxLines = 2)
         Spacer(Modifier.height(10.dp))
         ProgressLine((g.done / g.target.coerceAtLeast(1).toFloat()).coerceAtMost(1f), if (g.reached) QGold else Cyan)
         Spacer(Modifier.height(10.dp))
         Body(
-            if (g.reached) stringResource(R.string.evq_goal_reached) else stringResource(R.string.evq_goal_left, (g.target - g.done).coerceAtLeast(0)),
+            if (g.reached) stringResource(R.string.evq_goal_reached) else stringResource(R.string.evq_goal_left2, (g.target - g.done).coerceAtLeast(0)),
             weight = FontWeight.SemiBold, color = if (g.reached) QGold else Ink, maxLines = 2,
         )
         Caption(stringResource(R.string.evq_goal_people, g.people), maxLines = 1)
         Caption(
-            if (g.mine > 0) stringResource(R.string.evq_goal_mine, g.mine) else stringResource(R.string.evq_goal_mine_none),
+            if (g.mine > 0) stringResource(R.string.evq_goal_mine, g.mine)
+            else (if (isRussian()) g.hint else g.hintEn ?: g.hint) ?: stringResource(R.string.evq_goal_mine_none),
             color = if (g.mine > 0) Green else Muted, maxLines = 2,
         )
     }

@@ -197,6 +197,8 @@ export const api = {
   quizGuess: (gameId) => call('POST', '/v1/quiz/today/guess', { gameId }),
   quizBoard: (week) => call('GET', `/v1/quiz/leaderboard?period=${week ? 'week' : 'all'}`).then((o) => o.items || []),
   year: (y) => call('GET', `/v1/me/year?year=${y}`),
+  diary: (y) => call('GET', `/v1/me/diary?year=${y || 'all'}`),
+  raGame: (id) => call('GET', `/v1/me/ra/games/${id}`),
   collection: () => call('GET', '/v1/me/collection'),
   gameCopies: (id) => call('GET', `/v1/games/${id}/collection`).then((o) => o.items || []),
   saveCopy: (c) => (c.id > 0 ? call('PUT', `/v1/me/collection/${c.id}`, c) : call('POST', '/v1/me/collection', c)),

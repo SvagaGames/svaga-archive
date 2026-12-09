@@ -34,6 +34,7 @@ sealed class Screen {
     data object Quiz : Screen()
     data object Wheel : Screen()
     data object Year : Screen()
+    data object Diary : Screen()
     data object Collection : Screen()
     data object Lists : Screen()
     data object Notifications : Screen()

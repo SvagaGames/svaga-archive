@@ -352,7 +352,7 @@ fun SteamImportScreen(vm: AppViewModel, nav: Nav) {
 // RetroAchievements
 // =====================================================================
 
-private val RaGold = Color(0xFFE8B84A)
+internal val RaGold = Color(0xFFE8B84A)
 
 @Composable
 fun RaScreen(vm: AppViewModel, nav: Nav) {
@@ -363,6 +363,7 @@ fun RaScreen(vm: AppViewModel, nav: Nav) {
     var name by remember { mutableStateOf("") }
     var unlink by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
+    var openGame by remember { mutableStateOf<Int?>(null) }
     Screen("RetroAchievements", nav, subtitle = stringResource(R.string.ra_subtitle)) {
         when {
             st == null && ex.raError != null -> ErrorState(stringResource(ex.raError!!), { ex.loadRa() })
@@ -411,11 +412,13 @@ fun RaScreen(vm: AppViewModel, nav: Nav) {
                             ex.raError?.let { Body(stringResource(it), color = Red, size = 14.sp) }
                         }
                         Spacer(Modifier.height(8.dp))
+                        RaConsoles(s.byConsole)
+                        Spacer(Modifier.height(8.dp))
                         UnderlineTabs(listOf(stringResource(R.string.ra_games), stringResource(R.string.ra_recent)), tab, { tab = it }, Modifier.padding(horizontal = 16.dp))
                     }
                     if (tab == 0) {
                         items(s.games, key = { "g" + it.raId }) { g ->
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().clickable { openGame = g.raId }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Panel2)) {
                                     AsyncImage(g.icon, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                 }
@@ -458,6 +461,7 @@ fun RaScreen(vm: AppViewModel, nav: Nav) {
         }
     }
     if (unlink) ConfirmDialog(stringResource(R.string.ra_unlink), null, { unlink = false; ex.unlinkRa() }, { unlink = false })
+    openGame?.let { id -> RaGameSheet(vm, id) { openGame = null } }
 }
 
 /** Compact RA card for profiles. */
@@ -774,7 +778,7 @@ fun HoursDialog(vm: AppViewModel, gameId: Int, secs: Long, title: String, hint: 
 }
 
 @Composable
-private fun hoursText(secs: Long): String {
+internal fun hoursText(secs: Long): String {
     val h = secs / 3600
     val m = (secs % 3600) / 60
     return if (h > 0) stringResource(R.string.hours_hm, h, m) else stringResource(R.string.hours_m_only, m)

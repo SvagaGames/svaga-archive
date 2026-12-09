@@ -7,7 +7,7 @@ import {
 import { Spinner, ErrorBox, Empty, Chip, Cover, Avatar, GameTile, Progress } from './ui.js';
 import { Season, Bingo, Events, Quest, Predict, Friends, User } from './wave2.js';
 import { Quiz, Wheel, Year, Collection, Lists, ListPage, AllComments, GameComments, GameExtras, Notifications, pollUnread } from './wave3.js';
-import { Messages, News, Flair, Integrations, Creator, DeleteGame } from './wave4.js';
+import { Messages, News, Flair, Integrations, Creator, DeleteGame, Diary } from './wave4.js';
 import { isStaff, isCreator, errLog } from './core.js';
 import { SeriesBlock, SeriesPage, PlatformMap } from './series.js';
 import { inTg, initData, tgUser, pending, setupTelegram, syncBackButton, haptic, askWriteAccess, confirmTg } from './tg.js';
@@ -811,6 +811,7 @@ const NAV = [
   ['quiz', '🧩', 'quiz'],
   ['wheel', '🎲', 'wheel'],
   ['year', '📊', 'year'],
+  ['diary', '📔', 'diary'],
   ['collection', '📦', 'collection'],
   ['lists', '📝', 'lists'],
   ['comments', '💬', 'comments'],
@@ -881,6 +882,7 @@ function App() {
     case 'quiz': page = html`<${Quiz} />`; break;
     case 'wheel': page = html`<${Wheel} />`; break;
     case 'year': page = html`<${Year} />`; break;
+    case 'diary': page = html`<${Diary} />`; break;
     case 'collection': page = html`<${Collection} />`; break;
     case 'lists': page = html`<${Lists} />`; break;
     case 'series': page = html`<${SeriesPage} key=${route.arg} id=${route.arg} />`; break;

@@ -100,7 +100,7 @@ data class QuestSummary(val id: String, val kind: String, val emoji: String, val
     val startsAt: String?, val endsAt: String?, val phase: String, val dateConfirmed: Boolean, val tasksDone: Int, val tasksTotal: Int, val achievementsGot: Int)
 data class QuestTask(val title: String, val need: Int, val have: Int, val done: Boolean)
 data class EventAch(val code: String, val gold: Boolean, val title: String, val description: String, val emoji: String, val unlockedAt: String?)
-data class QuestGoal(val target: Int, val done: Int, val people: Int, val reached: Boolean, val mine: Int)
+data class QuestGoal(val target: Int, val done: Int, val people: Int, val reached: Boolean, val mine: Int, val what: String? = null, val whatEn: String? = null)
 data class QuestDetail(val summary: QuestSummary, val platformId: Int?, val players: Int, val tasks: List<QuestTask>, val achievements: List<EventAch>, val goal: QuestGoal?)
 data class Nominee(val id: String, val name: String, val studio: String?, val gameId: Int?, val picks: Int?)
 data class EventCategory(val id: String, val name: String, val points: Int, val myPick: String?, val winner: String?, val nominees: List<Nominee>)
@@ -137,10 +137,16 @@ data class NewsItem(val id: Long, val title: String, val body: String, val image
 val JOURNAL_CATS = listOf("news", "history", "review", "research", "analytics", "series", "platforms", "studio")
 data class SteamStatus(val configured: Boolean, val steamId: String?, val importedAt: String?)
 data class SteamResult(val owned: Int, val matched: Int, val added: Int, val already: Int, val hours: Int, val unmatched: List<String>)
-data class RaGame(val title: String, val console: String, val icon: String?, val total: Int, val earned: Int, val award: String?)
+data class RaGame(val title: String, val console: String, val icon: String?, val total: Int, val earned: Int, val award: String?, val raId: Int = 0)
+data class RaConsole(val console: String, val games: Int, val beaten: Int, val mastered: Int, val earned: Int, val total: Int)
+data class RaGameAch(val title: String, val description: String, val points: Int, val badge: String?, val earned: Boolean, val hardcore: Boolean, val at: String?, val rarity: Double?)
+data class RaGameDetail(val title: String, val console: String, val players: Int, val total: Int, val earned: Int, val points: Int, val pointsEarned: Int, val achievements: List<RaGameAch>)
+data class DiaryEntry(val id: Int, val name: String?, val rating: Int?, val note: String?, val completedAt: String?, val platform: String?, val releaseYear: Int?, val seconds: Long, val genres: List<String>)
+data class DiaryStat(val id: Int?, val name: String, val count: Int, val avgRating: Double?, val gameId: Int? = null)
+data class Diary(val total: Int, val avgRating: Double?, val seconds: Long, val byGenre: List<DiaryStat>, val bySeries: List<DiaryStat>, val byPlatform: List<DiaryStat>, val entries: List<DiaryEntry>)
 data class RaAch(val title: String, val description: String, val points: Int, val hardcore: Boolean, val badge: String?, val game: String, val at: String)
 data class RaSummary(val user: String, val avatar: String?, val points: Int, val truePoints: Int, val gamesCount: Int, val beaten: Int,
-    val mastered: Int, val games: List<RaGame>, val recent: List<RaAch>)
+    val mastered: Int, val games: List<RaGame>, val recent: List<RaAch>, val byConsole: List<RaConsole> = emptyList())
 data class RaState(val configured: Boolean, val linked: Boolean, val summary: RaSummary?)
 data class CosItem(val code: String, val unlocked: Boolean, val progress: Int, val goal: Int, val month: String?, val kind: String?, val name: String?, val emoji: String?)
 data class Cosmetics(val frame: String, val background: String, val badge: String, val frames: List<CosItem>, val backgrounds: List<CosItem>, val badges: List<CosItem>)
@@ -608,7 +614,8 @@ class Api {
                 QuestTask(it.optString(if (L.ru) "title" else "titleEn").ifBlank { it.optString("title") }, it.optInt("need"), it.optInt("have"), it.optBoolean("done"))
             },
             o.optJSONArray("achievements").objects().map { parseEventAch(it) },
-            o.optJSONObject("goal")?.let { g -> QuestGoal(g.optInt("target"), g.optInt("done"), g.optInt("people"), g.optBoolean("reached"), g.optInt("mine")) },
+            o.optJSONObject("goal")?.let { g -> QuestGoal(g.optInt("target"), g.optInt("done"), g.optInt("people"), g.optBoolean("reached"), g.optInt("mine"),
+                g.optString("what").takeIf { it.isNotBlank() }, g.optString("whatEn").takeIf { it.isNotBlank() }) },
         )
     }
 
@@ -801,9 +808,27 @@ class Api {
         val x = o.optJSONObject("summary")
         return RaState(o.optBoolean("configured"), o.optBoolean("linked"), x?.let {
             RaSummary(it.optString("user"), it.str("avatar"), it.optInt("points"), it.optInt("truePoints"), it.optInt("gamesCount"), it.optInt("beaten"), it.optInt("mastered"),
-                it.optJSONArray("games").objects().map { g -> RaGame(g.optString("title"), g.optString("console"), g.str("icon"), g.optInt("total"), g.optInt("earned"), g.str("award")) },
-                it.optJSONArray("recent").objects().map { a -> RaAch(a.optString("title"), a.optString("description"), a.optInt("points"), a.optBoolean("hardcore"), a.str("badge"), a.optString("game"), a.optString("at")) })
+                it.optJSONArray("games").objects().map { g -> RaGame(g.optString("title"), g.optString("console"), g.str("icon"), g.optInt("total"), g.optInt("earned"), g.str("award"), g.optInt("raId")) },
+                it.optJSONArray("recent").objects().map { a -> RaAch(a.optString("title"), a.optString("description"), a.optInt("points"), a.optBoolean("hardcore"), a.str("badge"), a.optString("game"), a.optString("at")) },
+                it.optJSONArray("byConsole").objects().map { c -> RaConsole(c.optString("console"), c.optInt("games"), c.optInt("beaten"), c.optInt("mastered"), c.optInt("earned"), c.optInt("total")) })
         })
+    }
+    suspend fun raGame(raId: Int): RaGameDetail = io {
+        val o = call("GET", "/v1/me/ra/games/$raId")
+        RaGameDetail(o.optString("title"), o.optString("console"), o.optInt("players"), o.optInt("total"), o.optInt("earned"), o.optInt("points"), o.optInt("pointsEarned"),
+            o.optJSONArray("achievements").objects().map { a ->
+                RaGameAch(a.optString("title"), a.optString("description"), a.optInt("points"), a.str("badge"), a.optBoolean("earned"), a.optBoolean("hardcore"), a.str("at"),
+                    if (a.isNull("rarity")) null else a.optDouble("rarity"))
+            })
+    }
+    suspend fun diary(year: Int?): Diary = io {
+        val o = call("GET", "/v1/me/diary?year=" + (year?.toString() ?: "all"))
+        fun stats(k: String) = o.optJSONArray(k).objects().map { DiaryStat(it.intOrNull("id"), it.optString("name"), it.optInt("count"), if (it.isNull("avgRating")) null else it.optDouble("avgRating"), it.intOrNull("gameId")) }
+        Diary(o.optInt("total"), if (o.isNull("avgRating")) null else o.optDouble("avgRating"), o.optLong("seconds"), stats("byGenre"), stats("bySeries"), stats("byPlatform"),
+            o.optJSONArray("entries").objects().map { e ->
+                DiaryEntry(e.optInt("id"), e.str("name"), e.intOrNull("rating"), e.str("note"), e.str("completedAt"), e.str("platform"), e.intOrNull("releaseYear"), e.optLong("seconds"),
+                    e.optJSONArray("genres").strings())
+            })
     }
     suspend fun ra(refresh: Boolean = false): RaState = io { parseRa(call("GET", "/v1/me/ra" + if (refresh) "?refresh=true" else "")) }
     suspend fun linkRa(username: String): RaState = io { parseRa(call("PUT", "/v1/me/ra", JSONObject().put("username", username))) }

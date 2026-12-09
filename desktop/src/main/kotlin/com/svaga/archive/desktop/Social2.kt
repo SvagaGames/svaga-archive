@@ -387,6 +387,7 @@ private fun SteamBlock(app: AppState) {
 @Composable
 private fun RaBlock(app: AppState) {
     var reload by remember { mutableIntStateOf(0) }
+    var openRa by remember { mutableStateOf<Int?>(null) }
     val (ra, error, retry) = rememberLoad(reload) { app.api.ra() }
     val scope = rememberCoroutineScope()
     var user by remember { mutableStateOf("") }
@@ -446,9 +447,13 @@ private fun RaBlock(app: AppState) {
                     Pill("${a.points}", if (a.hardcore) Gold else Cyan)
                 }
             }
+            RaConsoles(s.byConsole)
             SectionTitle(L.a("ra_games"))
             s.games.take(40).forEach { g ->
-                Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { openRa = if (openRa == g.raId) null else g.raId }.pointerHoverIcon(PointerIcon.Hand).padding(vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     g.icon?.let { Box(Modifier.size(36.dp).clip(RoundedCornerShape(6.dp))) { NetImage(it, Modifier.fillMaxSize()) } }
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
@@ -458,6 +463,7 @@ private fun RaBlock(app: AppState) {
                     Spacer(Modifier.width(8.dp))
                     Caption("${g.earned}/${g.total}")
                 }
+                if (openRa == g.raId && g.raId > 0) RaGameDetails(app, g.raId)
             }
         }
     }

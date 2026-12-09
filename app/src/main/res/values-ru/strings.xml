@@ -1105,6 +1105,14 @@
     <string name="ach2_lifehero_d">Достичь %1$d уровня героя в Svaga Life</string>
     <string name="ach2_lifedeeds_t">Дела, а не слова</string>
     <string name="ach2_lifedeeds_d">Выполнить %1$d дел в Svaga Life</string>
+    <string name="ach2_lifetitles_t">Титулованный герой</string>
+    <string name="ach2_lifetitles_d">Получить %1$d титулов в Svaga Life</string>
+    <string name="ach2_lifeseason_t">Сезонный путь</string>
+    <string name="ach2_lifeseason_d">Дойти до ступени %1$d сезонного пути в Svaga Life</string>
+    <string name="ach2_lifebridge_t">Мост между мирами</string>
+    <string name="ach2_lifebridge_d">Перенести %1$d пройденных игр в Svaga Life</string>
+    <string name="ach2_lifefounder_t">Основатель Svaga Life</string>
+    <string name="ach2_lifefounder_d">Создать героя Svaga Life до 1 марта 2027</string>
     <string name="ach2_lifebosses_t">Победитель боссов</string>
     <string name="ach2_lifebosses_d">Победить %1$d боссов в Svaga Life</string>
     <string name="ach2_lifestory_t">Против Тумана</string>
@@ -1435,6 +1443,7 @@
     <string name="evq_platform_games">Игры этой платформы</string>
     <string name="evq_goal_what">игр пройдено всем сообществом за месяц</string>
     <string name="evq_goal_reached">Цель достигнута! Награду получают все, кто внёс вклад.</string>
+    <string name="evq_goal_left2">До цели осталось: %1$d</string>
     <string name="evq_goal_left">До цели осталось %1$d игр</string>
     <string name="evq_goal_people">Участников: %1$d</string>
     <string name="evq_goal_mine">Твой вклад: %1$d</string>
@@ -1544,4 +1553,22 @@
     <string name="tier_8">Миф</string>
     <string name="tier_9">Титан</string>
     <string name="tier_10">Вечность</string>
+    <string name="diary_title">Дневник прохождений</string>
+    <string name="diary_all">Всё время</string>
+    <string name="diary_total">пройдено</string>
+    <string name="diary_avg">средняя оценка</string>
+    <string name="diary_hours">часов</string>
+    <string name="diary_tab_list">Дневник</string>
+    <string name="diary_tab_stats">Статистика</string>
+    <string name="diary_genres">По жанрам</string>
+    <string name="diary_series">По сериям</string>
+    <string name="diary_platforms">По платформам</string>
+    <string name="diary_empty">Пока нет пройденных игр</string>
+    <string name="diary_hint">Отметь игру «Пройдено» — она появится в дневнике с датой, оценкой и временем.</string>
+    <string name="ra_by_console">По консолям</string>
+    <string name="ra_console_line">%1$d игр · пройдено %2$d · мастер %3$d</string>
+    <string name="ra_points_of">Достижений: %1$d из %2$d · очков: %3$d из %4$d</string>
+    <string name="ra_players">Игроков на RetroAchievements: %1$d</string>
+    <string name="ra_rarity">есть у %1$s%% игроков</string>
+    <string name="ra_locked">ещё не получено</string>
 </resources>

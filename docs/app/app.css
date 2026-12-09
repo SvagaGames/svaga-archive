@@ -278,3 +278,10 @@ table.rep th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;p
 table.rep td{padding:6px 8px;border-top:1px solid var(--stroke, rgba(255,255,255,.08));vertical-align:top}
 table.rep td.red{color:var(--red,#ff5a6a)} table.rep td.amber{color:var(--gold,#ffc94d)} table.rep td.green{color:var(--green,#3ddc84)}
 .card b.red{color:var(--red,#ff5a6a)} .card b.amber{color:var(--gold,#ffc94d)} .card b.green{color:var(--green,#3ddc84)}
+
+/* completion diary and RetroAchievements details */
+.stats3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 10px 0; }
+.stats3 .card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 8px; }
+.stats3 b.big { font-size: 28px; }
+.lrow.click { cursor: pointer; } .lrow.click:hover { background: var(--panel2, rgba(255,255,255,.06)); }
+.list.scroll { max-height: 55vh; overflow-y: auto; }

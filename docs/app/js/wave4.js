@@ -242,6 +242,7 @@ export function Integrations() {
   const [res, setRes] = useState(null);
   const [n, setN] = useState(0);
   const [ra, raErr, raRetry] = useLoad(() => api.ra(), [n]);
+  const [raGame, setRaGame] = useState(null);
   const [user, setUser] = useState('');
   const s = ra?.summary;
   return html`<div class="page two">
@@ -275,10 +276,84 @@ export function Integrations() {
           <h3>${a('ra_recent')}</h3>${!(s.recent || []).length ? html`<p class="muted small">${a('ra_recent_empty')}</p>` : html`<div class="list">${s.recent.slice(0, 15).map((x) => html`<div class="lrow">
             ${x.badge && html`<img class="ra-ico" src=${x.badge} alt="" />`}<span class="grow"><b class="small">${x.title}</b><br /><span class="muted small">${x.game} · ${x.description}</span></span>
             <span class=${`pill ${x.hardcore ? 'gold' : 'cyan'}`}>${x.points}</span></div>`)}</div>`}
-          <h3>${a('ra_games')}</h3><div class="list">${(s.games || []).slice(0, 40).map((g) => html`<div class="lrow">
+          ${(s.byConsole || []).length > 0 && html`<h3>${a('ra_by_console')}</h3><div class="card col">${s.byConsole.slice(0, 8).map((c) => html`<div>
+            <div class="row"><span class="grow small">${c.console}</span><span class="muted small">${a('ra_console_line', c.games, c.beaten, c.mastered)}</span></div>
+            <${Progress} value=${c.earned / Math.max(1, c.total)} color=${c.mastered ? 'var(--gold)' : 'var(--cyan)'} /></div>`)}</div>`}
+          <h3>${a('ra_games')}</h3><div class="list">${(s.games || []).slice(0, 40).map((g) => html`<div class="lrow click" onClick=${() => setRaGame(g.raId)}>
             ${g.icon && html`<img class="ra-ico" src=${g.icon} alt="" />`}<span class="grow"><span class="small">${g.title}</span><${Progress} value=${g.earned / Math.max(1, g.total)} color=${g.award === 'mastered' ? 'var(--gold)' : 'var(--cyan)'} /></span>
             <span class="muted small">${g.earned}/${g.total}</span></div>`)}</div>`}
     </div>
+    ${raGame && html`<${RaGameModal} id=${raGame} close=${() => setRaGame(null)} />`}
+  </div>`;
+}
+
+// One RetroAchievements game in detail: every achievement, earned or not, points and rarity.
+function RaGameModal({ id, close }) {
+  const [g, err] = useLoad(() => api.raGame(id), [id]);
+  return html`<div class="modal" onClick=${(e) => e.target === e.currentTarget && close()}><div class="sheet col">
+    ${!g ? (err ? html`<p class="red">${err}</p>` : html`<${Spinner} />`) : html`
+      <h2>${g.title}</h2>
+      <p class="muted small">${[g.console, g.released && String(g.released).slice(0, 4), g.developer, g.genre].filter(Boolean).join(' · ')}</p>
+      <p class="small">${a('ra_points_of', g.earned, g.total, g.pointsEarned, g.points)}</p>
+      ${g.players > 0 && html`<p class="muted small">${a('ra_players', g.players)}</p>`}
+      <${Progress} value=${g.earned / Math.max(1, g.total)} color=${g.total && g.earned === g.total ? 'var(--gold)' : 'var(--cyan)'} />
+      <div class="list scroll">${g.achievements.map((x) => html`<div class="lrow" style=${x.earned ? '' : 'opacity:.55'}>
+        ${x.badge && html`<img class="ra-ico" src=${x.badge} alt="" />`}
+        <span class="grow"><b class="small">${x.title}</b><br /><span class="muted small">${x.description}</span><br />
+          <span class="muted small">${[x.rarity != null ? a('ra_rarity', x.rarity.toFixed(1)) : null, x.earned ? String(x.at || '').slice(0, 10) : a('ra_locked')].filter(Boolean).join(' · ')}</span></span>
+        <span class=${`pill ${x.hardcore ? 'gold' : x.earned ? 'cyan' : ''}`}>${x.points}</span></div>`)}</div>`}
+    <button class="btn sec" onClick=${close}>${ru() ? 'Закрыть' : 'Close'}</button>
+  </div></div>`;
+}
+
+// =============================== the completion diary ===============================
+const DIARY_MONTHS_RU = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+const DIARY_MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+function DiaryStats({ title, rows, color, link }) {
+  if (!rows?.length) return null;
+  const max = Math.max(1, ...rows.map((r) => r.count));
+  return html`<h3>${title}</h3><div class="card col">${rows.map((r) => html`<div>
+    <div class="row">${link && r.gameId ? html`<a class="grow small" href=${`#/series/${r.gameId}`}>${r.name}</a>` : html`<span class="grow small">${r.name}</span>`}
+      ${r.avgRating != null && html`<span class="amber small">★ ${r.avgRating.toFixed(1)}</span>`}<b class="small" style=${`margin-left:10px;color:${color}`}>${r.count}</b></div>
+    <${Progress} value=${r.count / max} color=${color} /></div>`)}</div>`;
+}
+
+export function Diary() {
+  const now = new Date().getFullYear();
+  const years = []; for (let y = 2026; y <= Math.max(2026, now) + 1; y++) years.push(y);
+  const [year, setYear] = useState(0);
+  const [tab, setTab] = useState('list');
+  const [d, err, retry] = useLoad(() => api.diary(year), [year]);
+  const months = ru() ? DIARY_MONTHS_RU : DIARY_MONTHS_EN;
+  const groups = new Map();
+  for (const e of d?.entries || []) {
+    const z = e.completedAt ? new Date(new Date(e.completedAt).getTime() + 3 * 3600000) : null;
+    const key = z ? z.getUTCFullYear() * 100 + z.getUTCMonth() + 1 : 0;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push({ ...e, day: z ? `${String(z.getUTCDate()).padStart(2, '0')}.${String(z.getUTCMonth() + 1).padStart(2, '0')}` : null });
+  }
+  return html`<div class="page narrow">
+    <div class="head"><h1>${a('diary_title')}</h1></div>
+    <div class="chips"><${Chip} label=${a('diary_all')} on=${year === 0} onClick=${() => setYear(0)} />${years.map((y) => html`<${Chip} label=${String(y)} on=${year === y} onClick=${() => setYear(y)} />`)}</div>
+    ${!d ? (err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`)
+      : !d.total ? html`<${Empty} text=${a('diary_empty')} /><p class="muted small center">${a('diary_hint')}</p>`
+      : html`<div class="stats3">
+          <div class="card"><b class="big green">${d.total}</b><span class="muted small">${a('diary_total')}</span></div>
+          <div class="card"><b class="big amber">${d.avgRating != null ? d.avgRating.toFixed(1) : '—'}</b><span class="muted small">${a('diary_avg')}</span></div>
+          <div class="card"><b class="big cyan">${Math.floor(d.seconds / 3600)}</b><span class="muted small">${a('diary_hours')}</span></div></div>
+        <div class="chips"><${Chip} label=${a('diary_tab_list')} on=${tab === 'list'} onClick=${() => setTab('list')} /><${Chip} label=${a('diary_tab_stats')} on=${tab === 'stats'} onClick=${() => setTab('stats')} /></div>
+        ${tab === 'list' ? [...groups.entries()].map(([k, list]) => html`<h3>${k ? `${months[(k % 100) - 1]} ${Math.floor(k / 100)}` : '—'} <span class="muted small">${list.length}</span></h3>
+          <div class="list">${list.map((e) => html`<a class="lrow" href=${`#/game/${e.id}`}>
+            ${e.cover ? html`<img class="ra-ico" src=${e.cover} alt="" />` : ''}
+            <span class="grow"><b class="small">${e.name || `#${e.id}`}</b><br />
+              <span class="muted small">${[e.day, e.platform, e.releaseYear, e.seconds >= 3600 ? `${Math.floor(e.seconds / 3600)} ${ru() ? 'ч' : 'h'}` : null].filter(Boolean).join(' · ')}</span>
+              ${e.genres?.length ? html`<br /><span class="muted small">${e.genres.join(', ')}</span>` : ''}
+              ${e.note ? html`<br /><span class="small">“${e.note}”</span>` : ''}</span>
+            ${e.rating != null && html`<span class="pill gold">★ ${e.rating}</span>`}</a>`)}</div>`)
+        : html`<${DiaryStats} title=${a('diary_genres')} rows=${d.byGenre} color="var(--purple, #B98BFF)" />
+          <${DiaryStats} title=${a('diary_series')} rows=${d.bySeries} color="var(--pink, #FF6EA9)" link=${true} />
+          <${DiaryStats} title=${a('diary_platforms')} rows=${d.byPlatform} color="var(--cyan)" />`}`}
   </div>`;
 }
 

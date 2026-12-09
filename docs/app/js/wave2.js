@@ -151,7 +151,7 @@ export function Quest({ id }) {
           ${d.players > 0 && html`<span class="pill">${t('ev_players', d.players)}</span>`}</div>
       </div>
       ${g && html`<div class=${`card${g.reached ? ' goldb' : ''}`}><b class=${`huge ${g.reached ? 'gold' : 'cyan'}`}>${g.done}</b><span class="muted"> / ${g.target}</span>
-        <p class="muted small">${t('goal_of', g.done, g.target)}</p><${Progress} value=${g.done / Math.max(1, g.target)} color=${g.reached ? 'var(--gold)' : 'var(--cyan)'} />
+        <p class="muted small">${g.what ? qt(g, 'what') : t('goal_of', g.done, g.target)}</p><${Progress} value=${g.done / Math.max(1, g.target)} color=${g.reached ? 'var(--gold)' : 'var(--cyan)'} />
         ${g.reached && html`<p class="gold"><b>${t('goal_reached')}</b></p>`}<p class="muted small">${t('goal_people', g.people, g.mine)}</p></div>`}
       ${d.tasks?.length > 0 && (d.kind === 'quest' || !g) && html`<h3>${t('ev_tasks')}</h3>
         ${d.tasks.map((x) => { const done = x.done || x.have >= x.need; return html`<div class=${`card${done ? ' ok' : ''}`}>

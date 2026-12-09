@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.Inventory2
@@ -149,6 +150,7 @@ private fun Root(app: AppState) {
                         Screen.Quiz -> QuizScreen(app)
                         Screen.Wheel -> WheelScreen(app)
                         Screen.Year -> YearScreen(app)
+                        Screen.Diary -> DiaryScreen(app)
                         Screen.Collection -> CollectionScreen(app)
                         Screen.Lists -> ListsScreen(app)
                         Screen.Notifications -> NotificationsScreen(app)
@@ -201,6 +203,7 @@ private fun Sidebar(app: AppState) {
         NavItem(Icons.Filled.Quiz, L.a("quiz_title"), app.section == Screen.Quiz) { app.go(Screen.Quiz) }
         NavItem(Icons.Filled.Casino, L.a("wheel_title"), app.section == Screen.Wheel) { app.go(Screen.Wheel) }
         NavItem(Icons.Filled.BarChart, L.a("year_title"), app.section == Screen.Year) { app.go(Screen.Year) }
+        NavItem(Icons.Filled.CheckCircle, L.a("diary_title"), app.section == Screen.Diary) { app.go(Screen.Diary) }
         NavItem(Icons.Filled.Inventory2, L.a("collection_mine"), app.section == Screen.Collection) { app.go(Screen.Collection) }
         NavItem(Icons.AutoMirrored.Filled.List, L.a("lists_title"), app.section == Screen.Lists) { app.go(Screen.Lists) }
         NavItem(Icons.AutoMirrored.Filled.Chat, L.t("nav_comments"), app.section == Screen.Comments) { app.go(Screen.Comments) }

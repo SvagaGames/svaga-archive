@@ -141,7 +141,7 @@ fun QuestScreen(app: AppState, id: String) {
                                 Text("${g.done}", color = if (g.reached) Gold else Cyan, fontSize = 40.sp, fontWeight = FontWeight.Black)
                                 Text(" / ${g.target}", color = Muted, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
                             }
-                            Caption(L.t("goal_of", g.done, g.target))
+                            Caption((if (L.ru) g.what else g.whatEn ?: g.what)?.let { "${g.done} / ${g.target} · $it" } ?: L.t("goal_of", g.done, g.target))
                             Spacer(Modifier.height(8.dp))
                             ProgressLine(g.done / g.target.coerceAtLeast(1).toFloat(), if (g.reached) Gold else Cyan, height = 10.dp)
                             Spacer(Modifier.height(8.dp))
