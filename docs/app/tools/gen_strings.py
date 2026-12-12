@@ -2,7 +2,7 @@
 """Builds js/strings.js from the Android app's strings.xml (RU and EN) and the achievement looks.
 Run from the repository root: python3 docs/app/tools/gen_strings.py"""
 import json, re, xml.etree.ElementTree as ET
-PREFIXES = ('status_', 'sec_', 'lvl_', 'rank_', 'ach2_', 'ach_cat_', 'frame_', 'bg_', 'badge_', 'season_', 'bingo_', 'quiz_', 'wheel_',
+PREFIXES = ('hide_added', 'offline_', 'status_', 'sec_', 'lvl_', 'rank_', 'ach2_', 'ach_cat_', 'frame_', 'bg_', 'badge_', 'season_', 'bingo_', 'quiz_', 'wheel_',
             'year_', 'collection_', 'list_', 'lists_', 'comment', 'notifications_', 'n_', 'chat_', 'news_', 'steam_', 'ra_', 'flair_',
             'unlock_', 'mod_', 'admin_', 'pass_', 'feed_', 'friends_', 'ev_', 'evq_', 'evs_', 'avatar_', 'profile_', 'creator_',
             'myev_', 'act_', 'err_steam', 'provider_off', 'err_last_method', 'series_', 'pmap_', 'journal_', 'jcat_', 'diary_')
