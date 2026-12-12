@@ -1,0 +1,96 @@
+package com.svaga.archive.desktop
+
+import org.json.JSONObject
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class OfflineStoreTest {
+    private fun tempStore(user: String = "test-user"): Pair<OfflineStore, java.io.File> {
+        val dir = Files.createTempDirectory("svaga-offline-test").toFile()
+        return OfflineStore(dir) { user } to dir
+    }
+
+    @Test
+    fun snapshotSurvivesStoreRecreation() {
+        val (store, dir) = tempStore()
+        val library = LibraryItem(42, "playing", 8, "local note", true, "2026-12-12T10:00:00Z")
+        val game = Game(
+            42, "Test game", "Description", "2001-01-01", 80, null,
+            listOf("Action"), listOf("PC"), emptyList(), listOf("Studio"), listOf(6),
+        )
+        store.saveSnapshot(listOf(library), listOf(game), mapOf(42 to 7200L))
+
+        val restored = OfflineStore(dir) { "test-user" }.load()
+        assertTrue(restored.hasSnapshot)
+        assertEquals(library, restored.library[42])
+        assertEquals(game, restored.games[42])
+        assertEquals(7200L, restored.playtime[42])
+    }
+
+    @Test
+    fun updatesForOneGameAreCompactedWithoutLosingFields() {
+        val (store, _) = tempStore()
+        store.enqueueUpdate(7, JSONObject().put("status", "playing"))
+        store.enqueueUpdate(7, JSONObject().put("note", "remember this"))
+        store.enqueueUpdate(7, JSONObject().put("favorite", true))
+
+        val pending = store.pending()
+        assertEquals(1, pending.size)
+        assertEquals("playing", pending.single().fields.optString("status"))
+        assertEquals("remember this", pending.single().fields.optString("note"))
+        assertTrue(pending.single().fields.optBoolean("favorite"))
+    }
+
+    @Test
+    fun removeSupersedesQueuedLibraryEditsButKeepsIndependentPlaytime() {
+        val (store, _) = tempStore()
+        store.enqueueUpdate(9, JSONObject().put("status", "completed"))
+        store.enqueueHours(9, 2.5)
+        store.enqueueRemove(9)
+
+        assertEquals(listOf("hours", "remove"), store.pending().map { it.kind })
+    }
+
+    @Test
+    fun cacheFilesAreIsolatedPerAccount() {
+        val dir = Files.createTempDirectory("svaga-offline-users").toFile()
+        OfflineStore(dir) { "user-a" }.saveSnapshot(
+            listOf(LibraryItem(1, "playing", null, null, false, "a")), emptyList(), emptyMap(),
+        )
+        val a = OfflineStore(dir) { "user-a" }.load()
+        val b = OfflineStore(dir) { "user-b" }.load()
+        assertTrue(a.hasSnapshot)
+        assertFalse(b.hasSnapshot)
+        assertNull(b.library[1])
+    }
+
+    @Test
+    fun acknowledgingOneMutationLeavesOtherPendingChanges() {
+        val (store, _) = tempStore()
+        val one = store.enqueueUpdate(1, JSONObject().put("status", "playing"))
+        store.enqueueUpdate(2, JSONObject().put("status", "backlog"))
+        store.acknowledge(one.id)
+        assertEquals(listOf(2), store.pending().map { it.gameId })
+    }
+
+    @Test
+    fun editOverlayPreservesOtherFieldsAndRemovesEmptyEntries() {
+        val base = LibraryItem(18, "playing", 7, "note", true, "old")
+        val updated = applyLibraryEdit(base, 18, JSONObject().put("rating", 9), 1000)
+        assertEquals("playing", updated?.status)
+        assertEquals(9, updated?.rating)
+        assertEquals("note", updated?.note)
+        assertTrue(updated?.favorite == true)
+
+        val removed = applyLibraryEdit(updated, 18, JSONObject()
+            .put("status", JSONObject.NULL)
+            .put("rating", JSONObject.NULL)
+            .put("note", JSONObject.NULL)
+            .put("favorite", false), 2000)
+        assertNull(removed)
+    }
+}
