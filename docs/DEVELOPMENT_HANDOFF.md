@@ -9,7 +9,7 @@
 - Pull request: [#1 — Offline library sync, cross-client parity and automated tests](https://github.com/SvagaGames/svaga-archive/pull/1).
 - Базовая ветка: `main`.
 - На момент записи PR открыт и не объединён. Не выполнять merge без отдельного явного разрешения владельца.
-- Последний проверенный head SHA перед этим обновлением: `aac294b610ab80c05e0796e829c51a671546d313`. Сам файл передачи контекста тоже обновляется коммитами, поэтому перед продолжением всегда получить актуальный SHA непосредственно из GitHub.
+- Последний проверенный head SHA перед этим обновлением: `39712490ef88f5e30b090cb166a82d4117ddd2f8`. Сам файл передачи контекста тоже обновляется коммитами, поэтому перед продолжением всегда получить актуальный SHA непосредственно из GitHub.
 - Все изменения этой задачи должны коммититься в рабочую ветку и PR, а не напрямую в `main`.
 
 ## Цель работы
@@ -157,3 +157,12 @@ Build APK run `48965408112` на предыдущем SHA `4b0296e3f4be640c50924
 - Added regression coverage for snapshot/overlay separation, retention on authorization failure, permanent 4xx handling, and an important partial-success case: when one mutation is acknowledged and the following one hits an I/O failure, the acknowledged library state is written to the local snapshot before returning. The unacknowledged mutation remains queued.
 - The APK release build for commit `b3eb01e41c1669de48043f1d11cb202b109daa95` was still in progress when this repository change was prepared. Re-check the build result and all PR test jobs for the new head before treating this extraction as validated.
 - No server endpoints, JSON payload contracts, production database, account records, signing secrets, or user progress were modified.
+
+
+## 2026-12-12 verification: Android LibrarySyncRepository
+
+- Verified source head: `39712490ef88f5e30b090cb166a82d4117ddd2f8`.
+- PR workflow `48973164112` completed with `success`: Android Robolectric unit tests, Windows Kotlin unit tests, and Web unit / API contract / integration tests all passed.
+- The Android tests include the new `LibrarySyncRepositoryTest` coverage: server snapshot versus pending overlay, durable checkpoint after a successful mutation followed by an I/O failure, retention of a mutation on HTTP 401, and removal of permanent HTTP 422 rejections without blocking later queue entries.
+- Release APK workflow `48973160905` for the same code head was still `in_progress` at the time of this note. Re-check its final result before reporting the current release build as complete. The preceding APK build for `b3eb01e41c1669de48043f1d11cb202b109daa95` completed successfully.
+- Current PR status at this checkpoint: PR #1 open, unmerged, mergeable; base branch `main`. Keep all follow-up changes on `feature/offline-sync-tests-parity`; do not merge without explicit owner approval.
