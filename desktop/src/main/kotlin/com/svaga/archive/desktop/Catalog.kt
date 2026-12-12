@@ -78,9 +78,9 @@ fun CatalogScreen(app: AppState) {
     }
     val grid = rememberLazyGridState()
     // infinite scroll: ask for the next page when the end comes into view
-    LaunchedEffect(grid, key) {
+    LaunchedEffect(grid, key, visibleItems.size) {
         snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
-            if (last >= items.size - 8 && more && !loading && error == null && items.isNotEmpty()) page++
+            if (last >= visibleItems.size - 8 && more && !loading && error == null && visibleItems.isNotEmpty()) page++
         }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
