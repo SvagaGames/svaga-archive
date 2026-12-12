@@ -50,6 +50,7 @@ fun LibraryScreen(app: AppState) {
             Caption(
                 when {
                     app.syncError != null -> app.syncError!!
+                    app.pendingSyncCount > 0 -> L.a("offline_pending", app.pendingSyncCount)
                     app.syncedAt != null -> L.t("synced", app.syncedAt!!)
                     else -> ""
                 },
