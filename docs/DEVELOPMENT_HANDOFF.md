@@ -1,0 +1,168 @@
+# Svaga Archive — рабочая передача контекста
+
+Этот файл — постоянная точка восстановления контекста разработки. Перед продолжением работы сначала прочитать его, затем проверить актуальные GitHub PR, ветку и CI: статусы и SHA в этом документе являются снимком на момент последнего обновления и могут устареть.
+
+## Репозиторий и рабочая ветка
+
+- Репозиторий: `SvagaGames/svaga-archive`.
+- Рабочая ветка: `feature/offline-sync-tests-parity`.
+- Pull request: [#1 — Offline library sync, cross-client parity and automated tests](https://github.com/SvagaGames/svaga-archive/pull/1).
+- Базовая ветка: `main`.
+- На момент записи PR открыт и не объединён. Не выполнять merge без отдельного явного разрешения владельца.
+- Последний проверенный head SHA перед этим обновлением: `39712490ef88f5e30b090cb166a82d4117ddd2f8`. Сам файл передачи контекста тоже обновляется коммитами, поэтому перед продолжением всегда получить актуальный SHA непосредственно из GitHub.
+- Все изменения этой задачи должны коммититься в рабочую ветку и PR, а не напрямую в `main`.
+
+## Цель работы
+
+Повысить надёжность Svaga Archive на Android, Windows, Web и Telegram Mini App:
+1. Офлайн-снимок библиотеки и данных игр.
+2. Долговременная очередь локальных изменений и повторная синхронизация после восстановления сети.
+3. Сохранение игрового времени и прогресса.
+4. Одинаковое поведение фильтра «Скрыть добавленные мной».
+5. Автоматические unit, API contract, integration и cross-client parity tests.
+6. Постепенное разделение крупных API-классов и ViewModel на доменные модули без массового переписывания.
+7. Проверенная матрица соответствия функций клиентов.
+
+## Что уже сделано в PR #1
+
+### Windows
+- `OfflineStore`: локальный аккаунтно-изолированный снимок, атомарная запись JSON, очередь изменений.
+- `LibraryRepository`: локальные изменения, очередь, восстановление после перезапуска и replay на сервер.
+- `LibraryApi`: интерфейс для подмены сетевого API в тестах.
+- Фильтр «Скрыть добавленные мной».
+- Обработка ошибок записи не маскируется под успешное сохранение.
+- Replay прекращается при первой неудачной мутации, чтобы сохранить порядок операций.
+- Unit/integration тесты репозитория и хранилища, включая ошибку создания каталога хранилища.
+
+### Web и Telegram Mini App
+- `docs/app/js/offline.js`: IndexedDB-хранилище с localStorage fallback только при отсутствии IndexedDB, снимок и долговременная очередь.
+- Telegram Mini App использует тот же Web-клиент и offline repository на общем origin.
+- Service Worker кэширует Telegram entry page и offline module.
+- Удаление из библиотеки и сохранение игрового времени используют офлайн-очередь.
+- Фильтр «Скрыть добавленные мной» восстановлен.
+- При ошибке существующей IndexedDB транзакции не происходит незаметного перехода в localStorage (избегаем split-brain).
+- Replay прекращается на первой ошибке; операции остаются в очереди.
+- Unit, API contract, REST mock integration и parity tests.
+
+### Android
+- Существующий `OfflineStore` принят как эталон поведения.
+- Добавлены JUnit и Robolectric зависимости и `OfflineStoreTest.kt`.
+- Проверяются сохранение/восстановление снимка библиотеки, карточек игр, времени, очереди, объединение последовательных изменений и overlay локальных правок.
+
+### Документация и CI
+- `docs/architecture/client-feature-parity.md` — матрица Android / Windows / Web / Telegram.
+- `docs/architecture/feature-modules.md` — целевые доменные границы и порядок декомпозиции.
+- Добавлен GitHub Actions workflow `.github/workflows/tests.yml`.
+- Обновлены README и CHANGELOG.
+
+## Последующие изменения после успешного CI
+
+- Android-модели вынесены из `Api.kt` в `CatalogModels.kt` (`Game`, `GameVideo`, `StoreLink`, `GameLanguages`) и `LibraryModels.kt` (`LibraryItem`). Package, имена типов, свойства и конструкторы сохранены, поэтому существующие вызовы остаются совместимыми.
+- Это первый небольшой шаг декомпозиции без изменения сетевого контракта. Дальше — перенос чистых парсеров/сериализаторов с round-trip тестами, затем доменные API-модули.
+
+## Последующие исправления после успешного CI
+
+- Android `OfflineStore.saveGames()` больше не проглатывает ошибки записи. Кэш карточек записывается во временный файл и заменяет основной через атомарное перемещение (с fallback, если файловая система не поддерживает atomic move).
+- Ошибка создания каталога/записи кэша теперь возвращается как `IOException`, чтобы UI/обработчик ошибки мог обозначить офлайн-состояние, а приложение не считало данные успешно сохранёнными.
+- В `OfflineStoreTest.kt` добавлен регрессионный тест на невозможность записи кэша (родительский путь занят обычным файлом).
+- Android CI на коммите с документацией ранее упал не из-за исходников: Maven Central ответил HTTP 429 при загрузке JUnit и Robolectric. Windows и Web jobs на том же SHA завершились успешно. Android job был отправлен на повторный запуск; новые изменения также запускают CI заново. Не считать Android зелёным до завершения проверки последнего SHA. После последующего извлечения Android-моделей GitHub создал новые workflow runs для SHA `7ef7607dbde766b2a480bdc00c8779c9bf63b987`; на момент обновления тестовые job для SHA `7ef7607dbde766b2a480bdc00c8779c9bf63b987` оставались в очереди/выполнении; для `aac294b610ab80c05e0796e829c51a671546d313` GitHub создал новые runs, все job ещё ожидают запуска. В предыдущих run Web завершился успешно, Windows и Android оставались в процессе. Не объявлять CI зелёным до полного завершения run на последнем SHA.
+
+## Проверенный CI на SHA aa34466
+
+GitHub Actions run:
+- Automated tests run `48965414833`: completed / success.
+  - Android offline storage unit tests: success.
+  - Web unit, contract and integration tests: success.
+  - Windows offline repository unit tests: success.
+- Build Windows run `48965411764`: completed / success.
+
+Предыдущий тестовый run `48965408130` также завершился success; все три test jobs прошли.
+Build APK run `48965408112` на предыдущем SHA `4b0296e3f4be640c509247c220168eed128e7527` на момент последней проверки оставался in_progress. Проверить его актуальный статус отдельно; не считать его ни успешным, ни проваленным без повторного опроса.
+
+## Важные технические ограничения и честные оговорки
+
+- REST integration tests используют mock API. Реальный production backend, его база пользователей и серверный Svaga API в этой работе не изменялись.
+- Офлайн-очередь и локальное сохранение проверены автоматическими тестами, но end-to-end проверка с реальным развернутым сервером, реальной авторизацией и несколькими устройствами ещё требуется.
+- Telegram Mini App не является отдельной реализацией Web-клиента: это тот же Web-код в Telegram-оболочке.
+- Не обещать полную функциональную идентичность платформ там, где матрица отмечает частичную поддержку.
+- Не менять серверный контракт без необходимости. Если серверные изменения всё же понадобятся, согласовать совместимость и передать обновлённый Svaga API артефакт владельцу.
+
+## Следующие этапы
+
+1. Перед любыми изменениями опросить PR #1, его head SHA и все последние Actions runs. Не полагаться на сохранённые run IDs.
+2. Дождаться результата APK build, если он ещё актуален; при ошибке изучить логи и исправить.
+3. Провести ревизию `client-feature-parity.md` по реальному коду. Исправлять оптимистичные галочки на частичные/неподдерживаемые, если реализация не подтверждена.
+4. Продолжить низкорисковую декомпозицию. Android `Api.kt` (около 112 KB) и `AppViewModel.kt` (около 82 KB) остаются крупными фасадами. Не переносить сотни методов одним коммитом.
+5. Первый кандидат для Android — выделить интерфейс/реализацию доменного API для Library (library, playtime, gamesByIds) за совместимым фасадом, затем подключить текущую offline/library orchestration и покрыть контрактными тестами. Сначала тщательно проверить вызовы и DI; не менять сигнатуры экранов без необходимости.
+6. Для Windows продолжать выделять Auth/Catalog/Community/Progress из общего Api только небольшими логическими шагами.
+7. Для Web разделять REST-методы из `api.js` на доменные модули за совместимым фасадом; не ломать глобальные вызовы существующих экранов.
+8. После каждого этапа запускать полный CI (Android, Windows, Web, API contracts, integration, parity и desktop build).
+9. Оставлять PR открытым до отдельного разрешения на merge.
+
+## Правила работы
+
+- Все существенные изменения, решения, тесты, ошибки и следующие шаги фиксировать в GitHub.
+- Обновлять этот файл при изменении head SHA, CI-статусов, архитектурных решений и ограничений.
+- Не сохранять в репозитории пароли, токены, приватные ключи, пользовательские данные или иные секреты.
+- Сохранять существующий прогресс пользователей; не делать миграций или массовых удалений без отдельной проверки и согласования.
+- При каждом новом сеансе начинать с этого файла и проверки текущего состояния GitHub.
+
+
+## 2026-12-12 continuation: Android JSON adapter extraction
+
+- Extracted the pure catalog and personal-library JSON adapters from `Api.kt` into `CatalogJson.kt`: `parseGame`, `gameToJson`, `parseLibraryItem`, and `libraryItemToJson`. Public function signatures and JSON field behavior are unchanged.
+- Promoted only the shared JSON extension helpers required by the new file to `internal` visibility; no network/API request code was moved.
+- Added `CatalogJsonTest.kt` to cover catalog parsing, supported cache serialization fields, library round-trip behavior, and legacy newline-delimited `completedOn` compatibility.
+- Latest code commit before this follow-up: `fb8b8913ea00c250b836051b2175aa4ce11ab212`; this commit corrects the legacy newline test fixture and updates this handoff.
+- CI for the new head is pending; do not treat the new adapter extraction as validated until the Android test job and the other workflow jobs finish successfully.
+- Continue to preserve the open PR and do not merge without explicit user approval.
+
+
+## 2026-12-12 continuation: parity audit and module map
+
+- Updated `docs/architecture/client-feature-parity.md`: the matrix now distinguishes source-level presence from verified cross-client behavior. Unverified non-offline rows are conservatively marked partial until a shared end-to-end parity suite exists. Offline storage, mutation replay and local playtime remain marked implemented based on the dedicated test coverage.
+- Updated `docs/architecture/feature-modules.md` with the new Android `CatalogJson.kt` boundary and its regression tests. Next Android step is a narrow library API interface behind the existing facade, only after CI is green.
+- Branch head at this handoff update: `e424e9be1e195b3c38433ab6bbc2654d70d11f3d`. CI is still queued/in progress for this head (workflow runs 48969154613, 48969154597, 48969158849); no pass claim is made for the new JSON adapter tests yet.
+
+
+## 2026-12-12 continuation: catalog envelope parser extraction
+
+- Moved the pure catalog response-envelope parser `parseGames(JSONObject)` from `Api.kt` into `CatalogJson.kt` as an `internal` adapter. Its behavior is unchanged: missing `items` returns an empty list; present items are parsed through the existing `parseGame` adapter.
+- Removed the former private duplicate from `Api.kt`; existing API methods continue calling the same package-level function name.
+- Added a focused unit test covering both a missing `items` array and a populated catalog envelope.
+- Commits: `7e292ad17907fc3b7d8a14c7032fa6e02162b473`, `097a0ab20ad6a51ccb5e54dc20693830a4e1c012`, `0b84f31e79498b2423fb13a881092704be4cb4f7`.
+- Current branch head at this handoff update: `0b84f31e79498b2423fb13a881092704be4cb4f7`.
+- CI runs for this head were queued when checked. Earlier runs for preceding heads had Web jobs completed successfully, while Android and Windows jobs were still running; APK builds were also still running. Treat the parser extraction and latest Android/Windows builds as unverified until CI reports completed success on the current head.
+- GitHub Actions has accumulated duplicate queued/in-progress runs because each sequential file commit triggers workflows. Avoid further tiny commits; batch the next cohesive source/test/doc update and then inspect the current-head runs.
+- PR #1 remains open and unmerged. Continue using only `feature/offline-sync-tests-parity`; do not merge without explicit owner approval.
+
+
+## 2026-12-12 continuation: CI regression diagnosis and workflow de-duplication
+
+- Latest CI runs for branch head `9d8e49c4e8d5c04b29ce1ebf9d97d3c74b391cc6` exposed a deterministic Android unit-test configuration issue: the three new `CatalogJsonTest` cases used Android's `org.json` implementation without a Robolectric runner, so the framework stub methods threw `RuntimeException`. Production Kotlin sources compiled successfully before the tests failed.
+- Updated `CatalogJsonTest` to run with `RobolectricTestRunner` at SDK 34, matching the existing `OfflineStoreTest` test environment.
+- The latest Windows workflow failure was a transient Maven Central HTTP 429 while resolving `com.google.errorprone:error_prone_annotations:2.27.0`; a parallel run of the Windows tests completed successfully. Treat it as dependency-rate-limit noise unless it reproduces with a source-level error.
+- Reduced duplicate CI load: push-triggered tests now run only for `main`; feature branches are validated by the pull-request workflow. This avoids running the same three-job matrix twice for every PR commit while retaining push validation on the default branch.
+- Current branch head before this fix: `9d8e49c4e8d5c04b29ce1ebf9d97d3c74b391cc6`. Re-run and validate all PR jobs on the new head before proceeding with the Android Library API interface extraction.
+- No production endpoint, payload contract, database, signing material, or user progress data was changed.
+
+
+## 2026-12-12 continuation: Android Library synchronization extraction
+
+- Fixed the Android JSON test runner: `CatalogJsonTest` now uses `RobolectricTestRunner` with SDK 34, matching the already established `OfflineStoreTest` setup. This addresses the deterministic `org.json` framework-stub failures; production source compilation had already succeeded.
+- Reduced duplicate workflow load in `.github/workflows/tests.yml`: push-triggered automated tests are restricted to `main`, while feature-branch changes are validated by the PR workflow. The separate APK build workflow remains unchanged.
+- PR test workflow run `48972549600` on commit `b3eb01e41c1669de48043f1d11cb202b109daa95` completed successfully: Android Robolectric tests, Windows Kotlin tests, and Web unit/contract/integration tests all passed.
+- Extracted the Android server-facing library contract to `LibraryApi.kt`; `ApiClient` implements it without changing endpoints or payload formats.
+- Added `LibrarySyncRepository.kt` and moved pending-overlay, server snapshot refresh, playtime-queue replay, and ordered library-mutation replay out of `AppViewModel`. The ViewModel now applies returned state and handles UI/authentication side effects.
+- Added regression coverage for snapshot/overlay separation, retention on authorization failure, permanent 4xx handling, and an important partial-success case: when one mutation is acknowledged and the following one hits an I/O failure, the acknowledged library state is written to the local snapshot before returning. The unacknowledged mutation remains queued.
+- The APK release build for commit `b3eb01e41c1669de48043f1d11cb202b109daa95` was still in progress when this repository change was prepared. Re-check the build result and all PR test jobs for the new head before treating this extraction as validated.
+- No server endpoints, JSON payload contracts, production database, account records, signing secrets, or user progress were modified.
+
+
+## 2026-12-12 verification: Android LibrarySyncRepository
+
+- Verified source head: `39712490ef88f5e30b090cb166a82d4117ddd2f8`.
+- PR workflow `48973164112` completed with `success`: Android Robolectric unit tests, Windows Kotlin unit tests, and Web unit / API contract / integration tests all passed.
+- The Android tests include the new `LibrarySyncRepositoryTest` coverage: server snapshot versus pending overlay, durable checkpoint after a successful mutation followed by an I/O failure, retention of a mutation on HTTP 401, and removal of permanent HTTP 422 rejections without blocking later queue entries.
+- Release APK workflow `48973160905` for the same code head was still `in_progress` at the time of this note. Re-check its final result before reporting the current release build as complete. The preceding APK build for `b3eb01e41c1669de48043f1d11cb202b109daa95` completed successfully.
+- Current PR status at this checkpoint: PR #1 open, unmerged, mergeable; base branch `main`. Keep all follow-up changes on `feature/offline-sync-tests-parity`; do not merge without explicit owner approval.

@@ -32,6 +32,7 @@ object CatalogMemory {
 
 @Composable
 fun CatalogScreen(app: AppState) {
+    var hideAdded by remember { mutableStateOf(Store.hideAdded) }
     var platforms by remember { mutableStateOf<List<Platform>>(emptyList()) }
     LaunchedEffect(Unit) {
         platforms = runCatching { app.api.platforms() }.getOrDefault(emptyList()).sortedByDescending { it.games ?: 0 }
@@ -71,6 +72,7 @@ fun CatalogScreen(app: AppState) {
             loading = false
         }
     }
+    val visibleItems = items.filter { !hideAdded || app.library[it.id]?.status == null }
     val grid = rememberLazyGridState()
     // infinite scroll: ask for the next page when the end comes into view
     LaunchedEffect(grid, key) {
@@ -84,22 +86,25 @@ fun CatalogScreen(app: AppState) {
             Spacer(Modifier.width(12.dp))
             PlatformPicker(platforms, CatalogMemory.platform) { CatalogMemory.platform = it }
         }
-        if (CatalogMemory.query.isEmpty()) {
-            Row(Modifier.padding(vertical = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(vertical = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (CatalogMemory.query.isEmpty()) {
                 SECTIONS.forEach { s -> Chip(sectionName(s), CatalogMemory.section == s, { CatalogMemory.section = s }) }
             }
-        } else {
-            Spacer(Modifier.height(12.dp))
+            Chip(L.a("hide_added"), hideAdded, {
+                hideAdded = !hideAdded
+                Store.hideAdded = hideAdded
+            }, accent = Green)
         }
         when {
             items.isEmpty() && loading -> Loading()
             items.isEmpty() && error != null -> ErrorBox(error!!, { page++ })
             items.isEmpty() && !more -> Empty(L.t("nothing"))
+            items.isNotEmpty() && visibleItems.isEmpty() -> Empty(L.t("nothing"))
             else -> LazyVerticalGrid(
                 GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), state = grid,
                 contentPadding = PaddingValues(bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                items(items, key = { it.id }) { g -> GameTile(g, app.library[g.id], { app.open(Screen.GamePage(g.id)) }) }
+                items(visibleItems, key = { it.id }) { g -> GameTile(g, app.library[g.id], { app.open(Screen.GamePage(g.id)) }) }
                 if (loading || error != null) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {

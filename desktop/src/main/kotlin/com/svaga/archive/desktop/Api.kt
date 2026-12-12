@@ -232,6 +232,9 @@ object Store {
     var nySnow: Boolean
         get() = data.optBoolean("nySnow", true)
         set(v) { data.put("nySnow", v); save() }
+    var hideAdded: Boolean
+        get() = data.optBoolean("hideAdded", false)
+        set(v) { data.put("hideAdded", v); save() }
 
     fun clearSession() {
         listOf("access", "refresh", "userId").forEach { data.remove(it) }
@@ -239,7 +242,7 @@ object Store {
     }
 }
 
-class Api {
+class Api : LibraryApi {
     private val http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).followRedirects(HttpClient.Redirect.NORMAL).build()
     private val refreshLock = Any()
 
@@ -449,7 +452,7 @@ class Api {
         runCatching { call("GET", "/v1/catalog/games/$id/similar").optJSONArray("similar").objects().map { parseGame(it) } }.getOrDefault(emptyList())
     }
 
-    suspend fun gamesByIds(ids: List<Int>): List<Game> = io {
+    override suspend fun gamesByIds(ids: List<Int>): List<Game> = io {
         ids.chunked(50).flatMap { part -> call("GET", "/v1/catalog/games?ids=" + part.joinToString(",")).optJSONArray("items").objects().map { parseGame(it) } }
     }
 
@@ -460,20 +463,20 @@ class Api {
     }
 
     // ---- library ----
-    suspend fun library(): List<LibraryItem> = io { call("GET", "/v1/library").optJSONArray("items").objects().map { parseLib(it) } }
+    override suspend fun library(): List<LibraryItem> = io { call("GET", "/v1/library").optJSONArray("items").objects().map { parseLib(it) } }
 
-    suspend fun updateLibrary(gameId: Int, fields: JSONObject): LibraryItem = io {
+    override suspend fun updateLibrary(gameId: Int, fields: JSONObject): LibraryItem = io {
         val o = call("PUT", "/v1/library/$gameId", fields)
         LibraryItem(gameId, o.str("status"), o.intOrNull("rating"), o.str("note"), o.optBoolean("favorite"), java.time.Instant.now().toString())
     }
 
-    suspend fun removeFromLibrary(gameId: Int) = io { call("DELETE", "/v1/library/$gameId"); Unit }
+    override suspend fun removeFromLibrary(gameId: Int) = io { call("DELETE", "/v1/library/$gameId"); Unit }
 
-    suspend fun playtime(): Map<Int, Long> = io {
+    override suspend fun playtime(): Map<Int, Long> = io {
         call("GET", "/v1/me/playtime").optJSONArray("items").objects().associate { it.optInt("gameId") to it.optLong("seconds") }
     }
 
-    suspend fun setPlaytimeTotal(gameId: Int, hours: Double): Long = io {
+    override suspend fun setPlaytimeTotal(gameId: Int, hours: Double): Long = io {
         call("PUT", "/v1/me/playtime/$gameId/total", JSONObject().put("hours", hours)).optLong("seconds")
     }
     // ---- season and bingo ----

@@ -19,7 +19,11 @@ dependencies {
     implementation(compose.materialIconsExtended)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
     implementation("org.json:json:20250517")
+    testImplementation(kotlin("test-junit5"))
+    testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine:5.10.2")
 }
+
+tasks.test { useJUnitPlatform() }
 
 // Texts are shared with the Android app: its strings.xml (all languages we show) are copied in at build time,
 // and so are the achievement looks (emoji + colours) from AchievementArt.kt.

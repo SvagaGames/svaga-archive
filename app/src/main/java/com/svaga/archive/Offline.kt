@@ -3,15 +3,22 @@ package com.svaga.archive
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /** A library change made while the server was unreachable; it is sent when the connection is back. */
 data class PendingEdit(val gameId: Int, val fields: JSONObject, val at: Long)
 
 /** Small on-device cache: library, games seen recently and the queue of changes waiting to be synchronised. */
-class OfflineStore(context: Context) {
+class OfflineStore(
+    context: Context,
+    /** Injectable only to make storage failures deterministic in tests. */
+    private val gamesFile: File = File(context.filesDir, "offline_games.json"),
+) {
     private val prefs = context.getSharedPreferences("svaga_offline", Context.MODE_PRIVATE)
-    /** Game cards are kept in a file: a big library does not fit well into preferences. */
-    private val gamesFile = java.io.File(context.filesDir, "offline_games.json")
 
     fun saveLibrary(items: Collection<LibraryItem>) {
         val arr = JSONArray()
@@ -30,10 +37,22 @@ class OfflineStore(context: Context) {
     fun saveGames(games: Collection<Game>) {
         val arr = JSONArray()
         games.take(5000).forEach { arr.put(gameToJson(it)) }
-        runCatching {
-            val tmp = java.io.File(gamesFile.parentFile, gamesFile.name + ".tmp")
-            tmp.writeText(arr.toString())
-            tmp.renameTo(gamesFile)
+        val parent = gamesFile.parentFile ?: throw IOException("Offline game cache has no parent directory")
+        if (!parent.exists() && !parent.mkdirs() && !parent.isDirectory) {
+            throw IOException("Cannot create offline game cache directory: $parent")
+        }
+        val tmp = File(parent, gamesFile.name + ".tmp")
+        try {
+            tmp.writeText(arr.toString(), Charsets.UTF_8)
+            try {
+                Files.move(tmp.toPath(), gamesFile.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(tmp.toPath(), gamesFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } catch (e: Exception) {
+            throw IOException("Cannot persist offline game cache: $gamesFile", e)
+        } finally {
+            if (tmp.exists()) tmp.delete()
         }
         if (prefs.contains("games")) prefs.edit().remove("games").apply()
     }

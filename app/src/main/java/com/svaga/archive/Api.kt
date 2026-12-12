@@ -17,30 +17,6 @@ const val BASE_URL = "https://45-151-106-142.sslip.io:8443"
 
 val STATUSES = listOf("backlog", "playing", "completed", "dropped", "wont_play")
 
-data class Game(
-    val id: Int,
-    val name: String,
-    val summary: String?,
-    val releaseDate: String?,
-    val rating: Int?,
-    val cover: String?,
-    val genres: List<String>,
-    val platforms: List<String>,
-    val screenshots: List<String>,
-    val developers: List<String>,
-    val languages: GameLanguages? = null,
-    val platformIds: List<Int> = emptyList(),
-    val custom: Boolean = false,
-    val variantIds: List<Int> = emptyList(),
-    val addedBy: String? = null,
-    val stores: List<StoreLink> = emptyList(),
-    /** Trailers and gameplay videos (YouTube ids). */
-    val videos: List<GameVideo> = emptyList(),
-) {
-    val year: Int? get() = releaseDate?.take(4)?.toIntOrNull()
-}
-
-data class GameVideo(val id: String, val name: String)
 
 /** Speedrun records (speedrun.com): one per main category. */
 data class SpeedrunRecord(val category: String, val seconds: Double, val runner: String, val date: String?, val url: String?)
@@ -50,22 +26,6 @@ data class Speedruns(val gameName: String?, val gameUrl: String?, val records: L
 data class ChatMessage(val id: Long, val mine: Boolean, val body: String, val gameId: Int?, val createdAt: String, val read: Boolean)
 data class Conversation(val userId: String, val name: String, val avatarVersion: Int, val unread: Int, val last: ChatMessage)
 data class ChatThread(val userId: String, val name: String, val avatarVersion: Int, val items: List<ChatMessage>, val more: Boolean, val canWrite: Boolean, val blockedByMe: Boolean)
-
-data class StoreLink(val store: String, val url: String, val search: Boolean)
-
-data class GameLanguages(val audio: List<String>, val subtitles: List<String>, val ui: List<String>)
-
-data class LibraryItem(
-    val gameId: Int,
-    val status: String?,
-    val rating: Int?,
-    val note: String?,
-    val favorite: Boolean,
-    val updatedAt: String,
-    /** The platform the game was completed on (one of the game's platforms), if the player chose it. */
-    /** Platforms the game was completed on (a game may be finished on several). */
-    val completedOn: List<String> = emptyList(),
-)
 
 data class Profile(
     val id: String,
@@ -577,9 +537,9 @@ fun JSONObject.completedOnOf(): List<String> =
     optJSONArray("completedOnList")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }
         ?: str("completedOn")?.split('\n')?.map { it.trim() }?.filter { it.isNotBlank() }.orEmpty()
 
-private fun JSONObject.intOrNull(name: String): Int? = if (isNull(name)) null else optInt(name)
+internal fun JSONObject.intOrNull(name: String): Int? = if (isNull(name)) null else optInt(name)
 
-private fun JSONArray.strings(): List<String> =
+internal fun JSONArray.strings(): List<String> =
     (0 until length()).mapNotNull { i -> if (isNull(i)) null else optString(i) }
 
 data class YearGame(val id: Int, val name: String?, val rating: Int?)
@@ -592,79 +552,14 @@ data class YearSummary(
 )
 data class YearLongest(val id: Int, val name: String?, val seconds: Long)
 
-private fun JSONArray.ints(): List<Int> = (0 until length()).map { optInt(it) }
+internal fun JSONArray.ints(): List<Int> = (0 until length()).map { optInt(it) }
 
-private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
+internal fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
 
 private fun JSONObject.intMap(): Map<String, Int> = keys().asSequence().associateWith { optInt(it) }
 
-fun parseGame(o: JSONObject): Game = Game(
-    id = o.getInt("id"),
-    name = o.optString("name"),
-    summary = o.str("summary"),
-    releaseDate = o.str("releaseDate"),
-    rating = o.intOrNull("rating"),
-    cover = o.str("cover"),
-    genres = o.optJSONArray("genres")?.strings() ?: emptyList(),
-    platforms = o.optJSONArray("platforms")?.strings() ?: emptyList(),
-    screenshots = o.optJSONArray("screenshots")?.strings() ?: emptyList(),
-    developers = o.optJSONArray("developers")?.strings() ?: emptyList(),
-    languages = o.optJSONObject("languages")?.let { l ->
-        GameLanguages(
-            audio = l.optJSONArray("audio")?.strings() ?: emptyList(),
-            subtitles = l.optJSONArray("subtitles")?.strings() ?: emptyList(),
-            ui = l.optJSONArray("interface")?.strings() ?: emptyList(),
-        )
-    },
-    platformIds = o.optJSONArray("platformIds")?.ints() ?: emptyList(),
-    custom = o.optBoolean("custom", false),
-    variantIds = o.optJSONArray("variantIds")?.ints() ?: emptyList(),
-    addedBy = o.str("addedBy"),
-    stores = (o.optJSONArray("stores") ?: JSONArray()).objects().mapNotNull {
-        val u = it.optString("url")
-        if (u.startsWith("http")) StoreLink(it.optString("store"), u, it.optBoolean("search")) else null
-    },
-    videos = (o.optJSONArray("videos") ?: JSONArray()).objects().map { GameVideo(it.optString("id"), it.optString("name")) }
-        .filter { it.id.isNotBlank() },
-)
 
-fun gameToJson(g: Game): JSONObject = JSONObject()
-    .put("id", g.id)
-    .put("name", g.name)
-    .put("summary", g.summary ?: JSONObject.NULL)
-    .put("releaseDate", g.releaseDate ?: JSONObject.NULL)
-    .put("rating", g.rating ?: JSONObject.NULL)
-    .put("cover", g.cover ?: JSONObject.NULL)
-    .put("genres", JSONArray(g.genres))
-    .put("platforms", JSONArray(g.platforms))
-    .put("platformIds", JSONArray(g.platformIds))
-    .put("developers", JSONArray(g.developers))
-    .put("custom", g.custom)
-    .put("variantIds", JSONArray(g.variantIds))
 
-private fun parseGames(o: JSONObject): List<Game> {
-    val arr = o.optJSONArray("items") ?: return emptyList()
-    return (0 until arr.length()).map { parseGame(arr.getJSONObject(it)) }
-}
-
-fun parseLibraryItem(o: JSONObject): LibraryItem = LibraryItem(
-    gameId = o.getInt("gameId"),
-    status = o.str("status"),
-    rating = o.intOrNull("rating"),
-    note = o.str("note"),
-    favorite = o.optBoolean("favorite", false),
-    updatedAt = o.str("updatedAt") ?: "",
-    completedOn = o.completedOnOf(),
-)
-
-fun libraryItemToJson(i: LibraryItem): JSONObject = JSONObject()
-    .put("gameId", i.gameId)
-    .put("status", i.status ?: JSONObject.NULL)
-    .put("rating", i.rating ?: JSONObject.NULL)
-    .put("note", i.note ?: JSONObject.NULL)
-    .put("favorite", i.favorite)
-    .put("updatedAt", i.updatedAt)
-    .put("completedOnList", org.json.JSONArray(i.completedOn))
 
 private fun parsePerson(o: JSONObject): Person = Person(
     id = o.optString("id"),
@@ -745,7 +640,7 @@ data class GameList(
 data class ListEntry(val gameId: Int, val note: String?)
 data class ListDetail(val list: GameList, val items: List<ListEntry>)
 
-class ApiClient(private val store: TokenStore) {
+class ApiClient(private val store: TokenStore) : LibraryApi {
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -1084,12 +979,12 @@ class ApiClient(private val store: TokenStore) {
     }
 
     // ---- library ----
-    suspend fun library(): List<LibraryItem> = io {
+    override suspend fun library(): List<LibraryItem> = io {
         val arr = call("GET", "/v1/library").optJSONArray("items") ?: JSONArray()
         (0 until arr.length()).map { parseLibraryItem(arr.getJSONObject(it)) }
     }
 
-    suspend fun updateLibrary(gameId: Int, fields: JSONObject): LibraryItem = io {
+    override suspend fun updateLibrary(gameId: Int, fields: JSONObject): LibraryItem = io {
         val o = call("PUT", "/v1/library/$gameId", fields)
         LibraryItem(
             gameId = gameId,
@@ -1902,7 +1797,7 @@ class ApiClient(private val store: TokenStore) {
     }
 
     /** Sets the total hours played for a game (anywhere). Returns seconds. */
-    suspend fun setPlaytimeTotal(gameId: Int, hours: Double): Long = io {
+    override suspend fun setPlaytimeTotal(gameId: Int, hours: Double): Long = io {
         call("PUT", "/v1/me/playtime/$gameId/total", JSONObject().put("hours", hours)).optLong("seconds")
     }
 
