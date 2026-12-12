@@ -23,7 +23,8 @@ function localRead(userId) {
 }
 function localMutate(userId, change) {
   const next = change(localRead(userId));
-  try { globalThis.localStorage?.setItem(localKey(userId), JSON.stringify(next)); } catch { /* Best-effort fallback only. */ }
+  if (!globalThis.localStorage) throw new Error('offline_storage_unavailable');
+  globalThis.localStorage.setItem(localKey(userId), JSON.stringify(next));
   return next;
 }
 async function idbRead(userId) {
@@ -55,11 +56,11 @@ function browserAdapter() {
   let fallback = false;
   return {
     async read(userId) {
-      if (!fallback) { try { return copy(await idbRead(userId)); } catch { fallback = true; } }
+      if (globalThis.indexedDB && !fallback) return copy(await idbRead(userId));
       return copy(localRead(userId));
     },
     async mutate(userId, change) {
-      if (!fallback) { try { return copy(await idbMutate(userId, (r) => change(copy(r)))); } catch { fallback = true; } }
+      if (globalThis.indexedDB && !fallback) return copy(await idbMutate(userId, (r) => change(copy(r))));
       return copy(localMutate(userId, (r) => change(copy(r))));
     },
   };
@@ -121,7 +122,8 @@ export function createOfflineRepository(adapter) {
         if (!firstError) firstError = e;
         const retry = e?.http === 0 || e?.http === 401 || e?.http === 429 || e?.http >= 500
           || (e?.http === 403 && e?.code === 'banned') || e?.code === 'network';
-        if (retry) break;
+        // Preserve ordering: never replay a later mutation past a rejected earlier one.
+        break;
       }
     }
     return { pending: await pending(userId), error: firstError };
