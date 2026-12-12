@@ -24,7 +24,7 @@ class OfflineStoreTest {
         val library = LibraryItem(42, "playing", 8, "local note", true, "2026-12-12T10:00:00Z")
         val game = Game(
             42, "Cached game", "Description", "2001-01-01", 80, null,
-            listOf("Action"), listOf("PC"), emptyList(), listOf("Studio"), listOf(6),
+            listOf("Action"), listOf("PC"), emptyList(), listOf("Studio"), platformIds = listOf(6),
         )
         first.saveLibrary(listOf(library))
         first.saveGames(listOf(game))
