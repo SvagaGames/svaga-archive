@@ -2,6 +2,14 @@ package com.svaga.archive.desktop
 
 import org.json.JSONObject
 
+interface LibraryApi {
+    suspend fun library(): List<LibraryItem>
+    suspend fun updateLibrary(gameId: Int, fields: JSONObject): LibraryItem
+    suspend fun removeFromLibrary(gameId: Int)
+    suspend fun playtime(): Map<Int, Long>
+    suspend fun setPlaytimeTotal(gameId: Int, hours: Double): Long
+    suspend fun gamesByIds(ids: List<Int>): List<Game>
+}
 data class DesktopLibraryState(
     val library: Map<Int, LibraryItem>,
     val games: Map<Int, Game>,
@@ -13,7 +21,7 @@ data class DesktopLibraryWrite(val item: LibraryItem?, val queued: Boolean, val 
 
 /** Owns desktop library persistence, optimistic edits and server reconciliation. */
 class LibraryRepository(
-    private val api: Api,
+    private val api: LibraryApi,
     private val offline: OfflineStore,
 ) {
     fun cached(): DesktopLibraryState? {
