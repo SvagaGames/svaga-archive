@@ -1,6 +1,8 @@
 import { useEffect, useState } from './preact.js';
 import { STR, PLURALS, LOOKS } from './strings.js';
 import { api, session, setSignedOutHandler } from './api.js';
+import { offline } from './offline.js';
+import { applyLibraryEdit, applyPendingLibraryChanges } from './library-state.js';
 
 // ---------- language ----------
 export const lang = { code: localStorage.getItem('svaga.lang') || ((navigator.language || 'ru').startsWith('ru') ? 'ru' : 'en') };
@@ -52,6 +54,7 @@ const T = {
     err_password: 'Пароль — минимум 8 символов.', err_banned: 'Аккаунт заблокирован.', err_generic: 'Что-то пошло не так (%1$s).',
     retry: 'Повторить', search: 'Поиск игр', all_platforms: 'Все платформы', nothing: 'Ничего не найдено', loading_more: 'Загружаем ещё…',
     all: 'Все', fav: 'Избранное', lib_empty: 'Здесь пока пусто. Найди игру в каталоге и добавь её.', lib_search: 'Поиск в библиотеке',
+    hide_added: 'Скрыть добавленные', offline_pending: 'Изменений ожидают синхронизации: %1$d',
     sort_recent: 'Недавние', sort_name: 'По названию', sort_rating: 'По оценке', sort_year: 'По году',
     synced: 'Синхронизировано в %1$s', back: 'Назад', my_rating: 'Моя оценка', favorite: 'Избранное',
     hours: 'Часы', save: 'Сохранить', note: 'Заметка', saved: 'Сохранено', remove: 'Убрать из библиотеки',
@@ -275,6 +278,8 @@ export const store = {
   games: new Map(),
   playtime: new Map(),
   libraryLoaded: false,
+  offlineHydrated: false,
+  pendingSyncCount: 0,
   syncing: false,
   syncedAt: null,
   syncError: null,
@@ -309,9 +314,62 @@ export function setLang(code) {
   update({});
 }
 
-export function remember(list) { list.forEach((g) => store.games.set(g.id, g)); }
+const offlineAccount = () => session.get().userId || 'unknown';
+let hydrationAccount = null;
+let hydrationPromise = null;
 
-setSignedOutHandler(() => update({ signedIn: false, profile: null, library: new Map(), libraryLoaded: false }));
+async function persistOfflineSnapshot() {
+  if (!store.signedIn || !store.offlineHydrated) return;
+  const userId = offlineAccount();
+  await offline.saveSnapshot(userId, {
+    library: [...store.library.values()],
+    games: [...store.games.values()].slice(-5000),
+    playtime: [...store.playtime.entries()],
+  });
+}
+
+/** Hydrate the UI from IndexedDB before attempting the server. */
+export async function hydrateOffline() {
+  if (!store.signedIn) return;
+  const userId = offlineAccount();
+  if (store.offlineHydrated && hydrationAccount === userId) return;
+  if (hydrationPromise && hydrationAccount === userId) return hydrationPromise;
+  hydrationAccount = userId;
+  hydrationPromise = (async () => {
+    const snapshot = await offline.load(userId);
+    if (!store.signedIn || offlineAccount() !== userId) return;
+    const library = applyPendingLibraryChanges(snapshot.library, snapshot.pendingLibrary);
+    const games = new Map((snapshot.games || []).filter((g) => g && Number.isInteger(Number(g.id))).map((g) => [Number(g.id), g]));
+    const playtime = new Map((snapshot.playtime || []).filter((x) => Array.isArray(x) && Number.isFinite(Number(x[0]))).map(([id, seconds]) => [Number(id), Math.max(0, Number(seconds) || 0)]));
+    for (const [id, hours] of Object.entries(snapshot.pendingHours || {})) {
+      if (Number(hours) > 0) playtime.set(Number(id), Math.round(Number(hours) * 3600));
+      else playtime.delete(Number(id));
+    }
+    update({
+      library: new Map(library.map((item) => [Number(item.gameId), item])),
+      games,
+      playtime,
+      libraryLoaded: Boolean(snapshot.libraryCached || snapshot.library.length),
+      offlineHydrated: true,
+      pendingSyncCount: snapshot.pendingLibrary.length + Object.keys(snapshot.pendingHours || {}).length,
+    });
+  })().finally(() => { hydrationPromise = null; });
+  return hydrationPromise;
+}
+
+export function remember(list) {
+  list.forEach((g) => { if (g && Number.isInteger(Number(g.id))) store.games.set(Number(g.id), g); });
+  if (store.offlineHydrated) persistOfflineSnapshot().catch(() => {});
+}
+
+setSignedOutHandler(() => {
+  hydrationAccount = null;
+  hydrationPromise = null;
+  update({
+    signedIn: false, profile: null, library: new Map(), games: new Map(), playtime: new Map(),
+    libraryLoaded: false, offlineHydrated: false, pendingSyncCount: 0,
+  });
+});
 
 let syncing = null;
 export function sync() {
@@ -320,14 +378,48 @@ export function sync() {
   update({ syncing: true });
   syncing = (async () => {
     try {
+      await hydrateOffline();
+      const userId = offlineAccount();
+
+      // Deliver queued mutations first. A failed request stays queued and is not overwritten by a pull.
+      for (const change of await offline.pendingLibrary(userId)) {
+        if (change.deleted) await api.removeFromLibrary(change.gameId);
+        else await api.updateLibrary(change.gameId, { ...(change.fields || {}), at: change.updatedAt });
+        await offline.acknowledgeLibrary(userId, change.gameId, change.updatedAt);
+        update({ pendingSyncCount: (await offline.pendingLibrary(userId)).length + Object.keys(await offline.pendingHours(userId)).length });
+      }
+      for (const [gameId, hours] of Object.entries(await offline.pendingHours(userId))) {
+        await api.setHours(Number(gameId), Number(hours));
+        await offline.acknowledgeHours(userId, Number(gameId), Number(hours));
+        update({ pendingSyncCount: (await offline.pendingLibrary(userId)).length + Object.keys(await offline.pendingHours(userId)).length });
+      }
+
       const items = await api.library();
-      const lib = new Map(items.map((i) => [i.gameId, i]));
+      const pending = await offline.pendingLibrary(userId);
+      const merged = applyPendingLibraryChanges(items, pending);
+      const lib = new Map(merged.map((i) => [Number(i.gameId), i]));
       const missing = [...lib.keys()].filter((id) => !store.games.has(id));
       if (missing.length) remember(await api.gamesByIds(missing));
-      const pt = await api.playtime().catch(() => null);
-      if (pt) store.playtime = new Map(pt.map((x) => [x.gameId, x.seconds]));
+
+      const serverPlaytime = await api.playtime().catch(() => null);
+      const pt = serverPlaytime
+        ? new Map(serverPlaytime.map((x) => [Number(x.gameId), Math.max(0, Number(x.seconds) || 0)]))
+        : new Map(store.playtime);
+      for (const [id, hours] of Object.entries(await offline.pendingHours(userId))) {
+        if (Number(hours) > 0) pt.set(Number(id), Math.round(Number(hours) * 3600));
+        else pt.delete(Number(id));
+      }
+
       const now = new Date();
-      update({ library: lib, libraryLoaded: true, syncError: null, syncedAt: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}` });
+      update({
+        library: lib,
+        playtime: pt,
+        libraryLoaded: true,
+        syncError: null,
+        syncedAt: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+        pendingSyncCount: pending.length + Object.keys(await offline.pendingHours(userId)).length,
+      });
+      await persistOfflineSnapshot();
     } catch (e) {
       update({ syncError: errorText(e) });
     } finally {
@@ -337,19 +429,63 @@ export function sync() {
   })();
   return syncing;
 }
+
 export async function refreshAll() {
+  await hydrateOffline();
   api.me().then((p) => update({ profile: p })).catch(() => {});
   return sync();
 }
 
-/** Changes a library entry on the server and here. */
+/** Apply edits locally and durably before trying the server. */
 export async function setEntry(id, fields) {
   try {
-    const r = await api.updateLibrary(id, fields);
-    const lib = new Map(store.library);
-    if (!r.status && r.rating == null && !r.note && !r.favorite) lib.delete(id);
-    else lib.set(id, { ...(lib.get(id) || {}), ...r, gameId: id, updatedAt: new Date().toISOString() });
-    update({ library: lib });
+    await hydrateOffline();
+    const userId = offlineAccount();
+    const updatedAt = Date.now();
+    await offline.enqueueLibraryEdit(userId, id, fields, updatedAt);
+    const next = applyLibraryEdit(store.library.get(id), id, fields, new Date(updatedAt).toISOString());
+    const library = new Map(store.library);
+    if (next) library.set(id, next); else library.delete(id);
+    update({ library, pendingSyncCount: (await offline.pendingLibrary(userId)).length + Object.keys(await offline.pendingHours(userId)).length });
+    await persistOfflineSnapshot();
+    sync();
+    return true;
+  } catch (e) {
+    toast(errorText(e));
+    return false;
+  }
+}
+
+export async function removeLibraryEntry(id) {
+  try {
+    await hydrateOffline();
+    const userId = offlineAccount();
+    await offline.enqueueLibraryRemove(userId, id, Date.now());
+    const library = new Map(store.library);
+    library.delete(id);
+    update({ library, pendingSyncCount: (await offline.pendingLibrary(userId)).length + Object.keys(await offline.pendingHours(userId)).length });
+    await persistOfflineSnapshot();
+    sync();
+    return true;
+  } catch (e) {
+    toast(errorText(e));
+    return false;
+  }
+}
+
+export async function setHoursOffline(id, hours) {
+  const value = Number(hours);
+  if (!Number.isFinite(value) || value < 0) return false;
+  try {
+    await hydrateOffline();
+    const userId = offlineAccount();
+    await offline.enqueueHours(userId, id, value);
+    const playtime = new Map(store.playtime);
+    if (value > 0) playtime.set(Number(id), Math.round(value * 3600));
+    else playtime.delete(Number(id));
+    update({ playtime, pendingSyncCount: (await offline.pendingLibrary(userId)).length + Object.keys(await offline.pendingHours(userId)).length });
+    await persistOfflineSnapshot();
+    sync();
     return true;
   } catch (e) {
     toast(errorText(e));
