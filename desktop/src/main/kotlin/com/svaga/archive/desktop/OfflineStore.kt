@@ -49,15 +49,20 @@ class OfflineStore(
     @Synchronized
     private fun write(root: JSONObject) {
         val f = file() ?: return
-        runCatching {
-            directory.mkdirs()
-            val tmp = File(directory, f.name + ".tmp")
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw java.io.IOException("Cannot create offline storage directory: ${directory.absolutePath}")
+        }
+        val tmp = File(directory, f.name + ".tmp")
+        try {
             tmp.writeText(root.toString(), Charsets.UTF_8)
             try {
                 Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            } catch (_: Exception) {
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
                 Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING)
             }
+        } catch (e: Exception) {
+            runCatching { tmp.delete() }
+            throw e
         }
     }
 
