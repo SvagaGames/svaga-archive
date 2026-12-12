@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const [android, windows, web, serviceWorker, telegram] = await Promise.all([
+  readFile('app/src/main/java/com/svaga/archive/HomeScreen.kt', 'utf8'),
+  readFile('desktop/src/main/kotlin/com/svaga/archive/desktop/Catalog.kt', 'utf8'),
+  readFile('docs/app/js/app.js', 'utf8'),
+  readFile('docs/app/sw.js', 'utf8'),
+  readFile('docs/app/tg.html', 'utf8'),
+]);
+
+test('hide-added catalog filter is available and persisted in all clients', () => {
+  assert.match(android, /hideAdded/);
+  assert.match(android, /hide_added/);
+  assert.match(windows, /Store\.hideAdded/);
+  assert.match(windows, /L\.a\("hide_added"\)/);
+  assert.match(windows, /visibleItems\s*=\s*items\.filter/);
+  assert.match(web, /svaga\.hideAdded/);
+  assert.match(web, /a\('hide_added'\)/);
+  assert.match(web, /visibleItems\s*=\s*catState\.items\.filter/);
+});
+
+test('Web and Telegram share the durable offline repository and cached shell', () => {
+  assert.match(web, /import \{ offlineRepository, applyLibraryMutations \} from '\.\/offline\.js'/);
+  assert.match(web, /navigator\.serviceWorker\.register\('sw\.js'\)/);
+  assert.match(serviceWorker, /'tg\.html'/);
+  assert.match(serviceWorker, /'js\/offline\.js'/);
+  assert.match(telegram, /js\/app\.js/);
+});
+
+test('web playtime and removal controls use the durable offline queue', () => {
+  assert.match(web, /setHoursOffline/);
+  assert.match(web, /removeEntry/);
+  assert.match(web, /await setHoursOffline\(id, h\)/);
+  assert.match(web, /await removeEntry\(id\)/);
+  assert.doesNotMatch(web, /await api\.setHours\(id, h\)/);
+  assert.doesNotMatch(web, /await api\.removeFromLibrary\(id\)/);
+});
+
+test('offline feature matrix is kept under version control', async () => {
+  const matrix = await readFile('docs/architecture/client-feature-parity.md', 'utf8');
+  assert.match(matrix, /Android/);
+  assert.match(matrix, /Windows/);
+  assert.match(matrix, /Web/);
+  assert.match(matrix, /Telegram Mini App/);
+  assert.match(matrix, /Офлайн-хранение/);
+});
