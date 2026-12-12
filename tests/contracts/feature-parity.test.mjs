@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const [android, windows, web, serviceWorker, telegram] = await Promise.all([
+const [android, windows, web, core, serviceWorker, telegram] = await Promise.all([
   readFile('app/src/main/java/com/svaga/archive/HomeScreen.kt', 'utf8'),
   readFile('desktop/src/main/kotlin/com/svaga/archive/desktop/Catalog.kt', 'utf8'),
   readFile('docs/app/js/app.js', 'utf8'),
+  readFile('docs/app/js/core.js', 'utf8'),
   readFile('docs/app/sw.js', 'utf8'),
   readFile('docs/app/tg.html', 'utf8'),
 ]);
