@@ -52,6 +52,8 @@ sealed class Screen {
 class AppState {
     val api = Api()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var offlineUserId = Store.userId
+    private var offlineStore = OfflineStore(AppDirs.cache, offlineUserId)
 
     var signedIn by mutableStateOf(Store.access != null)
         private set
@@ -71,6 +73,8 @@ class AppState {
     var syncedAt by mutableStateOf<String?>(null)
         private set
     var syncError by mutableStateOf<String?>(null)
+        private set
+    var pendingSyncCount by mutableStateOf(0)
         private set
 
     // navigation: a main section plus a stack of opened games
@@ -101,6 +105,7 @@ class AppState {
     private val syncLock = Mutex()
 
     init {
+        restoreOffline()
         api.onSignedOut = { scope.launch { signedOutLocally() } }
     }
 
@@ -126,11 +131,53 @@ class AppState {
         if (stack.isNotEmpty()) stack.removeAt(stack.size - 1)
     }
 
-    fun remember(list: List<Game>) = list.forEach { games[it.id] = it }
+    fun remember(list: List<Game>) {
+        list.forEach { games[it.id] = it }
+        persistOffline()
+    }
+
+    private fun ensureOfflineAccount() {
+        if (offlineUserId == Store.userId) return
+        offlineUserId = Store.userId
+        offlineStore = OfflineStore(AppDirs.cache, offlineUserId)
+        library.clear()
+        games.clear()
+        playtime.clear()
+        libraryLoaded = false
+        pendingSyncCount = 0
+        restoreOffline()
+    }
+
+    private fun restoreOffline() {
+        runCatching { offlineStore.load() }.onSuccess { snapshot ->
+            library.clear()
+            games.clear()
+            playtime.clear()
+            snapshot.library.forEach { library[it.gameId] = it }
+            snapshot.games.forEach { games[it.id] = it }
+            playtime.putAll(snapshot.playtime)
+            val pending = offlineStore.pendingLibrary()
+            val visible = applyPendingLibraryChanges(library.values.toList(), pending)
+            library.clear()
+            visible.forEach { library[it.gameId] = it }
+            offlineStore.pendingHours().forEach { (id, hours) ->
+                if (hours > 0) playtime[id] = (hours * 3600.0).toLong() else playtime.remove(id)
+            }
+            libraryLoaded = snapshot.hasLibrary
+            pendingSyncCount = pending.size + offlineStore.pendingHours().size
+        }
+    }
+
+    private fun persistOffline() {
+        runCatching { offlineStore.saveSnapshot(library.values.toList(), games.values.toList(), playtime.toMap()) }
+            .onFailure { syncError = errorText(it) }
+    }
 
     fun onSignedIn() {
+        ensureOfflineAccount()
         signedIn = true
         go(Screen.Library)
+        sync()
     }
 
     private fun signedOutLocally() {
@@ -152,52 +199,125 @@ class AppState {
         sync()
     }
 
-    /** Pulls the library from the server; games we have not seen yet are fetched in batches. */
+    /** Sends durable offline edits before pulling. Failed edits remain queued and visible locally. */
+    private suspend fun flushOfflineQueue(): String? {
+        for (change in offlineStore.pendingLibrary()) {
+            try {
+                if (change.deleted) api.removeFromLibrary(change.gameId)
+                else api.updateLibrary(change.gameId, JSONObject(change.fields.toString()).put("at", change.at))
+                offlineStore.acknowledgeLibrary(change.gameId, change.at)
+                pendingSyncCount = offlineStore.pendingLibrary().size + offlineStore.pendingHours().size
+            } catch (e: Exception) {
+                return errorText(e)
+            }
+        }
+        for ((gameId, hours) in offlineStore.pendingHours()) {
+            try {
+                api.setPlaytimeTotal(gameId, hours)
+                offlineStore.acknowledgeHours(gameId, hours)
+                pendingSyncCount = offlineStore.pendingLibrary().size + offlineStore.pendingHours().size
+            } catch (e: Exception) {
+                return errorText(e)
+            }
+        }
+        return null
+    }
+
+    /** Pulls the server copy after queued edits are acknowledged; local progress is never discarded on failure. */
     fun sync() = scope.launch {
         if (!signedIn) return@launch
+        ensureOfflineAccount()
         syncLock.withLock {
             syncing = true
             try {
+                val queueError = flushOfflineQueue()
+                if (queueError != null) {
+                    syncError = queueError
+                    libraryLoaded = libraryLoaded || offlineStore.load().hasLibrary
+                    return@withLock
+                }
                 val items = api.library()
-                val ids = items.map { it.gameId }.toSet()
-                library.keys.filter { it !in ids }.forEach { library.remove(it) }
-                items.forEach { library[it.gameId] = it }
+                val map = items.associateBy { it.gameId }.toMutableMap()
+                val pending = offlineStore.pendingLibrary()
+                applyPendingLibraryChanges(map.values, pending).forEach { map[it.gameId] = it }
+                library.clear()
+                library.putAll(map)
+                val ids = map.keys
                 val missing = ids.filter { it !in games }
-                if (missing.isNotEmpty()) remember(api.gamesByIds(missing))
-                runCatching { api.playtime() }.onSuccess { pt -> playtime.clear(); playtime.putAll(pt) }
+                if (missing.isNotEmpty()) runCatching { remember(api.gamesByIds(missing)) }
+                runCatching { api.playtime() }.onSuccess { pt ->
+                    playtime.clear()
+                    playtime.putAll(pt)
+                    offlineStore.pendingHours().forEach { (id, hours) ->
+                        if (hours > 0) playtime[id] = (hours * 3600.0).toLong() else playtime.remove(id)
+                    }
+                }
                 libraryLoaded = true
                 syncError = null
                 syncedAt = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+                pendingSyncCount = offlineStore.pendingLibrary().size + offlineStore.pendingHours().size
+                persistOffline()
             } catch (e: Exception) {
                 syncError = errorText(e)
+                // Keep the last known snapshot and queued edits available for the next retry.
+                libraryLoaded = libraryLoaded || offlineStore.load().hasLibrary
             } finally {
                 syncing = false
             }
         }
     }
 
-    /** Changes a library entry on the server and here; returns false on error (shown as a toast). */
-    suspend fun update(gameId: Int, fields: JSONObject): Boolean = try {
-        val r = api.updateLibrary(gameId, fields)
-        if (r.status == null && r.rating == null && r.note == null && !r.favorite) library.remove(gameId) else library[gameId] = r
-        true
-    } catch (e: Exception) {
-        toast = errorText(e)
-        false
+    /** Library edits are persisted locally first, then delivered to the server when possible. */
+    suspend fun update(gameId: Int, fields: JSONObject): Boolean {
+        if (!signedIn) return false
+        ensureOfflineAccount()
+        return try {
+            val now = System.currentTimeMillis()
+            offlineStore.enqueueUpdate(gameId, fields, now)
+            val current = library[gameId] ?: LibraryItem(gameId, null, null, null, false, "")
+            val edited = current.withOfflineEdit(fields, now)
+            if (edited.status == null && edited.rating == null && edited.note == null && !edited.favorite) library.remove(gameId)
+            else library[gameId] = edited
+            pendingSyncCount = offlineStore.pendingLibrary().size + offlineStore.pendingHours().size
+            persistOffline()
+            sync()
+            true
+        } catch (e: Exception) {
+            toast = errorText(e)
+            false
+        }
     }
 
-    suspend fun remove(gameId: Int): Boolean = try {
-        api.removeFromLibrary(gameId)
-        library.remove(gameId)
-        true
-    } catch (e: Exception) {
-        toast = errorText(e)
-        false
+    suspend fun remove(gameId: Int): Boolean {
+        if (!signedIn) return false
+        ensureOfflineAccount()
+        return try {
+            offlineStore.enqueueDelete(gameId)
+            library.remove(gameId)
+            pendingSyncCount = offlineStore.pendingLibrary().size + offlineStore.pendingHours().size
+            persistOffline()
+            sync()
+            true
+        } catch (e: Exception) {
+            toast = errorText(e)
+            false
+        }
     }
 
-    suspend fun setHours(gameId: Int, hours: Double): Boolean = try {
-        playtime[gameId] = api.setPlaytimeTotal(gameId, hours)
-        true
+    suspend fun setHours(gameId: Int, hours: Double): Boolean {
+        if (!signedIn || !hours.isFinite() || hours < 0.0) return false
+        ensureOfflineAccount()
+        return try {
+            if (hours > 0) playtime[gameId] = (hours * 3600.0).toLong() else playtime.remove(gameId)
+            offlineStore.enqueueHours(gameId, hours)
+            pendingSyncCount = offlineStore.pendingLibrary().size + offlineStore.pendingHours().size
+            persistOffline()
+            sync()
+            true
+        } catch (e: Exception) {
+            toast = errorText(e)
+            false
+        }
     } catch (e: Exception) {
         toast = errorText(e)
         false
