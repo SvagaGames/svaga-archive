@@ -66,3 +66,9 @@ fun libraryItemToJson(i: LibraryItem): JSONObject = JSONObject()
     .put("favorite", i.favorite)
     .put("updatedAt", i.updatedAt)
     .put("completedOnList", org.json.JSONArray(i.completedOn))
+
+/** Parses the standard catalog envelope without requiring the network API facade. */
+internal fun parseGames(o: JSONObject): List<Game> {
+    val arr = o.optJSONArray("items") ?: return emptyList()
+    return (0 until arr.length()).map { parseGame(arr.getJSONObject(it)) }
+}
