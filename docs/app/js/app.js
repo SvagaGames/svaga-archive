@@ -267,7 +267,7 @@ function Library() {
       <h1>${t('library')}</h1>
       <button class="btn sec small" onClick=${() => sync()}>${s.syncing ? '…' : '⟳'}</button>
     </div>
-    <p class=${`small ${s.syncError ? 'red' : 'muted'}`}>${s.syncError || (s.syncedAt ? t('synced', s.syncedAt) : '')}</p>
+    <p class=${`small ${s.syncError ? 'red' : 'muted'}`}>${s.syncError || (s.pendingSyncCount ? t('offline_pending', s.pendingSyncCount) : (s.syncedAt ? t('synced', s.syncedAt) : ''))}</p>
     <div class="chips">
       ${TABS.map((tb) => html`<${Chip} label=${`${tb === 'all' ? t('all') : tb === 'fav' ? t('fav') : statusName(tb)} ${all.filter((i) => inTab(i, tb)).length}`}
         on=${libState.tab === tb} color=${STATUS_COLOR[tb]} onClick=${() => setL({ tab: tb })} />`)}
@@ -375,7 +375,7 @@ function Game({ id }) {
   const [n, setN] = useState(0);
   useEffect(() => {
     setG(s.games.get(id) || null); setErr(null); setSummaryRu(null); setSimilar([]);
-    api.game(id).then((x) => { s.games.set(id, x); setG(x); }).catch((e) => { if (!s.games.get(id)) setErr(errorText(e)); });
+    api.game(id).then((x) => { remember([x]); setG(x); }).catch((e) => { if (!s.games.get(id)) setErr(errorText(e)); });
     if (ru()) api.translation(id, 'ru').then(setSummaryRu);
     api.similar(id).then((l) => { remember(l); setSimilar(l); });
   }, [id, n]);
