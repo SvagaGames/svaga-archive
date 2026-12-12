@@ -48,7 +48,6 @@ fun CatalogScreen(app: AppState) {
         CatalogMemory.query = typed.trim()
     }
     val key = Triple(CatalogMemory.section, CatalogMemory.query, CatalogMemory.platform?.id)
-    val visibleItems = if (CatalogMemory.hideAdded) items.filter { app.library[it.id]?.status == null } else items.toList()
     val items = remember(key) { mutableStateListOf<Game>() }
     var next by remember(key) { mutableIntStateOf(0) }
     var more by remember(key) { mutableStateOf(true) }
@@ -73,6 +72,10 @@ fun CatalogScreen(app: AppState) {
             loading = false
         }
     }
+    val visibleItems = if (CatalogMemory.hideAdded) items.filter { app.library[it.id]?.status == null } else items.toList()
+    LaunchedEffect(key, visibleItems.size, more, loading) {
+        if (CatalogMemory.hideAdded && visibleItems.isEmpty() && more && !loading && items.isNotEmpty()) page++
+    }
     val grid = rememberLazyGridState()
     // infinite scroll: ask for the next page when the end comes into view
     LaunchedEffect(grid, key) {
@@ -96,8 +99,8 @@ fun CatalogScreen(app: AppState) {
             }, accent = Green)
         }
         when {
-            items.isEmpty() && loading -> Loading()
-            items.isEmpty() && error != null -> ErrorBox(error!!, { page++ })
+            visibleItems.isEmpty() && loading -> Loading()
+            visibleItems.isEmpty() && error != null -> ErrorBox(error!!, { page++ })
             visibleItems.isEmpty() && !more -> Empty(L.t("nothing"))
             else -> LazyVerticalGrid(
                 GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), state = grid,
