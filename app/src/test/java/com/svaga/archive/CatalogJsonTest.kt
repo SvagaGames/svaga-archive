@@ -7,6 +7,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CatalogJsonTest {
+
+    @Test
+    fun catalogEnvelopeParserHandlesMissingAndPresentItems() {
+        assertTrue(parseGames(JSONObject()).isEmpty())
+        val envelope = JSONObject().put("items", org.json.JSONArray()
+            .put(JSONObject().put("id", 1).put("name", "First"))
+            .put(JSONObject().put("id", 2).put("name", "Second")))
+        assertEquals(listOf(1, 2), parseGames(envelope).map { it.id })
+    }
+
     @Test
     fun gameParserReadsCatalogFieldsAndSerializerPreservesSupportedCacheFields() {
         val source = JSONObject()
