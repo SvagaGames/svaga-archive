@@ -116,3 +116,10 @@ Build APK run `48965408112` на предыдущем SHA `4b0296e3f4be640c50924
 - Latest code commit before this follow-up: `fb8b8913ea00c250b836051b2175aa4ce11ab212`; this commit corrects the legacy newline test fixture and updates this handoff.
 - CI for the new head is pending; do not treat the new adapter extraction as validated until the Android test job and the other workflow jobs finish successfully.
 - Continue to preserve the open PR and do not merge without explicit user approval.
+
+
+## 2026-12-12 continuation: parity audit and module map
+
+- Updated `docs/architecture/client-feature-parity.md`: the matrix now distinguishes source-level presence from verified cross-client behavior. Unverified non-offline rows are conservatively marked partial until a shared end-to-end parity suite exists. Offline storage, mutation replay and local playtime remain marked implemented based on the dedicated test coverage.
+- Updated `docs/architecture/feature-modules.md` with the new Android `CatalogJson.kt` boundary and its regression tests. Next Android step is a narrow library API interface behind the existing facade, only after CI is green.
+- Branch head at this handoff update: `e424e9be1e195b3c38433ab6bbc2654d70d11f3d`. CI is still queued/in progress for this head (workflow runs 48969154613, 48969154597, 48969158849); no pass claim is made for the new JSON adapter tests yet.

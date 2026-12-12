@@ -6,7 +6,7 @@
 
 | Клиент | Уже выделенные области | Изменение этого этапа |
 |---|---|---|
-| Android | CatalogModels.kt, LibraryModels.kt, Offline.kt, Play.kt, Extras.kt, Flair.kt, Chat.kt; экранные файлы разделены по разделам | Вынесены модели каталога и библиотеки из Api.kt. AppViewModel.kt и Api.kt остаются крупными фасадами; следующие извлечения — парсинг/сериализация и доменные API-интерфейсы |
+| Android | CatalogModels.kt, LibraryModels.kt, CatalogJson.kt, Offline.kt, Play.kt, Extras.kt, Flair.kt, Chat.kt; экранные файлы разделены по разделам | Вынесены модели каталога/библиотеки и JSON-адаптеры `parseGame`, `gameToJson`, `parseLibraryItem`, `libraryItemToJson` из Api.kt. Добавлены CatalogJsonTest.kt и round-trip/legacy-compatibility проверки. AppViewModel.kt и Api.kt остаются крупными фасадами; следующий этап — доменные API-интерфейсы после прохождения CI |
 | Windows | Разделение по экранам; AppState.kt хранит состояние окна | Добавлены OfflineStore.kt для долговременного локального хранилища и LibraryRepository.kt для загрузки, локальных правок, очереди и согласования с сервером |
 | Web / Telegram | api.js, core.js, wave2.js, wave3.js, wave4.js, series.js | Офлайн-хранилище и правила очереди вынесены в отдельный offline.js; core.js связывает его с состоянием интерфейса |
 
@@ -38,7 +38,7 @@ AppViewModel остаётся точкой координации UI, но но�
 - **core.js** — состояние UI и координация синхронизации.
 - **wave2.js / wave3.js / wave4.js / series.js** — функциональные UI-области.
 
-Следующий безопасный шаг — разделить REST-методы из api.js на доменные модули за совместимым фасадом api, не меняя внешние вызовы компонентов за один раз.
+Следующий безопасный шаг Android — выделить библиотечный API-контракт за совместимым фасадом; не менять REST-маршруты и внешние вызовы экранов одним большим переписыванием. Для Web / Telegram следующий этап по-прежнему — разделить REST-методы из api.js на доменные модули за совместимым фасадом api.
 
 ## Порядок дальнейшей декомпозиции
 
