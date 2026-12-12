@@ -1,7 +1,7 @@
 import { html, render, useState, useEffect, useRef } from './preact.js';
 import { api, VERSION, sectionOpened } from './api.js';
 import {
-  a, t, ru, store, update, useStore, toast, setLang, remember, sync, refreshAll, setEntry, useRoute, go, back,
+  a, t, ru, store, update, useStore, toast, setLang, remember, sync, refreshAll, setEntry, removeEntry, setHoursOffline, useRoute, go, back,
   STATUSES, statusName, STATUS_COLOR, levelName, achTitle, achDesc, achLook, errorText,
 } from './core.js';
 import { Spinner, ErrorBox, Empty, Chip, Cover, Avatar, GameTile, Progress } from './ui.js';
@@ -435,7 +435,7 @@ function Controls({ id, lib, sec }) {
       <button class="btn sec" onClick=${async () => {
         const h = Number(hours.replace(',', '.'));
         if (Number.isNaN(h) || h < 0) return;
-        try { const r = await api.setHours(id, h); store.playtime.set(id, r.seconds); update({}); toast(t('saved')); } catch (e) { toast(errorText(e)); }
+        if (await setHoursOffline(id, h)) toast(t('saved'));
       }}>${t('save')}</button>
     </div>
     <textarea placeholder=${t('note')} maxlength="2000" value=${note} onInput=${(e) => setNote(e.target.value)}></textarea>
@@ -443,7 +443,7 @@ function Controls({ id, lib, sec }) {
       <button class="btn sec" disabled=${note === (lib?.note || '')} onClick=${async () => { if (await setEntry(id, { note: note.trim() || null })) toast(t('saved')); }}>${t('save')}</button>
       <span class="grow"></span>
       ${lib && html`<button class="btn danger" onClick=${async () => {
-        try { await api.removeFromLibrary(id); const m = new Map(store.library); m.delete(id); update({ library: m }); } catch (e) { toast(errorText(e)); }
+        if (await removeEntry(id)) toast(t('saved'));
       }}>${t('remove')}</button>`}
     </div>
   </div>`;
