@@ -239,7 +239,9 @@ class AppState {
                 val items = api.library()
                 val map = items.associateBy { it.gameId }.toMutableMap()
                 val pending = offlineStore.pendingLibrary()
-                applyPendingLibraryChanges(map.values, pending).forEach { map[it.gameId] = it }
+                val merged = applyPendingLibraryChanges(map.values, pending)
+                map.clear()
+                merged.forEach { map[it.gameId] = it }
                 library.clear()
                 library.putAll(map)
                 val ids = map.keys
@@ -318,8 +320,5 @@ class AppState {
             toast = errorText(e)
             false
         }
-    } catch (e: Exception) {
-        toast = errorText(e)
-        false
     }
 }
