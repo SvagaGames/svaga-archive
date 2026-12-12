@@ -94,3 +94,14 @@ class OfflineStoreTest {
         assertNull(removed)
     }
 }
+
+
+    @Test
+    fun failedDiskWriteIsReportedInsteadOfSilentlyAcknowledged() {
+        val parent = Files.createTempDirectory("svaga-offline-not-directory")
+        val blocker = parent.resolve("not-a-directory").toFile().apply { writeText("file") }
+        val store = OfflineStore(blocker) { "user-1" }
+        kotlin.test.assertFails {
+            store.saveSnapshot(emptyList(), emptyList(), emptyMap())
+        }
+    }
