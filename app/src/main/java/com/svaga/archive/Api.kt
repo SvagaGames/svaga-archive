@@ -17,30 +17,6 @@ const val BASE_URL = "https://45-151-106-142.sslip.io:8443"
 
 val STATUSES = listOf("backlog", "playing", "completed", "dropped", "wont_play")
 
-data class Game(
-    val id: Int,
-    val name: String,
-    val summary: String?,
-    val releaseDate: String?,
-    val rating: Int?,
-    val cover: String?,
-    val genres: List<String>,
-    val platforms: List<String>,
-    val screenshots: List<String>,
-    val developers: List<String>,
-    val languages: GameLanguages? = null,
-    val platformIds: List<Int> = emptyList(),
-    val custom: Boolean = false,
-    val variantIds: List<Int> = emptyList(),
-    val addedBy: String? = null,
-    val stores: List<StoreLink> = emptyList(),
-    /** Trailers and gameplay videos (YouTube ids). */
-    val videos: List<GameVideo> = emptyList(),
-) {
-    val year: Int? get() = releaseDate?.take(4)?.toIntOrNull()
-}
-
-data class GameVideo(val id: String, val name: String)
 
 /** Speedrun records (speedrun.com): one per main category. */
 data class SpeedrunRecord(val category: String, val seconds: Double, val runner: String, val date: String?, val url: String?)
@@ -50,22 +26,6 @@ data class Speedruns(val gameName: String?, val gameUrl: String?, val records: L
 data class ChatMessage(val id: Long, val mine: Boolean, val body: String, val gameId: Int?, val createdAt: String, val read: Boolean)
 data class Conversation(val userId: String, val name: String, val avatarVersion: Int, val unread: Int, val last: ChatMessage)
 data class ChatThread(val userId: String, val name: String, val avatarVersion: Int, val items: List<ChatMessage>, val more: Boolean, val canWrite: Boolean, val blockedByMe: Boolean)
-
-data class StoreLink(val store: String, val url: String, val search: Boolean)
-
-data class GameLanguages(val audio: List<String>, val subtitles: List<String>, val ui: List<String>)
-
-data class LibraryItem(
-    val gameId: Int,
-    val status: String?,
-    val rating: Int?,
-    val note: String?,
-    val favorite: Boolean,
-    val updatedAt: String,
-    /** The platform the game was completed on (one of the game's platforms), if the player chose it. */
-    /** Platforms the game was completed on (a game may be finished on several). */
-    val completedOn: List<String> = emptyList(),
-)
 
 data class Profile(
     val id: String,
