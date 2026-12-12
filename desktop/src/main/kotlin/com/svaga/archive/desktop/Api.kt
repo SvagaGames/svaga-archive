@@ -44,6 +44,7 @@ data class LibraryItem(
     val note: String?,
     val favorite: Boolean,
     val updatedAt: String,
+    val completedOn: List<String> = emptyList(),
 )
 
 data class ActivityDay(val day: String, val count: Int, val library: Int, val friends: Int, val comments: Int, val likes: Int, val seconds: Long = 0)
@@ -174,6 +175,7 @@ fun parseGame(o: JSONObject) = Game(
 
 private fun parseLib(o: JSONObject) = LibraryItem(
     o.getInt("gameId"), o.str("status"), o.intOrNull("rating"), o.str("note"), o.optBoolean("favorite", false), o.str("updatedAt") ?: "",
+    o.optJSONArray("completedOn").strings(),
 )
 
 fun avatarUrl(userId: String, version: Int) = "$BASE_URL/v1/users/$userId/avatar?v=$version"
@@ -239,15 +241,17 @@ object Store {
     }
 }
 
-class Api {
-    private val http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).followRedirects(HttpClient.Redirect.NORMAL).build()
+class Api(
+    private val baseUrl: String = BASE_URL,
+    private val http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).followRedirects(HttpClient.Redirect.NORMAL).build(),
+) {
     private val refreshLock = Any()
 
     /** Called when the server definitively rejected the session (sign-in needed again). */
     var onSignedOut: () -> Unit = {}
 
     private fun execute(method: String, path: String, body: JSONObject?, auth: Boolean, raw: ByteArray? = null): JSONObject {
-        val b = HttpRequest.newBuilder(URI.create(BASE_URL + path)).timeout(Duration.ofSeconds(30))
+        val b = HttpRequest.newBuilder(URI.create(baseUrl + path)).timeout(Duration.ofSeconds(30))
             .header("Accept", "application/json").header("X-Client", "svaga-archive-desktop/$APP_VERSION")
             .header("Accept-Language", Store.lang)
         if (auth) Store.access?.let { b.header("Authorization", "Bearer $it") }
@@ -340,7 +344,7 @@ class Api {
     }
 
     /** Google / VK in the browser: they confirm the device code this PC is waiting on. */
-    fun oauthUrl(provider: String, code: String) = "$BASE_URL/v1/auth/oauth/$provider/start?device=${code.replace("-", "")}"
+    fun oauthUrl(provider: String, code: String) = "$baseUrl/v1/auth/oauth/$provider/start?device=${code.replace("-", "")}"
 
     /** Enabled sign-in services and the ones not connected on the server yet (Yandex). */
     suspend fun providers(): Pair<List<String>, List<String>> = io {
@@ -464,7 +468,7 @@ class Api {
 
     suspend fun updateLibrary(gameId: Int, fields: JSONObject): LibraryItem = io {
         val o = call("PUT", "/v1/library/$gameId", fields)
-        LibraryItem(gameId, o.str("status"), o.intOrNull("rating"), o.str("note"), o.optBoolean("favorite"), java.time.Instant.now().toString())
+        parseLib(JSONObject(o.toString()).put("gameId", gameId).put("updatedAt", o.optString("updatedAt", java.time.Instant.now().toString())))
     }
 
     suspend fun removeFromLibrary(gameId: Int) = io { call("DELETE", "/v1/library/$gameId"); Unit }
