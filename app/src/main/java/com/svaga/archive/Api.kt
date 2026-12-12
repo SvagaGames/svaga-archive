@@ -559,10 +559,6 @@ internal fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { ge
 private fun JSONObject.intMap(): Map<String, Int> = keys().asSequence().associateWith { optInt(it) }
 
 
-private fun parseGames(o: JSONObject): List<Game> {
-    val arr = o.optJSONArray("items") ?: return emptyList()
-    return (0 until arr.length()).map { parseGame(arr.getJSONObject(it)) }
-}
 
 
 private fun parsePerson(o: JSONObject): Person = Person(
