@@ -1,0 +1,39 @@
+{
+  "contractVersion": 1,
+  "scope": "Svaga Archive client library and playtime APIs",
+  "note": "This client-side contract is derived from the request paths and response parsing in the checked-in Android, Windows, and Web clients. The server implementation is maintained outside this repository.",
+  "routes": [
+    {
+      "id": "library.read",
+      "method": "GET",
+      "path": "/v1/library",
+      "response": { "items": [{ "gameId": 42, "status": "completed", "rating": 10, "note": null, "favorite": true, "updatedAt": "2026-12-01T10:00:00Z", "completedOn": ["PlayStation"] }] }
+    },
+    {
+      "id": "library.update",
+      "method": "PUT",
+      "path": "/v1/library/{gameId}",
+      "request": { "status": "playing", "rating": 9, "note": "Offline edit", "favorite": true, "completedOn": [] },
+      "response": { "status": "playing", "rating": 9, "note": "Offline edit", "favorite": true, "completedOn": [] }
+    },
+    {
+      "id": "library.remove",
+      "method": "DELETE",
+      "path": "/v1/library/{gameId}"
+    },
+    {
+      "id": "playtime.read",
+      "method": "GET",
+      "path": "/v1/me/playtime",
+      "response": { "totalSeconds": 3600, "items": [{ "gameId": 42, "seconds": 3600, "sessions": 2, "lastPlayed": "2026-12-01T10:00:00Z" }] }
+    },
+    {
+      "id": "playtime.setTotal",
+      "method": "PUT",
+      "path": "/v1/me/playtime/{gameId}/total",
+      "request": { "hours": 3.5 },
+      "response": { "seconds": 12600 }
+    }
+  ],
+  "libraryFields": ["gameId", "status", "rating", "note", "favorite", "updatedAt", "completedOn"]
+}
