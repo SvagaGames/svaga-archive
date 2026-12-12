@@ -23,7 +23,7 @@ test('hide-added catalog filter is available and persisted in all clients', () =
 });
 
 test('Web and Telegram share the durable offline repository and cached shell', () => {
-  assert.match(web, /import \{ offlineRepository, applyLibraryMutations \} from '\.\/offline\.js'/);
+  assert.match(core, /import \{ offlineRepository, applyLibraryMutations \} from '\.\/offline\.js'/);
   assert.match(web, /navigator\.serviceWorker\.register\('sw\.js'\)/);
   assert.match(serviceWorker, /'tg\.html'/);
   assert.match(serviceWorker, /'js\/offline\.js'/);
