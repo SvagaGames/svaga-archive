@@ -145,3 +145,15 @@ Build APK run `48965408112` на предыдущем SHA `4b0296e3f4be640c50924
 - Reduced duplicate CI load: push-triggered tests now run only for `main`; feature branches are validated by the pull-request workflow. This avoids running the same three-job matrix twice for every PR commit while retaining push validation on the default branch.
 - Current branch head before this fix: `9d8e49c4e8d5c04b29ce1ebf9d97d3c74b391cc6`. Re-run and validate all PR jobs on the new head before proceeding with the Android Library API interface extraction.
 - No production endpoint, payload contract, database, signing material, or user progress data was changed.
+
+
+## 2026-12-12 continuation: Android Library synchronization extraction
+
+- Fixed the Android JSON test runner: `CatalogJsonTest` now uses `RobolectricTestRunner` with SDK 34, matching the already established `OfflineStoreTest` setup. This addresses the deterministic `org.json` framework-stub failures; production source compilation had already succeeded.
+- Reduced duplicate workflow load in `.github/workflows/tests.yml`: push-triggered automated tests are restricted to `main`, while feature-branch changes are validated by the PR workflow. The separate APK build workflow remains unchanged.
+- PR test workflow run `48972549600` on commit `b3eb01e41c1669de48043f1d11cb202b109daa95` completed successfully: Android Robolectric tests, Windows Kotlin tests, and Web unit/contract/integration tests all passed.
+- Extracted the Android server-facing library contract to `LibraryApi.kt`; `ApiClient` implements it without changing endpoints or payload formats.
+- Added `LibrarySyncRepository.kt` and moved pending-overlay, server snapshot refresh, playtime-queue replay, and ordered library-mutation replay out of `AppViewModel`. The ViewModel now applies returned state and handles UI/authentication side effects.
+- Added regression coverage for snapshot/overlay separation, retention on authorization failure, permanent 4xx handling, and an important partial-success case: when one mutation is acknowledged and the following one hits an I/O failure, the acknowledged library state is written to the local snapshot before returning. The unacknowledged mutation remains queued.
+- The APK release build for commit `b3eb01e41c1669de48043f1d11cb202b109daa95` was still in progress when this repository change was prepared. Re-check the build result and all PR test jobs for the new head before treating this extraction as validated.
+- No server endpoints, JSON payload contracts, production database, account records, signing secrets, or user progress were modified.

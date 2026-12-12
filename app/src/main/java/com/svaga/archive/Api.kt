@@ -640,7 +640,7 @@ data class GameList(
 data class ListEntry(val gameId: Int, val note: String?)
 data class ListDetail(val list: GameList, val items: List<ListEntry>)
 
-class ApiClient(private val store: TokenStore) {
+class ApiClient(private val store: TokenStore) : LibraryApi {
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -979,12 +979,12 @@ class ApiClient(private val store: TokenStore) {
     }
 
     // ---- library ----
-    suspend fun library(): List<LibraryItem> = io {
+    override suspend fun library(): List<LibraryItem> = io {
         val arr = call("GET", "/v1/library").optJSONArray("items") ?: JSONArray()
         (0 until arr.length()).map { parseLibraryItem(arr.getJSONObject(it)) }
     }
 
-    suspend fun updateLibrary(gameId: Int, fields: JSONObject): LibraryItem = io {
+    override suspend fun updateLibrary(gameId: Int, fields: JSONObject): LibraryItem = io {
         val o = call("PUT", "/v1/library/$gameId", fields)
         LibraryItem(
             gameId = gameId,
@@ -1797,7 +1797,7 @@ class ApiClient(private val store: TokenStore) {
     }
 
     /** Sets the total hours played for a game (anywhere). Returns seconds. */
-    suspend fun setPlaytimeTotal(gameId: Int, hours: Double): Long = io {
+    override suspend fun setPlaytimeTotal(gameId: Int, hours: Double): Long = io {
         call("PUT", "/v1/me/playtime/$gameId/total", JSONObject().put("hours", hours)).optLong("seconds")
     }
 
