@@ -5,6 +5,9 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
+import java.io.File
+import java.io.IOException
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -61,6 +64,17 @@ class OfflineStoreTest {
         val restored = OfflineStore(RuntimeEnvironment.getApplication())
         assertEquals("completed", restored.pending().single().fields.optString("status"))
         assertEquals(3.5, restored.pendingHours()[9] ?: 0.0, 0.0001)
+    }
+
+    @org.junit.Test
+    fun gameCacheWriteFailureIsReportedInsteadOfSilentlyDroppingOfflineData() {
+        val context = RuntimeEnvironment.getApplication()
+        val blocker = File(context.cacheDir, "offline-cache-parent-is-a-file")
+        blocker.writeText("not a directory")
+        val store = OfflineStore(context, File(blocker, "offline_games.json"))
+        val game = Game(1, "Must persist", null, null, null, null, emptyList(), emptyList(), emptyList(), emptyList())
+
+        assertThrows(IOException::class.java) { store.saveGames(listOf(game)) }
     }
 
     @org.junit.Test
