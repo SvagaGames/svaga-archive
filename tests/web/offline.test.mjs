@@ -88,3 +88,22 @@ test('offline data is isolated by account id', async () => {
   assert.equal((await repo.load('one')).snapshot.library.length, 1);
   assert.equal((await repo.load('two')).snapshot, null);
 });
+
+
+test('flush stops at the first rejected mutation to preserve per-account ordering', async () => {
+  const repo = memoryRepository();
+  await repo.enqueue('user-a', { kind: 'library', gameId: 3, fields: { status: 'invalid' }, at: 10 });
+  await repo.enqueue('user-a', { kind: 'library', gameId: 4, fields: { status: 'playing' }, at: 20 });
+  const calls = [];
+  const api = {
+    async updateLibrary(id) {
+      calls.push(id);
+      if (id === 3) { const error = new Error('validation rejected'); error.http = 422; throw error; }
+    },
+    async removeFromLibrary() {},
+    async setHours() {},
+  };
+  const result = await repo.flush('user-a', api);
+  assert.deepEqual(calls, [3]);
+  assert.equal(result.pending.length, 2);
+});
