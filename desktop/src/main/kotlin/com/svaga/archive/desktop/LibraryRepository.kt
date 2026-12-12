@@ -152,7 +152,8 @@ class LibraryRepository(
                 offline.acknowledge(edit.id)
             } catch (e: Exception) {
                 if (isRetryableOfflineError(e)) return
-                // A rejected mutation is retained instead of being silently discarded.
+                // Retain the rejected mutation and stop: later writes may depend on its order.
+                return
             }
         }
     }
