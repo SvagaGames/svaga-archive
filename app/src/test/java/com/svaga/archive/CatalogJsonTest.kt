@@ -81,7 +81,7 @@ class CatalogJsonTest {
         val legacy = parseLibraryItem(JSONObject()
             .put("gameId", 78)
             .put("status", "completed")
-            .put("completedOn", "PlayStation 2\\nPC"))
+            .put("completedOn", "PlayStation 2\nPC"))
         assertEquals(listOf("PlayStation 2", "PC"), legacy.completedOn)
         assertFalse(legacy.favorite)
     }

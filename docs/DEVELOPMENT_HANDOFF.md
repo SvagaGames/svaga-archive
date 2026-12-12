@@ -106,3 +106,13 @@ Build APK run `48965408112` на предыдущем SHA `4b0296e3f4be640c50924
 - Не сохранять в репозитории пароли, токены, приватные ключи, пользовательские данные или иные секреты.
 - Сохранять существующий прогресс пользователей; не делать миграций или массовых удалений без отдельной проверки и согласования.
 - При каждом новом сеансе начинать с этого файла и проверки текущего состояния GitHub.
+
+
+## 2026-12-12 continuation: Android JSON adapter extraction
+
+- Extracted the pure catalog and personal-library JSON adapters from `Api.kt` into `CatalogJson.kt`: `parseGame`, `gameToJson`, `parseLibraryItem`, and `libraryItemToJson`. Public function signatures and JSON field behavior are unchanged.
+- Promoted only the shared JSON extension helpers required by the new file to `internal` visibility; no network/API request code was moved.
+- Added `CatalogJsonTest.kt` to cover catalog parsing, supported cache serialization fields, library round-trip behavior, and legacy newline-delimited `completedOn` compatibility.
+- Latest code commit before this follow-up: `fb8b8913ea00c250b836051b2175aa4ce11ab212`; this commit corrects the legacy newline test fixture and updates this handoff.
+- CI for the new head is pending; do not treat the new adapter extraction as validated until the Android test job and the other workflow jobs finish successfully.
+- Continue to preserve the open PR and do not merge without explicit user approval.
