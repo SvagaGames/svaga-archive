@@ -123,3 +123,15 @@ Build APK run `48965408112` на предыдущем SHA `4b0296e3f4be640c50924
 - Updated `docs/architecture/client-feature-parity.md`: the matrix now distinguishes source-level presence from verified cross-client behavior. Unverified non-offline rows are conservatively marked partial until a shared end-to-end parity suite exists. Offline storage, mutation replay and local playtime remain marked implemented based on the dedicated test coverage.
 - Updated `docs/architecture/feature-modules.md` with the new Android `CatalogJson.kt` boundary and its regression tests. Next Android step is a narrow library API interface behind the existing facade, only after CI is green.
 - Branch head at this handoff update: `e424e9be1e195b3c38433ab6bbc2654d70d11f3d`. CI is still queued/in progress for this head (workflow runs 48969154613, 48969154597, 48969158849); no pass claim is made for the new JSON adapter tests yet.
+
+
+## 2026-12-12 continuation: catalog envelope parser extraction
+
+- Moved the pure catalog response-envelope parser `parseGames(JSONObject)` from `Api.kt` into `CatalogJson.kt` as an `internal` adapter. Its behavior is unchanged: missing `items` returns an empty list; present items are parsed through the existing `parseGame` adapter.
+- Removed the former private duplicate from `Api.kt`; existing API methods continue calling the same package-level function name.
+- Added a focused unit test covering both a missing `items` array and a populated catalog envelope.
+- Commits: `7e292ad17907fc3b7d8a14c7032fa6e02162b473`, `097a0ab20ad6a51ccb5e54dc20693830a4e1c012`, `0b84f31e79498b2423fb13a881092704be4cb4f7`.
+- Current branch head at this handoff update: `0b84f31e79498b2423fb13a881092704be4cb4f7`.
+- CI runs for this head were queued when checked. Earlier runs for preceding heads had Web jobs completed successfully, while Android and Windows jobs were still running; APK builds were also still running. Treat the parser extraction and latest Android/Windows builds as unverified until CI reports completed success on the current head.
+- GitHub Actions has accumulated duplicate queued/in-progress runs because each sequential file commit triggers workflows. Avoid further tiny commits; batch the next cohesive source/test/doc update and then inspect the current-head runs.
+- PR #1 remains open and unmerged. Continue using only `feature/offline-sync-tests-parity`; do not merge without explicit owner approval.
