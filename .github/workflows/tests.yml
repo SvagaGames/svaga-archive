@@ -1,7 +1,7 @@
 name: Automated tests
 on:
   push:
-    branches: [main, feature/offline-sync-tests-parity]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 

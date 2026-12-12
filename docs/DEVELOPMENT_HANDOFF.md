@@ -135,3 +135,13 @@ Build APK run `48965408112` на предыдущем SHA `4b0296e3f4be640c50924
 - CI runs for this head were queued when checked. Earlier runs for preceding heads had Web jobs completed successfully, while Android and Windows jobs were still running; APK builds were also still running. Treat the parser extraction and latest Android/Windows builds as unverified until CI reports completed success on the current head.
 - GitHub Actions has accumulated duplicate queued/in-progress runs because each sequential file commit triggers workflows. Avoid further tiny commits; batch the next cohesive source/test/doc update and then inspect the current-head runs.
 - PR #1 remains open and unmerged. Continue using only `feature/offline-sync-tests-parity`; do not merge without explicit owner approval.
+
+
+## 2026-12-12 continuation: CI regression diagnosis and workflow de-duplication
+
+- Latest CI runs for branch head `9d8e49c4e8d5c04b29ce1ebf9d97d3c74b391cc6` exposed a deterministic Android unit-test configuration issue: the three new `CatalogJsonTest` cases used Android's `org.json` implementation without a Robolectric runner, so the framework stub methods threw `RuntimeException`. Production Kotlin sources compiled successfully before the tests failed.
+- Updated `CatalogJsonTest` to run with `RobolectricTestRunner` at SDK 34, matching the existing `OfflineStoreTest` test environment.
+- The latest Windows workflow failure was a transient Maven Central HTTP 429 while resolving `com.google.errorprone:error_prone_annotations:2.27.0`; a parallel run of the Windows tests completed successfully. Treat it as dependency-rate-limit noise unless it reproduces with a source-level error.
+- Reduced duplicate CI load: push-triggered tests now run only for `main`; feature branches are validated by the pull-request workflow. This avoids running the same three-job matrix twice for every PR commit while retaining push validation on the default branch.
+- Current branch head before this fix: `9d8e49c4e8d5c04b29ce1ebf9d97d3c74b391cc6`. Re-run and validate all PR jobs on the new head before proceeding with the Android Library API interface extraction.
+- No production endpoint, payload contract, database, signing material, or user progress data was changed.
