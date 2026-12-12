@@ -234,6 +234,9 @@ object Store {
     var nySnow: Boolean
         get() = data.optBoolean("nySnow", true)
         set(v) { data.put("nySnow", v); save() }
+    var hideAdded: Boolean
+        get() = data.optBoolean("hideAdded", false)
+        set(v) { data.put("hideAdded", v); save() }
 
     fun clearSession() {
         listOf("access", "refresh", "userId").forEach { data.remove(it) }
