@@ -50,10 +50,11 @@ fun LibraryScreen(app: AppState) {
             Caption(
                 when {
                     app.syncError != null -> app.syncError!!
+                    app.pendingSyncCount > 0 -> L.t("offline_pending", app.pendingSyncCount)
                     app.syncedAt != null -> L.t("synced", app.syncedAt!!)
                     else -> ""
                 },
-                color = if (app.syncError != null) Red else Muted, maxLines = 1,
+                color = if (app.syncError != null) Red else if (app.pendingSyncCount > 0) Amber else Muted, maxLines = 1,
             )
             Spacer(Modifier.weight(1f))
             SvButton(L.t("sync"), { app.sync() }, kind = BtnKind.Secondary, icon = Icons.Filled.Refresh, busy = app.syncing)
