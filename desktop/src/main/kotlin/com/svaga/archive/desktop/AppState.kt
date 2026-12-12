@@ -184,7 +184,9 @@ class AppState {
         signedIn = false
         profile = null
         library.clear()
+        games.clear()
         playtime.clear()
+        pendingSyncCount = 0
         libraryLoaded = false
         stack.clear()
     }
