@@ -28,6 +28,7 @@ object CatalogMemory {
     var section by mutableStateOf("popular")
     var query by mutableStateOf("")
     var platform by mutableStateOf<Platform?>(null)
+    var hideAdded by mutableStateOf(Store.hideAdded)
 }
 
 @Composable
@@ -47,6 +48,7 @@ fun CatalogScreen(app: AppState) {
         CatalogMemory.query = typed.trim()
     }
     val key = Triple(CatalogMemory.section, CatalogMemory.query, CatalogMemory.platform?.id)
+    val visibleItems = if (CatalogMemory.hideAdded) items.filter { app.library[it.id]?.status == null } else items.toList()
     val items = remember(key) { mutableStateListOf<Game>() }
     var next by remember(key) { mutableIntStateOf(0) }
     var more by remember(key) { mutableStateOf(true) }
@@ -84,22 +86,24 @@ fun CatalogScreen(app: AppState) {
             Spacer(Modifier.width(12.dp))
             PlatformPicker(platforms, CatalogMemory.platform) { CatalogMemory.platform = it }
         }
-        if (CatalogMemory.query.isEmpty()) {
-            Row(Modifier.padding(vertical = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(vertical = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (CatalogMemory.query.isEmpty()) {
                 SECTIONS.forEach { s -> Chip(sectionName(s), CatalogMemory.section == s, { CatalogMemory.section = s }) }
             }
-        } else {
-            Spacer(Modifier.height(12.dp))
+            Chip(L.t("hide_added"), CatalogMemory.hideAdded, {
+                CatalogMemory.hideAdded = !CatalogMemory.hideAdded
+                Store.hideAdded = CatalogMemory.hideAdded
+            }, accent = Green)
         }
         when {
             items.isEmpty() && loading -> Loading()
             items.isEmpty() && error != null -> ErrorBox(error!!, { page++ })
-            items.isEmpty() && !more -> Empty(L.t("nothing"))
+            visibleItems.isEmpty() && !more -> Empty(L.t("nothing"))
             else -> LazyVerticalGrid(
                 GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), state = grid,
                 contentPadding = PaddingValues(bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                items(items, key = { it.id }) { g -> GameTile(g, app.library[g.id], { app.open(Screen.GamePage(g.id)) }) }
+                items(visibleItems, key = { it.id }) { g -> GameTile(g, app.library[g.id], { app.open(Screen.GamePage(g.id)) }) }
                 if (loading || error != null) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
