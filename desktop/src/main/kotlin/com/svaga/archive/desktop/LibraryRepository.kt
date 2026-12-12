@@ -78,6 +78,7 @@ class LibraryRepository(
             if (isRetryableOfflineError(e)) DesktopLibraryWrite(optimistic, true, offline.pending().size)
             else {
                 offline.acknowledge(pending.id)
+                offline.saveSnapshot(library.values, games.values, playtime)
                 throw e
             }
         }
@@ -100,6 +101,7 @@ class LibraryRepository(
             if (isRetryableOfflineError(e)) DesktopLibraryWrite(null, true, offline.pending().size)
             else {
                 offline.acknowledge(pending.id)
+                offline.saveSnapshot(library.values, games.values, playtime)
                 throw e
             }
         }
@@ -125,6 +127,7 @@ class LibraryRepository(
             if (isRetryableOfflineError(e)) DesktopLibraryWrite(null, true, offline.pending().size)
             else {
                 offline.acknowledge(pending.id)
+                offline.saveSnapshot(library.values, games.values, playtime)
                 throw e
             }
         }
