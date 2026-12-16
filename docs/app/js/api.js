@@ -1,5 +1,31 @@
 // Svaga Archive web: the same server and account as the Android and Windows apps.
-export const BASE = (localStorage.getItem('svaga.api') || 'https://103-114-43-66.sslip.io:8443').replace(/\/$/, '');
+const DEFAULT_API_BASE = 'https://103-114-43-66.sslip.io:8443';
+
+/**
+ * Resolve the API endpoint without allowing an obsolete browser override to
+ * strand Web/PWA or Telegram Mini App on the retired server IP.
+ * Other valid custom endpoints remain supported for development.
+ */
+export function resolveApiBase(storage = globalThis.localStorage) {
+  let saved = null;
+  try { saved = storage?.getItem('svaga.api') || null; } catch { /* restricted storage: use production default */ }
+  if (!saved) return DEFAULT_API_BASE;
+
+  try {
+    const parsed = new URL(saved);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('Unsupported API protocol');
+    if (parsed.hostname === '45.151.106.142') {
+      try { storage?.removeItem('svaga.api'); } catch { /* the default remains usable */ }
+      return DEFAULT_API_BASE;
+    }
+    return saved.replace(/\/+$/, '');
+  } catch {
+    try { storage?.removeItem('svaga.api'); } catch { /* the default remains usable */ }
+    return DEFAULT_API_BASE;
+  }
+}
+
+export const BASE = resolveApiBase();
 export const VERSION = '1.0.4';
 
 export class ApiError extends Error {
