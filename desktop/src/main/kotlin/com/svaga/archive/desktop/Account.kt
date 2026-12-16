@@ -28,6 +28,7 @@ fun providerTitle(p: String) = when (p) {
     "vk" -> "VK ID"
     "yandex" -> if (L.ru) "Яндекс ID" else "Yandex ID"
     "telegram" -> "Telegram"
+    "max" -> "MAX"
     else -> p
 }
 
@@ -36,9 +37,11 @@ fun providerTitle(p: String) = when (p) {
 fun QuickSignIn(app: AppState, code: String) {
     var prov by remember { mutableStateOf<Pair<List<String>, List<String>>?>(null) }
     var bot by remember { mutableStateOf<String?>(null) }
+    var maxBot by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         prov = runCatching { app.api.providers() }.getOrNull() ?: (emptyList<String>() to emptyList())
         bot = runCatching { app.api.telegramBot() }.getOrNull()
+        maxBot = runCatching { app.api.maxBot() }.getOrNull()
     }
     val p = prov ?: return
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -49,6 +52,10 @@ fun QuickSignIn(app: AppState, code: String) {
         bot?.let { b ->
             SvButton("✈ " + L.t("sign_with", "Telegram"), { browse("https://t.me/$b?start=login_${code.replace("-", "")}") },
                 Modifier.fillMaxWidth().padding(bottom = 8.dp), accent = Color(0xFF2AABEE))
+        }
+        maxBot?.let { b ->
+            SvButton(L.t("sign_with", "MAX"), { browse("https://max.ru/$b?startapp=login_${code.replace("-", "")}") },
+                Modifier.fillMaxWidth().padding(bottom = 8.dp), accent = Color(0xFF7A5CFA))
         }
         p.second.forEach { Caption(L.a("provider_off", providerTitle(it)), Modifier.padding(bottom = 6.dp), color = Amber) }
         Caption(L.t("quick_hint"))

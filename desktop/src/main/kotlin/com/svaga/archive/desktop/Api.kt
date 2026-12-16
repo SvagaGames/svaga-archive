@@ -15,7 +15,7 @@ import java.time.Duration
 /** The same server as the Android app: one account, one library. */
 /** SVAGA_API points the app at a test server (used only for checks before a release). */
 val BASE_URL: String = System.getenv("SVAGA_API")?.trimEnd('/') ?: "https://103-114-43-66.sslip.io:8443"
-const val APP_VERSION = "1.0.4"
+const val APP_VERSION = "1.0.5"
 
 val STATUSES = listOf("playing", "backlog", "completed", "dropped", "wont_play")
 
@@ -340,6 +340,11 @@ class Api : LibraryApi {
     suspend fun telegramBot(): String? = io {
         val o = execute("GET", "/v1/telegram/info", null, false)
         if (o.optBoolean("enabled")) o.str("bot") else null
+    }
+
+    suspend fun maxBot(): String? = io {
+        val o = execute("GET", "/v1/max/info", null, false)
+        o.optString("botUsername").trim().trimStart('@').takeIf { o.optBoolean("enabled") && it.isNotBlank() }
     }
 
     /** Google / VK in the browser: they confirm the device code this PC is waiting on. */

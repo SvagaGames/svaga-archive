@@ -145,6 +145,7 @@ fun providerTitle(provider: String): String = when (provider) {
     "yandex" -> "Яндекс ID"
     "vk" -> "VK ID"
     "telegram" -> "Telegram"
+    "max" -> "MAX"
     else -> provider
 }
 
@@ -153,7 +154,7 @@ fun providerTitle(provider: String): String = when (provider) {
 fun SocialLoginButtons(vm: AppViewModel) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { vm.loadProviders() }
-    if (vm.providers.isEmpty() && vm.pausedProviders.isEmpty() && vm.tgBot == null) return
+    if (vm.providers.isEmpty() && vm.pausedProviders.isEmpty() && vm.tgBot == null && vm.maxBot == null) return
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).height(1.dp).background(Stroke))
@@ -171,6 +172,20 @@ fun SocialLoginButtons(vm: AppViewModel) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         Text2(stringResource(R.string.tg_login_again)) { vm.startTelegramLogin() }
                         Text2(stringResource(R.string.cancel)) { vm.cancelTelegramLogin() }
+                    }
+                }
+            }
+        }
+        if (vm.maxBot != null) {
+            val waiting = vm.maxCode
+            if (waiting == null) {
+                SvButton("MAX", { vm.startMaxLogin() }, Modifier.fillMaxWidth().padding(bottom = 10.dp), kind = BtnKind.Secondary)
+            } else {
+                SvCard(Modifier.fillMaxWidth().padding(bottom = 10.dp), border = Cyan.copy(alpha = 0.6f), padding = 14.dp) {
+                    Body(stringResource(R.string.max_login_wait, waiting), color = Ink, size = 14.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Text2(stringResource(R.string.max_login_again)) { vm.startMaxLogin() }
+                        Text2(stringResource(R.string.cancel)) { vm.cancelMaxLogin() }
                     }
                 }
             }

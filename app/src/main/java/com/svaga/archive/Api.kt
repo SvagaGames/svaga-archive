@@ -295,6 +295,7 @@ data class RuTranslation(
 data class IdentityItem(val provider: String, val name: String?, val email: String?)
 
 data class DeviceStart(val code: String, val pollToken: String, val interval: Int, val expiresIn: Int)
+data class MaxInfo(val enabled: Boolean, val botUsername: String?)
 
 data class IdentitiesResult(val hasPassword: Boolean, val available: List<String>, val items: List<IdentityItem>, val paused: List<String> = emptyList())
 
@@ -805,6 +806,12 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
     suspend fun telegramBot(): String? = io {
         val o = execute("GET", "/v1/telegram/info", null, false)
         if (o.optBoolean("enabled")) o.str("bot") else null
+    }
+
+    /** The MAX bot name used for device-code sign-in from the app. */
+    suspend fun maxBot(): String? = io {
+        val o = execute("GET", "/v1/max/info", null, false)
+        o.optString("botUsername").trim().trimStart('@').takeIf { o.optBoolean("enabled") && it.isNotBlank() }
     }
 
     /** A one-time t.me link: pressing "Start" in the bot links that Telegram account to this one. */

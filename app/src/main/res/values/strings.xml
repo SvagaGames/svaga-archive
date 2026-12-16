@@ -1454,6 +1454,9 @@
     <string name="tg_login_wait">Confirm the sign-in in the Svaga Archive bot chat in Telegram: tap “Start”, then “Confirm”. Code: %1$s</string>
     <string name="tg_login_again">OPEN AGAIN</string>
     <string name="tg_login_expired">The Telegram sign-in code has expired. Try again.</string>
+    <string name="max_login_wait">Confirm the sign-in in the Svaga Archive Mini App in MAX. Code: %1$s</string>
+    <string name="max_login_again">OPEN AGAIN</string>
+    <string name="max_login_expired">The MAX sign-in code has expired. Try again.</string>
     <string name="myev_friend">You and %1$s are friends now</string>
     <string name="myev_comment">Comment on %1$s</string>
     <string name="myev_news_comment">Comment on «%1$s»</string>

@@ -559,10 +559,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The Telegram bot's @name (sign-in through Telegram), null when the server has no bot. */
     var tgBot by mutableStateOf<String?>(null)
         private set
+    /** The MAX bot name used for sign-in through the MAX Mini App. */
+    var maxBot by mutableStateOf<String?>(null)
+        private set
     /** The code being confirmed in Telegram right now ("ABCD-EFGH"), null when not waiting. */
     var tgCode by mutableStateOf<String?>(null)
         private set
     private var tgJob: Job? = null
+    /** The code being confirmed in MAX right now ("ABCD-EFGH"), null when not waiting. */
+    var maxCode by mutableStateOf<String?>(null)
+        private set
+    private var maxJob: Job? = null
 
     /** Sign-in through Telegram: opens the bot with a one-time code and waits until it is confirmed there. */
     fun startTelegramLogin() {
@@ -601,9 +608,49 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         tgCode = null
     }
 
+    /** Sign-in through MAX: opens the MAX Mini App with a one-time device code and polls for confirmation. */
+    fun startMaxLogin() {
+        val bot = maxBot ?: return
+        maxJob?.cancel()
+        authError = null
+        maxJob = viewModelScope.launch {
+            val start = try { api.deviceStart("Android") } catch (e: CancellationException) { throw e } catch (e: Exception) { authError = errorRes(e); return@launch }
+            maxCode = start.code
+            openInBrowser(getApplication<Application>(), "https://max.ru/$bot?startapp=login_${start.code.replace("-", "")}")
+            try {
+                val until = System.currentTimeMillis() + start.expiresIn * 1000L
+                while (System.currentTimeMillis() < until) {
+                    delay(start.interval.coerceAtLeast(2) * 1000L)
+                    val st = try {
+                        api.devicePoll(start.pollToken)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: ApiException) {
+                        if (e.code == "banned") { authError = errorRes(e); return@launch }
+                        "pending"
+                    } catch (e: Exception) { "pending" }
+                    if (st == "ok") { auth { }; return@launch }
+                    if (st == "expired") break
+                }
+                authError = R.string.max_login_expired
+            } finally {
+                maxCode = null
+            }
+        }
+    }
+
+    fun cancelMaxLogin() {
+        maxJob?.cancel()
+        maxJob = null
+        maxCode = null
+    }
+
     fun loadProviders() {
         viewModelScope.launch {
             try { tgBot = api.telegramBot() } catch (e: CancellationException) { throw e } catch (e: Exception) { /* no bot */ }
+        }
+        viewModelScope.launch {
+            try { maxBot = api.maxBot() } catch (e: CancellationException) { throw e } catch (e: Exception) { /* no MAX bot */ }
         }
         viewModelScope.launch {
             try { api.oauthProviders().let { (on, off) -> providers = on; pausedProviders = off } } catch (e: CancellationException) { throw e } catch (e: Exception) { /* offline: buttons stay hidden */ }

@@ -1462,6 +1462,9 @@
     <string name="tg_login_wait">Подтверди вход в чате с ботом Svaga Archive в Telegram: нажми «Старт», затем «Подтвердить». Код: %1$s</string>
     <string name="tg_login_again">ОТКРЫТЬ СНОВА</string>
     <string name="tg_login_expired">Код входа через Telegram устарел. Попробуй ещё раз.</string>
+    <string name="max_login_wait">Подтверди вход в мини-приложении Svaga Archive в MAX. Код: %1$s</string>
+    <string name="max_login_again">ОТКРЫТЬ СНОВА</string>
+    <string name="max_login_expired">Код входа через MAX устарел. Попробуй ещё раз.</string>
     <string name="myev_friend">Теперь вы друзья с %1$s</string>
     <string name="myev_comment">Комментарий к игре %1$s</string>
     <string name="myev_news_comment">Комментарий к публикации «%1$s»</string>
