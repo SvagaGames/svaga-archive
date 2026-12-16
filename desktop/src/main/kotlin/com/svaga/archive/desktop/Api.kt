@@ -15,7 +15,7 @@ import java.time.Duration
 /** The same server as the Android app: one account, one library. */
 /** SVAGA_API points the app at a test server (used only for checks before a release). */
 val BASE_URL: String = System.getenv("SVAGA_API")?.trimEnd('/') ?: "https://103-114-43-66.sslip.io:8443"
-const val APP_VERSION = "1.0.3"
+const val APP_VERSION = "1.0.4"
 
 val STATUSES = listOf("playing", "backlog", "completed", "dropped", "wont_play")
 
