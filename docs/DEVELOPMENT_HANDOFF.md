@@ -178,3 +178,13 @@ Build APK run `48965408112` на предыдущем SHA `4b0296e3f4be640c50924
 - Explicit exclusions remain in force: do not change `api.svagagames.ru` or any `svagagames.ru` website/DNS/configuration. The old sslip certificate and backup Nginx configurations are intentionally retained for now; do not delete them until all clients are validated and the owner approves.
 - Follow-up: inspect any persisted Web `localStorage` override named `svaga.api` that may still point to the old endpoint; build and test Android, Windows, Web/PWA and Telegram Mini App against the new endpoint; verify the deployed artifacts are updated. Do not claim client migration complete based only on changing repository defaults.
 - PR #1 remains open and unmerged. Keep changes on `feature/offline-sync-tests-parity`; do not merge without explicit owner approval.
+
+## 2026-12-16: Web / Telegram Mini App loading investigation (1.0.5 candidate)
+
+- Android 1.0.4 is confirmed working by the owner; Web and Telegram Mini App remain stuck on loading. Windows has not yet been verified.
+- Production API checks supplied by the owner succeeded: CORS preflight from `https://svagagames.github.io`, `GET /v1/auth/providers`, `GET /v1/telegram/info`, and `POST /v1/auth/device/start` all returned successful responses. This makes a general API outage or the tested CORS path unlikely.
+- The shared Web/Telegram API client previously allowed `localStorage['svaga.api']` to override the production endpoint. The retired server IP was `45.151.106.142`; a stale browser override could therefore keep both clients on the retired endpoint even though Android uses the new default.
+- Candidate fix on branch `fix/web-tg-stale-api-cache-1.0.5`: migrate only an override whose hostname is exactly `45.151.106.142` to the current production endpoint, retain other valid custom endpoints, handle restricted browser storage safely, and bump the Web shell cache from v23 to v24 so clients install a fresh shell.
+- Added focused Node tests for endpoint resolution. These changes do not touch server configuration, DNS, API routes, database, accounts, library records, game progress, or any `svagagames.ru` site.
+- This is a diagnostic mitigation, not proof of the complete root cause. After deployment, the owner must re-test Web and Telegram Mini App. If loading persists, the next step is to add/inspect a client boot diagnostic and verify deployed asset responses; do not change the production server speculatively.
+- PR must remain unmerged until the owner explicitly approves it.
