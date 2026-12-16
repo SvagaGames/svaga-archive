@@ -166,3 +166,15 @@ Build APK run `48965408112` на предыдущем SHA `4b0296e3f4be640c50924
 - The Android tests include the new `LibrarySyncRepositoryTest` coverage: server snapshot versus pending overlay, durable checkpoint after a successful mutation followed by an I/O failure, retention of a mutation on HTTP 401, and removal of permanent HTTP 422 rejections without blocking later queue entries.
 - Release APK workflow `48973160905` for the same code head was still `in_progress` at the time of this note. Re-check its final result before reporting the current release build as complete. The preceding APK build for `b3eb01e41c1669de48043f1d11cb202b109daa95` completed successfully.
 - Current PR status at this checkpoint: PR #1 open, unmerged, mergeable; base branch `main`. Keep all follow-up changes on `feature/offline-sync-tests-parity`; do not merge without explicit owner approval.
+
+## 2026-12-16: production API endpoint migration
+
+- Server public IPv4 changed from `45.151.106.142` to `103.114.43.66`.
+- New API base URL: `https://103-114-43-66.sslip.io:8443`; internal Fastify service remains on `127.0.0.1:3300`, behind Nginx TLS on port 8443.
+- The new Let's Encrypt certificate for `103-114-43-66.sslip.io` was issued successfully; it is valid through 2027-03-16 and Certbot reports scheduled renewal.
+- Production health check returned HTTP 200 both locally (`http://127.0.0.1:3300/health`) and through the new public HTTPS endpoint (`https://103-114-43-66.sslip.io:8443/health`). Response identified `svaga-archive-api` version `1.0.0` and reported catalog, translation, mail, Google/VK OAuth, RetroAchievements, movies and Telegram flags as enabled; Steam, MobyGames and Vault flags were false.
+- Updated the default API endpoint in Android `app/src/main/java/com/svaga/archive/Api.kt`, Windows `desktop/src/main/kotlin/com/svaga/archive/desktop/Api.kt`, and Web/Telegram shared client `docs/app/js/api.js`. Telegram Mini App uses the shared Web client.
+- This is a client configuration change only: no API routes, request/response contracts, database, account records, or user progress were modified.
+- Explicit exclusions remain in force: do not change `api.svagagames.ru` or any `svagagames.ru` website/DNS/configuration. The old sslip certificate and backup Nginx configurations are intentionally retained for now; do not delete them until all clients are validated and the owner approves.
+- Follow-up: inspect any persisted Web `localStorage` override named `svaga.api` that may still point to the old endpoint; build and test Android, Windows, Web/PWA and Telegram Mini App against the new endpoint; verify the deployed artifacts are updated. Do not claim client migration complete based only on changing repository defaults.
+- PR #1 remains open and unmerged. Keep changes on `feature/offline-sync-tests-parity`; do not merge without explicit owner approval.
