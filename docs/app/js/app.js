@@ -17,6 +17,7 @@ setupTelegram();
 setupMax();
 const haptic = (...args) => (inMax ? maxHaptic(...args) : tgHaptic(...args));
 const MAX_MANUAL_LOGOUT = 'svaga.max.manualLogout';
+const TG_MANUAL_LOGOUT = 'svaga.telegram.manualLogout';
 
 const blank = (id) => ({ id, name: `#${id}`, platforms: [], genres: [], screenshots: [], developers: [] });
 
@@ -41,7 +42,9 @@ function Login() {
 
 /** Inside Telegram: a linked account signs in by itself; otherwise create one or sign in once. */
 function TgLogin() {
-  const [st, setSt] = useState({ phase: 'check' });
+  const [st, setSt] = useState(() => ({
+    phase: localStorage.getItem(TG_MANUAL_LOGOUT) === '1' ? 'logged_out' : 'check',
+  }));
   const [tab, setTab] = useState(0);
   const [busy, setBusy] = useState(false);
   useStore();
@@ -49,18 +52,26 @@ function TgLogin() {
     setSt({ phase: 'check' });
     try {
       const r = await api.tgSignIn(initData());
-      if (r === 'ok') { update({ signedIn: true }); return; }
+      if (r === 'ok') { localStorage.removeItem(TG_MANUAL_LOGOUT); update({ signedIn: true }); return; }
       setSt({ phase: 'unlinked', name: r.name });
     } catch (e) { setSt({ phase: 'error', err: errorText(e) }); }
   };
-  useEffect(() => { check(); }, []);
+  useEffect(() => { if (st.phase === 'check') check(); }, []);
   const create = async () => {
     if (busy) return;
     setBusy(true);
-    try { if ((await api.tgSignIn(initData(), true)) === 'ok') { haptic('success'); update({ signedIn: true }); go('#/library'); } } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
+    try { if ((await api.tgSignIn(initData(), true)) === 'ok') { localStorage.removeItem(TG_MANUAL_LOGOUT); haptic('success'); update({ signedIn: true }); go('#/library'); } } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
   };
+  const signIn = () => { localStorage.removeItem(TG_MANUAL_LOGOUT); check(); };
   if (st.phase === 'check') return html`<div class="login"><div class="login-box"><${Logo} /><${Spinner} /></div></div>`;
   if (st.phase === 'error') return html`<div class="login"><div class="login-box"><${Logo} /><${ErrorBox} text=${st.err} retry=${check} /></div></div>`;
+  if (st.phase === 'logged_out') return html`<div class="login"><div class="login-box">
+    <${Logo} />
+    <h1>${t('tg_logged_out')}</h1>
+    <button class="btn" onClick=${signIn}>${t('tg_sign_in')}</button>
+    <h3>${t('tg_have')}</h3>
+    <${TgHave} />
+  </div></div>`;
   const name = st.name || tgUser()?.first_name || '';
   return html`<div class="login">
     <div class="login-box">
@@ -129,6 +140,8 @@ function MaxLogin() {
     <${Logo} />
     <h1>${t('max_logged_out')}</h1>
     <button class="btn" onClick=${signIn}>${t('max_sign_in')}</button>
+    <h3>${t('max_have')}</h3>
+    <${MaxHave} dev=${dev} />
   </div></div>`;
   const name = st.name || maxUser()?.first_name || maxUser()?.username || '';
   return html`<div class="login">
@@ -169,8 +182,9 @@ function TgHave() {
     <div class="row gap center wrap">
       <${Chip} label=${t('with_email')} on=${tab === 0} onClick=${() => setTab(0)} />
       <${Chip} label=${t('with_phone')} on=${tab === 1} onClick=${() => setTab(1)} />
+      <${Chip} label=${t('sign_up')} on=${tab === 2} onClick=${() => setTab(2)} />
     </div>
-    <div class="card">${tab === 1 ? html`<${PhoneLogin} dev=${dev} />` : html`<${EmailLogin} register=${false} />`}</div>`;
+    <div class="card">${tab === 1 ? html`<${PhoneLogin} dev=${dev} />` : html`<${EmailLogin} register=${tab === 2} />`}</div>`;
 }
 
 let tgInfoCache = null;
@@ -741,6 +755,7 @@ function Settings() {
       <p class="muted small">${t('sync_hint')}</p>
       <button class="btn danger" onClick=${async () => {
         if (inMax) localStorage.setItem(MAX_MANUAL_LOGOUT, '1');
+        if (inTg) localStorage.setItem(TG_MANUAL_LOGOUT, '1');
         await api.logout();
         update({ signedIn: false, profile: null, library: new Map(), libraryLoaded: false });
       }}>${t('logout')}</button>
