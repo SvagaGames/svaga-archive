@@ -389,6 +389,24 @@ export function sync() {
   })();
   return syncing;
 }
+
+/** Refresh the profile, library and notification counters after sign-in. */
+export async function refreshAll() {
+  if (!store.signedIn) return;
+  try {
+    const profile = await api.me();
+    update({ profile });
+    await Promise.all([
+      sync(),
+      api.notifCount()
+        .then((o) => update({ unread: o.unread || 0, unreadMessages: o.messages || 0 }))
+        .catch(() => {}),
+    ]);
+  } catch (e) {
+    update({ syncError: errorText(e) });
+  }
+}
+
 /** Persist the optimistic edit before sending it to the API. */
 export async function setEntry(id, fields) {
   const userId = currentUserId();
