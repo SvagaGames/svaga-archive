@@ -13,7 +13,7 @@ import java.net.URLEncoder
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
-const val BASE_URL = "https://45-151-106-142.sslip.io:8443"
+const val BASE_URL = "https://103-114-43-66.sslip.io:8443"
 
 val STATUSES = listOf("backlog", "playing", "completed", "dropped", "wont_play")
 
