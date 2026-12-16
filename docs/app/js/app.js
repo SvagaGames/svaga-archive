@@ -88,6 +88,7 @@ function MaxLogin() {
     phase: localStorage.getItem(MAX_MANUAL_LOGOUT) === '1' ? 'logged_out' : 'check',
   }));
   const [busy, setBusy] = useState(false);
+  const dev = useDeviceCode();
   useStore();
   const check = async () => {
     setSt({ phase: 'check' });
@@ -134,18 +135,30 @@ function MaxLogin() {
     <div class="login-box">
       <${Logo} />
       <h1>${t('tg_hello', name)}</h1>
-      <p class="muted">${t('tg_unlinked')}</p>
+      <p class="muted">${t('max_unlinked')}</p>
       <div class="card col center">
-        <button class="btn" disabled=${busy} onClick=${create}>${busy ? '…' : t('tg_new')}</button>
-        <p class="muted small">${t('tg_new_hint')}</p>
+        <button class="btn" disabled=${busy} onClick=${create}>${busy ? '…' : t('max_register')}</button>
+        <p class="muted small">${t('max_register_hint')}</p>
       </div>
-      <p class="muted small">${t('tg_have_hint')}</p>
+      <h3>${t('max_have')}</h3>
+      <${MaxHave} dev=${dev} />
       <div class="row gap center">
         <${Chip} label="Русский" on=${ru()} onClick=${() => setLang('ru')} />
         <${Chip} label="English" on=${!ru()} onClick=${() => setLang('en')} />
       </div>
     </div>
   </div>`;
+}
+
+function MaxHave({ dev }) {
+  const [tab, setTab] = useState(0);
+  return html`<${QuickLogin} dev=${dev} />
+    <div class="row gap center wrap">
+      <${Chip} label=${t('with_email')} on=${tab === 0} onClick=${() => setTab(0)} />
+      <${Chip} label=${t('with_phone')} on=${tab === 1} onClick=${() => setTab(1)} />
+      <${Chip} label=${t('sign_up')} on=${tab === 2} onClick=${() => setTab(2)} />
+    </div>
+    <div class="card">${tab === 1 ? html`<${PhoneLogin} dev=${dev} />` : html`<${EmailLogin} register=${tab === 2} />`}</div>`;
 }
 
 /** Inside Telegram, for an account that already exists: Google / VK in the browser, the phone code, or e-mail. */
