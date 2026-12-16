@@ -5,6 +5,11 @@ export const MAX = W && W.initData ? W : null;
 export const inMax = Boolean(MAX);
 export const initData = () => MAX?.initData || '';
 export const maxUser = () => MAX?.initDataUnsafe?.user || null;
+export const loginCode = () => {
+  const value = String(MAX?.initDataUnsafe?.start_param || '');
+  const match = /^login_([a-z0-9-]{8,32})$/i.exec(value);
+  return match?.[1] || '';
+};
 
 const START_ROUTES = { game: '/game/', user: '/user/', list: '/list/', quest: '/quest/', predict: '/predict/' };
 

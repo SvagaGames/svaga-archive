@@ -11,7 +11,7 @@ import { Messages, News, Flair, Integrations, Creator, DeleteGame, Diary, Holida
 import { isStaff, isCreator, errLog } from './core.js';
 import { SeriesBlock, SeriesPage, PlatformMap } from './series.js';
 import { inTg, initData, tgUser, pending, setupTelegram, syncBackButton, haptic as tgHaptic, askWriteAccess, confirmTg } from './tg.js';
-import { inMax, initData as maxInitData, maxUser, setupMax, syncBackButton as syncMaxBackButton, haptic as maxHaptic } from './max.js';
+import { inMax, initData as maxInitData, maxUser, loginCode as maxLoginCode, setupMax, syncBackButton as syncMaxBackButton, haptic as maxHaptic } from './max.js';
 
 setupTelegram();
 setupMax();
@@ -90,7 +90,12 @@ function MaxLogin() {
     setSt({ phase: 'check' });
     try {
       const r = await api.maxSignIn(maxInitData());
-      if (r === 'ok') { update({ signedIn: true }); return; }
+      if (r === 'ok') {
+        const code = maxLoginCode();
+        if (code) await api.deviceApprove(code);
+        update({ signedIn: true });
+        return;
+      }
       setSt({ phase: 'unlinked', name: r.name, username: r.username });
     } catch (e) { setSt({ phase: 'error', err: errorText(e) }); }
   };
@@ -100,6 +105,8 @@ function MaxLogin() {
     setBusy(true);
     try {
       if ((await api.maxSignIn(maxInitData(), true)) === 'ok') {
+        const code = maxLoginCode();
+        if (code) await api.deviceApprove(code);
         haptic('success');
         update({ signedIn: true });
         go('#/library');
@@ -141,9 +148,11 @@ function TgHave() {
 
 let tgInfoCache = null;
 const loadTgInfo = () => (tgInfoCache ??= api.tgInfo().catch(() => ({ enabled: false })));
+let maxInfoCache = null;
+const loadMaxInfo = () => (maxInfoCache ??= api.maxInfo().catch(() => ({ enabled: false })));
 let provCache = null;
 const loadProviders = () => (provCache ??= api.providers().catch(() => ({ providers: [], paused: [] })));
-export const providerTitle = (p) => ({ google: 'Google', vk: 'VK ID', yandex: ru() ? 'Яндекс ID' : 'Yandex ID', telegram: 'Telegram' }[p] || p);
+export const providerTitle = (p) => ({ google: 'Google', vk: 'VK ID', yandex: ru() ? 'Яндекс ID' : 'Yandex ID', telegram: 'Telegram', max: 'MAX' }[p] || p);
 
 /** One sign-in code for the whole screen: the phone, Telegram, Google and VK all confirm it; we poll until then. */
 function useDeviceCode() {
@@ -177,12 +186,17 @@ function useDeviceCode() {
 function QuickLogin({ dev, noTg }) {
   const [prov, setProv] = useState(null);
   const [tgi, setTgi] = useState(null);
+  const [maxi, setMaxi] = useState(null);
   const [pressed, setPressed] = useState(false);
-  useEffect(() => { loadProviders().then(setProv); loadTgInfo().then(setTgi); }, []);
-  if (!prov || !tgi) return html`<div class="card"><${Spinner} /></div>`;
+  useEffect(() => { loadProviders().then(setProv); loadTgInfo().then(setTgi); loadMaxInfo().then(setMaxi); }, []);
+  if (!prov || !tgi || !maxi) return html`<div class="card"><${Spinner} /></div>`;
   const list = (prov.providers || []).filter((p) => p === 'google' || p === 'vk');
   const bot = !noTg && tgi.enabled && tgi.bot ? tgi.bot : null;
   const code = dev.code;
+  const maxBot = maxi.enabled && maxi.botUsername ? maxi.botUsername : null;
+  const maxLink = maxBot && code
+    ? `https://max.ru/${encodeURIComponent(maxBot)}?startapp=${encodeURIComponent(`login_${code.replace(/-/g, '')}`)}`
+    : null;
   const press = () => setPressed(true);
   return html`<div class="card col center">
     <b>${t('quick_title')}</b>
@@ -192,6 +206,7 @@ function QuickLogin({ dev, noTg }) {
       : html`<div class="quick">
           ${list.map((p) => html`<a class=${`btn qbtn q-${p}`} href=${api.oauthUrl(p, code)} target="_blank" rel="noopener" onClick=${press}>${t('sign_with', providerTitle(p))}</a>`)}
           ${bot && html`<a class="btn qbtn tgbtn" href=${`https://t.me/${bot}?start=login_${code.replace('-', '')}`} target="_blank" rel="noopener" onClick=${press}>✈️ ${t('sign_with', 'Telegram')}</a>`}
+          ${maxLink && html`<a class="btn qbtn maxbtn" href=${maxLink} target="_blank" rel="noopener" onClick=${press}>${t('sign_with', 'MAX')}</a>`}
         </div>`}
     ${(prov.paused || []).map((p) => html`<p class="amber small">${a('provider_off', providerTitle(p))}</p>`)}
     <p class="muted small">${pressed && code ? t('quick_wait', code) : t('quick_hint')}</p>
