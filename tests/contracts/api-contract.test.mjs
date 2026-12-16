@@ -24,6 +24,13 @@ test('all clients expose the same core library API routes', () => {
   assert.match(files.web, /\/v1\/me\/playtime\/\$\{id\}\/total/);
 });
 
+test('Web client exposes the MAX Mini App authentication contract', () => {
+  assert.match(files.web, /\/v1\/auth\/max/);
+  assert.match(files.web, /\/v1\/max\/info/);
+  assert.match(files.web, /\/v1\/max\/link/);
+  assert.match(files.web, /svaga-archive-\$\{client\}/);
+});
+
 test('library response fixture follows the shared contract', () => {
   const payload = { items: [{
     gameId: 73, status: 'completed', rating: 9, note: 'finished', favorite: true,

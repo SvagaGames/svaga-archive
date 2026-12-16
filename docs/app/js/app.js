@@ -10,9 +10,12 @@ import { Quiz, Wheel, Year, Collection, Lists, ListPage, AllComments, GameCommen
 import { Messages, News, Flair, Integrations, Creator, DeleteGame, Diary, Holiday, Festive, festiveSeason } from './wave4.js';
 import { isStaff, isCreator, errLog } from './core.js';
 import { SeriesBlock, SeriesPage, PlatformMap } from './series.js';
-import { inTg, initData, tgUser, pending, setupTelegram, syncBackButton, haptic, askWriteAccess, confirmTg } from './tg.js';
+import { inTg, initData, tgUser, pending, setupTelegram, syncBackButton, haptic as tgHaptic, askWriteAccess, confirmTg } from './tg.js';
+import { inMax, initData as maxInitData, maxUser, setupMax, syncBackButton as syncMaxBackButton, haptic as maxHaptic } from './max.js';
 
 setupTelegram();
+setupMax();
+const haptic = (...args) => (inMax ? maxHaptic(...args) : tgHaptic(...args));
 
 const blank = (id) => ({ id, name: `#${id}`, platforms: [], genres: [], screenshots: [], developers: [] });
 
@@ -32,7 +35,7 @@ function useLoad(fn, deps) {
 // =============================== sign-in ===============================
 
 function Login() {
-  return inTg ? html`<${TgLogin} />` : html`<${WebLogin} />`;
+  return inTg ? html`<${TgLogin} />` : inMax ? html`<${MaxLogin} />` : html`<${WebLogin} />`;
 }
 
 /** Inside Telegram: a linked account signs in by itself; otherwise create one or sign in once. */
@@ -70,6 +73,52 @@ function TgLogin() {
       <h3>${t('tg_have')}</h3>
       <p class="muted small">${t('tg_have_hint')}</p>
       <${TgHave} />
+      <div class="row gap center">
+        <${Chip} label="Русский" on=${ru()} onClick=${() => setLang('ru')} />
+        <${Chip} label="English" on=${!ru()} onClick=${() => setLang('en')} />
+      </div>
+    </div>
+  </div>`;
+}
+
+/** Inside MAX: the server validates MAX WebAppData and links or creates a Svaga ID account. */
+function MaxLogin() {
+  const [st, setSt] = useState({ phase: 'check' });
+  const [busy, setBusy] = useState(false);
+  useStore();
+  const check = async () => {
+    setSt({ phase: 'check' });
+    try {
+      const r = await api.maxSignIn(maxInitData());
+      if (r === 'ok') { update({ signedIn: true }); return; }
+      setSt({ phase: 'unlinked', name: r.name, username: r.username });
+    } catch (e) { setSt({ phase: 'error', err: errorText(e) }); }
+  };
+  useEffect(() => { check(); }, []);
+  const create = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if ((await api.maxSignIn(maxInitData(), true)) === 'ok') {
+        haptic('success');
+        update({ signedIn: true });
+        go('#/library');
+      }
+    } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
+  };
+  if (st.phase === 'check') return html`<div class="login"><div class="login-box"><${Logo} /><${Spinner} /></div></div>`;
+  if (st.phase === 'error') return html`<div class="login"><div class="login-box"><${Logo} /><${ErrorBox} text=${st.err} retry=${check} /></div></div>`;
+  const name = st.name || maxUser()?.first_name || maxUser()?.username || '';
+  return html`<div class="login">
+    <div class="login-box">
+      <${Logo} />
+      <h1>${t('tg_hello', name)}</h1>
+      <p class="muted">${t('tg_unlinked')}</p>
+      <div class="card col center">
+        <button class="btn" disabled=${busy} onClick=${create}>${busy ? '…' : t('tg_new')}</button>
+        <p class="muted small">${t('tg_new_hint')}</p>
+      </div>
+      <p class="muted small">${t('tg_have_hint')}</p>
       <div class="row gap center">
         <${Chip} label="Русский" on=${ru()} onClick=${() => setLang('ru')} />
         <${Chip} label="English" on=${!ru()} onClick=${() => setLang('en')} />
@@ -629,7 +678,7 @@ function Settings() {
   };
   return html`<div class="page narrow">
     <h1>${t('settings')}</h1>
-    ${ios && !standalone && !inTg && html`<div class="card install"><b>📲 ${t('install')}</b><p class="small">${t('install_hint')}</p></div>`}
+    ${ios && !standalone && !inTg && !inMax && html`<div class="card install"><b>📲 ${t('install')}</b><p class="small">${t('install_hint')}</p></div>`}
     <h3>${t('account')}</h3>
     <div class="card col">
       <div class="row gap">
@@ -875,7 +924,10 @@ function App() {
     })();
   }, [s.signedIn]);
   const isMain = !route.name || MAIN_TABS.has(route.name) || route.name === 'library';
-  useEffect(() => { syncBackButton(!s.signedIn || isMain); }, [s.signedIn, isMain]);
+  useEffect(() => {
+    syncBackButton(!s.signedIn || isMain);
+    syncMaxBackButton(!s.signedIn || isMain);
+  }, [s.signedIn, isMain]);
   if (!s.signedIn) return html`<${Login} />${s.toast && html`<div class="toast">${s.toast}</div>`}`;
   let page;
   switch (route.name) {

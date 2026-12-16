@@ -17,7 +17,8 @@ let onSignedOut = () => {};
 export function setSignedOutHandler(f) { onSignedOut = f; }
 
 async function execute(method, path, body, auth) {
-  const headers = { Accept: 'application/json', 'X-Client': `svaga-archive-${globalThis.Telegram?.WebApp?.initData ? 'tg' : 'web'}/${VERSION}` };
+  const client = globalThis.WebApp?.initData ? 'max' : globalThis.Telegram?.WebApp?.initData ? 'tg' : 'web';
+  const headers = { Accept: 'application/json', 'X-Client': `svaga-archive-${client}/${VERSION}` };
   const s = session.get();
   if (auth && s.access) headers.Authorization = `Bearer ${s.access}`;
   let payload;
@@ -108,6 +109,16 @@ export const api = {
     if (o.status === 'ok') { saveSession(o); return 'ok'; }
     return o;
   },
+  /** MAX Mini App: the server validates WebAppData and returns the shared Svaga ID session. */
+  async maxSignIn(initData, create = false) {
+    const o = await execute('POST', '/v1/auth/max', { initData, create }, false);
+    if (o.status === 'ok') { saveSession(o); return 'ok'; }
+    return o;
+  },
+  maxInfo: () => execute('GET', '/v1/max/info', undefined, false),
+  maxLink: (initData) => call('POST', '/v1/max/link', { initData }),
+  maxMe: () => call('GET', '/v1/max/me'),
+  maxUnlink: () => call('DELETE', '/v1/max/link'),
   tgInfo: () => execute('GET', '/v1/telegram/info', undefined, false),
   tgLink: (initData) => call('POST', '/v1/telegram/link', { initData }),
   tgMe: () => call('GET', '/v1/telegram/me'),
@@ -278,8 +289,8 @@ export function sectionOpened(name) {
 function flushSections() {
   if (!sectionQueue.length) return;
   const sections = sectionQueue; sectionQueue = [];
-  const tg = globalThis.Telegram?.WebApp?.initData ? 'tg' : 'web';
-  fetch(`${BASE}/v1/pulse/views`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'X-Client': `svaga-archive-${tg}/${VERSION}` },
+  const client = globalThis.WebApp?.initData ? 'max' : globalThis.Telegram?.WebApp?.initData ? 'tg' : 'web';
+  fetch(`${BASE}/v1/pulse/views`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'X-Client': `svaga-archive-${client}/${VERSION}` },
     body: JSON.stringify({ sections }) }).catch(() => {});
 }
 setInterval(flushSections, 30000);

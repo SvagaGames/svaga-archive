@@ -9,6 +9,11 @@
 Папка `docs/app/` — веб-версия (PWA): https://svagagames.github.io/svaga-archive/app/
 На iPhone: открыть в Safari → «Поделиться» → «На экран «Домой»». Тот же сервер и аккаунт, что у Android и Windows.
 
+## Svaga Archive в MAX
+
+Файл `docs/app/max.html` — Mini App для MAX. Он использует тот же веб-клиент, каталог и Svaga ID, а MAX Bridge подключается только в оболочке Mini App.
+Серверная часть MAX находится в репозитории [Svaga API](https://github.com/SvagaGames/Svaga): для включения задайте `MAX_BOT_TOKEN` и `MAX_APP_URL` в окружении API.
+
 ## Разработка и проверки
 
 - Матрица функций Android / Windows / Web / Telegram: [docs/architecture/client-feature-parity.md](docs/architecture/client-feature-parity.md).
