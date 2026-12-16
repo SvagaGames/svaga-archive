@@ -1,0 +1,9 @@
+{
+  "name": "svaga-archive-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/web/*.test.mjs tests/contracts/*.test.mjs tests/integration/*.test.mjs",
+    "test:offline": "node --test tests/web/*.test.mjs tests/integration/*.test.mjs"
+  }
+}

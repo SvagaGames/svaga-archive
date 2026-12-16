@@ -51,6 +51,8 @@ sealed class Screen {
 /** Everything the window shows; the library is kept in sync with the server (and so with the phone). */
 class AppState {
     val api = Api()
+    private val offlineStore = OfflineStore()
+    private val libraryRepository = LibraryRepository(api, offlineStore)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     var signedIn by mutableStateOf(Store.access != null)
@@ -71,6 +73,8 @@ class AppState {
     var syncedAt by mutableStateOf<String?>(null)
         private set
     var syncError by mutableStateOf<String?>(null)
+        private set
+    var pendingSyncCount by mutableStateOf(0)
         private set
 
     // navigation: a main section plus a stack of opened games
@@ -102,6 +106,18 @@ class AppState {
 
     init {
         api.onSignedOut = { scope.launch { signedOutLocally() } }
+        if (signedIn) restoreOffline()
+    }
+
+    private fun restoreOffline() {
+        val cached = libraryRepository.cached() ?: return
+        library.clear()
+        library.putAll(cached.library)
+        games.putAll(cached.games)
+        playtime.clear()
+        playtime.putAll(cached.playtime)
+        pendingSyncCount = cached.pendingCount
+        libraryLoaded = true
     }
 
     fun go(s: Screen) {
@@ -126,10 +142,14 @@ class AppState {
         if (stack.isNotEmpty()) stack.removeAt(stack.size - 1)
     }
 
-    fun remember(list: List<Game>) = list.forEach { games[it.id] = it }
+    fun remember(list: List<Game>) {
+        list.forEach { games[it.id] = it }
+        if (signedIn) offlineStore.saveSnapshot(library.values, games.values, playtime.toMap())
+    }
 
     fun onSignedIn() {
         signedIn = true
+        restoreOffline()
         go(Screen.Library)
     }
 
@@ -139,6 +159,7 @@ class AppState {
         library.clear()
         playtime.clear()
         libraryLoaded = false
+        pendingSyncCount = 0
         stack.clear()
     }
 
@@ -152,23 +173,25 @@ class AppState {
         sync()
     }
 
-    /** Pulls the library from the server; games we have not seen yet are fetched in batches. */
+    /** Reconciles the durable local queue with the shared server library. */
     fun sync() = scope.launch {
         if (!signedIn) return@launch
         syncLock.withLock {
             syncing = true
             try {
-                val items = api.library()
-                val ids = items.map { it.gameId }.toSet()
-                library.keys.filter { it !in ids }.forEach { library.remove(it) }
-                items.forEach { library[it.gameId] = it }
-                val missing = ids.filter { it !in games }
-                if (missing.isNotEmpty()) remember(api.gamesByIds(missing))
-                runCatching { api.playtime() }.onSuccess { pt -> playtime.clear(); playtime.putAll(pt) }
+                val result = libraryRepository.sync(games.toMap())
+                library.clear()
+                library.putAll(result.library)
+                games.putAll(result.games)
+                playtime.clear()
+                playtime.putAll(result.playtime)
+                pendingSyncCount = result.pendingCount
                 libraryLoaded = true
                 syncError = null
                 syncedAt = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
             } catch (e: Exception) {
+                if (!libraryLoaded) restoreOffline()
+                pendingSyncCount = offlineStore.pending().size
                 syncError = errorText(e)
             } finally {
                 syncing = false
@@ -176,10 +199,14 @@ class AppState {
         }
     }
 
-    /** Changes a library entry on the server and here; returns false on error (shown as a toast). */
+    /** The local copy is saved before a request; network failures are queued instead of losing edits. */
     suspend fun update(gameId: Int, fields: JSONObject): Boolean = try {
-        val r = api.updateLibrary(gameId, fields)
-        if (r.status == null && r.rating == null && r.note == null && !r.favorite) library.remove(gameId) else library[gameId] = r
+        syncLock.withLock {
+            val result = libraryRepository.update(gameId, fields, library.toMap(), games.toMap(), playtime.toMap())
+            if (result.item == null) library.remove(gameId) else library[gameId] = result.item
+            pendingSyncCount = result.pendingCount
+            if (result.queued) toast = L.a("offline_banner")
+        }
         true
     } catch (e: Exception) {
         toast = errorText(e)
@@ -187,8 +214,12 @@ class AppState {
     }
 
     suspend fun remove(gameId: Int): Boolean = try {
-        api.removeFromLibrary(gameId)
-        library.remove(gameId)
+        syncLock.withLock {
+            val result = libraryRepository.remove(gameId, library.toMap(), games.toMap(), playtime.toMap())
+            library.remove(gameId)
+            pendingSyncCount = result.pendingCount
+            if (result.queued) toast = L.a("offline_banner")
+        }
         true
     } catch (e: Exception) {
         toast = errorText(e)
@@ -196,7 +227,12 @@ class AppState {
     }
 
     suspend fun setHours(gameId: Int, hours: Double): Boolean = try {
-        playtime[gameId] = api.setPlaytimeTotal(gameId, hours)
+        syncLock.withLock {
+            val result = libraryRepository.setHours(gameId, hours, library.toMap(), games.toMap(), playtime.toMap())
+            if (hours > 0) playtime[gameId] = (hours * 3600).toLong() else playtime.remove(gameId)
+            pendingSyncCount = result.pendingCount
+            if (result.queued) toast = L.a("offline_banner")
+        }
         true
     } catch (e: Exception) {
         toast = errorText(e)

@@ -1,7 +1,7 @@
 import { html, render, useState, useEffect, useRef } from './preact.js';
 import { api, VERSION, sectionOpened } from './api.js';
 import {
-  a, t, ru, store, update, useStore, toast, setLang, remember, sync, refreshAll, setEntry, useRoute, go, back,
+  a, t, ru, store, update, useStore, toast, setLang, remember, sync, refreshAll, setEntry, removeEntry, setHoursOffline, useRoute, go, back,
   STATUSES, statusName, STATUS_COLOR, levelName, achTitle, achDesc, achLook, errorText,
 } from './core.js';
 import { Spinner, ErrorBox, Empty, Chip, Cover, Avatar, GameTile, Progress } from './ui.js';
@@ -267,6 +267,7 @@ function Library() {
       <button class="btn sec small" onClick=${() => sync()}>${s.syncing ? '…' : '⟳'}</button>
     </div>
     <p class=${`small ${s.syncError ? 'red' : 'muted'}`}>${s.syncError || (s.syncedAt ? t('synced', s.syncedAt) : '')}</p>
+    ${s.pendingSync > 0 && html`<p class="small muted">${a('offline_pending', s.pendingSync)}</p>`}
     <div class="chips">
       ${TABS.map((tb) => html`<${Chip} label=${`${tb === 'all' ? t('all') : tb === 'fav' ? t('fav') : statusName(tb)} ${all.filter((i) => inTab(i, tb)).length}`}
         on=${libState.tab === tb} color=${STATUS_COLOR[tb]} onClick=${() => setL({ tab: tb })} />`)}
@@ -291,6 +292,7 @@ function Catalog() {
   const s = useStore();
   const [, force] = useState(0);
   const [typed, setTyped] = useState(catState.q);
+  const [hideAdded, setHideAdded] = useState(() => localStorage.getItem('svaga.hideAdded') === '1');
   const [platforms, setPlatforms] = useState([]);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState(null);
@@ -329,6 +331,12 @@ function Catalog() {
     return () => io.disconnect();
   });
   const set = (p) => { Object.assign(catState, p); force((x) => x + 1); };
+  const visibleItems = catState.items.filter((g) => !hideAdded || !s.library.get(g.id)?.status);
+  const toggleHideAdded = () => {
+    const next = !hideAdded;
+    setHideAdded(next);
+    localStorage.setItem('svaga.hideAdded', next ? '1' : '0');
+  };
   return html`<div class="page">
     <div class="row gap wrap">
       <input class="grow" type="search" placeholder=${t('search')} value=${typed} onInput=${(e) => setTyped(e.target.value)} />
@@ -337,11 +345,15 @@ function Catalog() {
         ${platforms.map((p) => html`<option value=${p.id}>${p.name}</option>`)}
       </select>
     </div>
-    ${!catState.q && html`<div class="chips">${SECTIONS.map((k) => html`<${Chip} label=${a(`sec_${k}`)} on=${catState.section === k} onClick=${() => set({ section: k })} />`)}</div>`}
+    <div class="chips">
+      ${!catState.q && SECTIONS.map((k) => html`<${Chip} label=${a(`sec_${k}`)} on=${catState.section === k} onClick=${() => set({ section: k })} />`)}
+      <${Chip} label=${a('hide_added')} on=${hideAdded} onClick=${toggleHideAdded} />
+    </div>
     ${!catState.items.length && loading ? html`<${Spinner} />`
       : !catState.items.length && err ? html`<${ErrorBox} text=${err} retry=${load} />`
       : !catState.items.length && !catState.more ? html`<${Empty} text=${t('nothing')} />`
-      : html`<div class="grid">${catState.items.map((g) => html`<${GameTile} key=${g.id} g=${g} lib=${s.library.get(g.id)} />`)}</div>`}
+      : visibleItems.length ? html`<div class="grid">${visibleItems.map((g) => html`<${GameTile} key=${g.id} g=${g} lib=${s.library.get(g.id)} />`)}</div>`
+      : catState.items.length ? html`<${Empty} text=${t('nothing')} />` : ''}
     ${catState.items.length > 0 && catState.more && html`<div ref=${sentinel} class="more muted small">${err ? html`<button class="btn sec" onClick=${load}>${t('retry')}</button>` : t('loading_more')}</div>`}
   </div>`;
 }
@@ -423,7 +435,7 @@ function Controls({ id, lib, sec }) {
       <button class="btn sec" onClick=${async () => {
         const h = Number(hours.replace(',', '.'));
         if (Number.isNaN(h) || h < 0) return;
-        try { const r = await api.setHours(id, h); store.playtime.set(id, r.seconds); update({}); toast(t('saved')); } catch (e) { toast(errorText(e)); }
+        if (await setHoursOffline(id, h)) toast(t('saved'));
       }}>${t('save')}</button>
     </div>
     <textarea placeholder=${t('note')} maxlength="2000" value=${note} onInput=${(e) => setNote(e.target.value)}></textarea>
@@ -431,7 +443,7 @@ function Controls({ id, lib, sec }) {
       <button class="btn sec" disabled=${note === (lib?.note || '')} onClick=${async () => { if (await setEntry(id, { note: note.trim() || null })) toast(t('saved')); }}>${t('save')}</button>
       <span class="grow"></span>
       ${lib && html`<button class="btn danger" onClick=${async () => {
-        try { await api.removeFromLibrary(id); const m = new Map(store.library); m.delete(id); update({ library: m }); } catch (e) { toast(errorText(e)); }
+        if (await removeEntry(id)) toast(t('saved'));
       }}>${t('remove')}</button>`}
     </div>
   </div>`;
@@ -919,4 +931,4 @@ function App() {
 
 document.documentElement.lang = ru() ? 'ru' : 'en';
 render(html`<${App} />`, document.getElementById('app'));
-if ('serviceWorker' in navigator && !inTg) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

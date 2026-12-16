@@ -19,8 +19,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -91,7 +89,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var unreadMessages by mutableStateOf(0)
     private val settings = app.getSharedPreferences("svaga_settings", Context.MODE_PRIVATE)
     internal val offlineStore = OfflineStore(app)
-    private val flushMutex = Mutex()
+    private val librarySyncRepository = LibrarySyncRepository(api, offlineStore)
 
     var loggedIn by mutableStateOf(store.access != null)
         private set
@@ -2135,24 +2133,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- library (works offline: changes are queued and sent later) ----------
     private fun applyPendingToLibrary() {
-        val pend = offlineStore.pending()
-        if (pend.isEmpty()) return
-        val map = library.toMutableMap()
-        pend.forEach { p ->
-            val cur = map[p.gameId] ?: LibraryItem(p.gameId, null, null, null, false, "")
-            map[p.gameId] = cur.withEdit(p.fields)
-        }
-        library = map
+        library = librarySyncRepository.applyPending(library.values)
     }
 
     fun loadLibrary() {
         viewModelScope.launch {
             flushPending()
             try {
-                val items = api.library()
-                offlineStore.saveLibrary(items)
-                library = items.associateBy { it.gameId }
-                applyPendingToLibrary()
+                library = librarySyncRepository.loadLibrary()
                 offline = false
                 val missing = library.keys.filter { !gamesCache.containsKey(it) }
                 missing.chunked(50).forEach { chunk ->
@@ -2175,64 +2163,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun flushPending() {
-        flushMutex.withLock {
-            // hours typed in without internet
-            val hours = offlineStore.pendingHours().toMutableMap()
-            for ((g, h) in hours.toMap()) {
-                try {
-                    api.setPlaytimeTotal(g, h)
-                    hours.remove(g)
-                    offline = false
-                } catch (ex: CancellationException) {
-                    throw ex
-                } catch (ex: IOException) {
-                    offline = true
-                    break
-                } catch (ex: ApiException) {
-                    if (ex.http == 401 || ex.http >= 500 || ex.http == 429) break
-                    hours.remove(g) // refused for good
-                }
-            }
-            val hoursSent = offlineStore.pendingHours().size != hours.size
-            offlineStore.setPendingHours(hours)
-            if (hoursSent) loadPlaytime()
-            var list = offlineStore.pending()
-            pendingCount = list.size
-            var sentAny = false
-            while (list.isNotEmpty()) {
-                val e = list.first()
-                val sent = e.fields.toString()
-                try {
-                    val body = JSONObject(sent).put("at", e.at)
-                    val item = api.updateLibrary(e.gameId, body)
-                    library = library + (e.gameId to item)
-                    sentAny = true
-                    offline = false
-                } catch (ex: CancellationException) {
-                    throw ex
-                } catch (ex: IOException) {
-                    offline = true
-                    return
-                } catch (ex: ApiException) {
-                    if (ex.http == 401 || (ex.http == 403 && ex.code == "banned")) {
-                        handle(ex)
-                        return
-                    }
-                    if (ex.http >= 500 || ex.http == 429) return
-                    // the server refuses this change for good: drop it so the queue does not get stuck
-                }
-                val now = offlineStore.pending().toMutableList()
-                val idx = now.indexOfFirst { it.gameId == e.gameId }
-                if (idx >= 0 && now[idx].fields.toString() == sent) now.removeAt(idx)
-                offlineStore.setPending(now)
-                pendingCount = now.size
-                list = now
-            }
-            if (sentAny) {
-                offlineStore.saveLibrary(library.values)
-                pollNotifications()
-            }
+        val result = librarySyncRepository.flushPending(library, offline)
+        library = result.library
+        offline = result.offline
+        pendingCount = result.pendingCount
+        if (result.playtimeChanged) loadPlaytime()
+        result.blockedByError?.let {
+            handle(it)
+            return
         }
+        if (result.sentAny) pollNotifications()
     }
 
     /** Hours for a game: saved at once on the phone, sent to the server now or when the connection is back. */

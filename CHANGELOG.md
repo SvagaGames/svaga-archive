@@ -1,3 +1,9 @@
+## Unreleased
+- Offline library cache and durable mutation queue for Windows, Web and Telegram Mini App; local edits and playtime are restored and synchronized after reconnect.
+- Added the Web and Windows catalog filter “Hide games I added”.
+- Added Android, Windows and Web automated unit, API-contract and integration tests.
+- Documented Android / Windows / Web / Telegram feature parity and modularization boundaries.
+
 ## 1.0.1
 - 💻 Вход на компьютере: в настройках «Войти на компьютере» — введи код с экрана Svaga Archive для Windows, и ПК войдёт в этот же аккаунт.
 - 🎉 Раздел «События»: идущие, будущие и прошедшие события с наградами, которые остаются в профиле навсегда.
