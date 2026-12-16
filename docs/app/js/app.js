@@ -802,17 +802,18 @@ function FeedbackForm() {
     </div>`;
 }
 
-/** Google, VK and Telegram linked to the account (Svaga ID), plus the Yandex note while it is off on the server. */
+/** Google, VK, Telegram and MAX linked to the account (Svaga ID), plus the Yandex note while it is off on the server. */
 function SvagaIdSection() {
   const [ids, setIds] = useState(null);
   const [prov, setProv] = useState(null);
   const [tgi, setTgi] = useState(null);
+  const [maxi, setMaxi] = useState(null);
   const [urls, setUrls] = useState({});
   const [wait, setWait] = useState(false);
   const [n, setN] = useState(0);
   const load = () => api.identities().then(setIds).catch(() => {});
   useEffect(() => {
-    load(); loadProviders().then(setProv); loadTgInfo().then(setTgi);
+    load(); loadProviders().then(setProv); loadTgInfo().then(setTgi); loadMaxInfo().then(setMaxi);
     // back from the sign-in window: see what got linked
     const f = () => { if (document.visibilityState === 'visible') { load(); setN((x) => x + 1); } };
     document.addEventListener('visibilitychange', f);
@@ -821,18 +822,20 @@ function SvagaIdSection() {
   }, []);
   // links are made in advance: a new window may only open right in the tap
   useEffect(() => {
-    if (!ids || !prov || !tgi) return;
+    if (!ids || !prov || !tgi || !maxi) return;
     const linked = new Set(ids.items.map((i) => i.provider));
     const jobs = (prov.providers || []).filter((p) => (p === 'google' || p === 'vk') && !linked.has(p))
       .map((p) => api.identityLinkUrl(p).then((u) => [p, u]).catch(() => [p, null]));
     if (tgi.enabled && tgi.bot && !linked.has('telegram') && !inTg) jobs.push(api.tgLinkUrl().then((u) => ['telegram', u]).catch(() => ['telegram', null]));
     Promise.all(jobs).then((r) => setUrls(Object.fromEntries(r)));
-  }, [ids, prov, tgi, n]);
-  if (!ids || !prov || !tgi) return null;
+  }, [ids, prov, tgi, maxi, n]);
+  if (!ids || !prov || !tgi || !maxi) return null;
   const linked = new Map(ids.items.map((i) => [i.provider, i]));
-  const rows = ['google', 'vk', 'telegram'].filter((p) => linked.has(p) || (p === 'telegram' ? tgi.enabled : (prov.providers || []).includes(p)));
+  const rows = ['google', 'vk', 'telegram', 'max'].filter((p) => linked.has(p)
+    || (p === 'telegram' ? tgi.enabled : p === 'max' ? maxi.enabled : (prov.providers || []).includes(p)));
   const unlink = async (p) => { try { await api.unlinkIdentity(p); load(); } catch (e) { toast(errorText(e)); } };
   const linkHere = async () => { try { await api.tgLink(initData()); haptic('success'); load(); } catch (e) { toast(errorText(e)); } };
+  const linkMaxHere = async () => { try { await api.maxLink(maxInitData()); haptic('success'); load(); } catch (e) { toast(errorText(e)); } };
   return html`<h3>${t('svaga_id')}</h3>
     <div class="card col">
       <p class="muted small">${t('svaga_id_hint')}</p>
@@ -843,6 +846,8 @@ function SvagaIdSection() {
           <span class=${`small ${it ? 'green' : 'muted'}`}>${it ? it.name || it.email || t('linked_ok') : t('not_linked')}</span></span>
           ${it ? html`<button class="btn danger small" onClick=${() => unlink(p)}>${t('unlink')}</button>`
             : p === 'telegram' && inTg ? html`<button class="btn small" onClick=${linkHere}>${t('link')}</button>`
+            : p === 'max' && inMax ? html`<button class="btn small" onClick=${linkMaxHere}>${t('link')}</button>`
+            : p === 'max' ? html`<span class="small muted">${t('max_only_inside')}</span>`
             : urls[p] ? html`<a class="btn small" href=${urls[p]} target="_blank" rel="noopener" onClick=${() => setWait(true)}>${t('link')}</a>`
             : html`<${Spinner} />`}</div>`;
       })}

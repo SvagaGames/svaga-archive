@@ -1,5 +1,5 @@
 // Svaga Archive web: the app files work offline; game data always comes from the server.
-const SHELL = 'svaga-shell-v27';
+const SHELL = 'svaga-shell-v28';
 const IMAGES = 'svaga-images-v1';
 const FILES = ['./', 'index.html', 'tg.html', 'max.html', 'app.css', 'manifest.webmanifest', 'icon-192.png', 'icon-180.png',
   'js/app.js', 'js/wave2.js', 'js/wave3.js', 'js/wave4.js', 'js/core.js', 'js/ui.js', 'js/api.js', 'js/offline.js', 'js/strings.js', 'js/preact.js', 'js/tg.js', 'js/max.js', 'js/series.js'];
