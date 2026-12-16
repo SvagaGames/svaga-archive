@@ -1,6 +1,6 @@
 // Svaga Archive web: the same server and account as the Android and Windows apps.
 export const BASE = (localStorage.getItem('svaga.api') || 'https://103-114-43-66.sslip.io:8443').replace(/\/$/, '');
-export const VERSION = '1.0.3';
+export const VERSION = '1.0.4';
 
 export class ApiError extends Error {
   constructor(code, http) { super(code); this.code = code; this.http = http; }
