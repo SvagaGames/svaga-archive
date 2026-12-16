@@ -16,6 +16,7 @@ import { inMax, initData as maxInitData, maxUser, loginCode as maxLoginCode, set
 setupTelegram();
 setupMax();
 const haptic = (...args) => (inMax ? maxHaptic(...args) : tgHaptic(...args));
+const MAX_MANUAL_LOGOUT = 'svaga.max.manualLogout';
 
 const blank = (id) => ({ id, name: `#${id}`, platforms: [], genres: [], screenshots: [], developers: [] });
 
@@ -83,7 +84,9 @@ function TgLogin() {
 
 /** Inside MAX: the server validates MAX WebAppData and links or creates a Svaga ID account. */
 function MaxLogin() {
-  const [st, setSt] = useState({ phase: 'check' });
+  const [st, setSt] = useState(() => ({
+    phase: localStorage.getItem(MAX_MANUAL_LOGOUT) === '1' ? 'logged_out' : 'check',
+  }));
   const [busy, setBusy] = useState(false);
   useStore();
   const check = async () => {
@@ -93,13 +96,18 @@ function MaxLogin() {
       if (r === 'ok') {
         const code = maxLoginCode();
         if (code) await api.deviceApprove(code);
+        localStorage.removeItem(MAX_MANUAL_LOGOUT);
         update({ signedIn: true });
         return;
       }
       setSt({ phase: 'unlinked', name: r.name, username: r.username });
     } catch (e) { setSt({ phase: 'error', err: errorText(e) }); }
   };
-  useEffect(() => { check(); }, []);
+  useEffect(() => { if (st.phase === 'check') check(); }, []);
+  const signIn = () => {
+    localStorage.removeItem(MAX_MANUAL_LOGOUT);
+    check();
+  };
   const create = async () => {
     if (busy) return;
     setBusy(true);
@@ -107,6 +115,7 @@ function MaxLogin() {
       if ((await api.maxSignIn(maxInitData(), true)) === 'ok') {
         const code = maxLoginCode();
         if (code) await api.deviceApprove(code);
+        localStorage.removeItem(MAX_MANUAL_LOGOUT);
         haptic('success');
         update({ signedIn: true });
         go('#/library');
@@ -115,6 +124,11 @@ function MaxLogin() {
   };
   if (st.phase === 'check') return html`<div class="login"><div class="login-box"><${Logo} /><${Spinner} /></div></div>`;
   if (st.phase === 'error') return html`<div class="login"><div class="login-box"><${Logo} /><${ErrorBox} text=${st.err} retry=${check} /></div></div>`;
+  if (st.phase === 'logged_out') return html`<div class="login"><div class="login-box">
+    <${Logo} />
+    <h1>${t('max_logged_out')}</h1>
+    <button class="btn" onClick=${signIn}>${t('max_sign_in')}</button>
+  </div></div>`;
   const name = st.name || maxUser()?.first_name || maxUser()?.username || '';
   return html`<div class="login">
     <div class="login-box">
@@ -712,7 +726,11 @@ function Settings() {
         }}>${t('save')}</button>
       </div>
       <p class="muted small">${t('sync_hint')}</p>
-      <button class="btn danger" onClick=${async () => { await api.logout(); update({ signedIn: false, profile: null, library: new Map(), libraryLoaded: false }); }}>${t('logout')}</button>
+      <button class="btn danger" onClick=${async () => {
+        if (inMax) localStorage.setItem(MAX_MANUAL_LOGOUT, '1');
+        await api.logout();
+        update({ signedIn: false, profile: null, library: new Map(), libraryLoaded: false });
+      }}>${t('logout')}</button>
     </div>
     <${SvagaIdSection} />
     <${TelegramSection} />
