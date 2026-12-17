@@ -11,10 +11,13 @@ export class ApiError extends Error {
 }
 
 const KEY = 'svaga.session';
+let sessionRevision = 0;
+const writeSession = (s) => localStorage.setItem(KEY, JSON.stringify(s));
 export const session = {
   get() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } },
-  set(s) { localStorage.setItem(KEY, JSON.stringify(s)); },
-  clear() { localStorage.removeItem(KEY); },
+  set(s) { writeSession(s); sessionRevision++; },
+  clear() { localStorage.removeItem(KEY); sessionRevision++; },
+  revision() { return sessionRevision; },
 };
 
 let onSignedOut = () => {};
@@ -28,49 +31,91 @@ async function execute(method, path, body, auth) {
   let payload;
   if (body instanceof Blob) { headers['Content-Type'] = 'image/jpeg'; payload = body; }
   else if (body !== undefined) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body); }
-  let r;
+  // Cover both the HTTP headers and the response body. Imports and avatar uploads
+  // can legitimately take longer than routine requests.
+  const timeoutMs = path.startsWith('/v1/import/') || path === '/v1/me/ra/import' || body instanceof Blob
+    ? 120000 : 30000;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let r, text;
   try {
-    r = await fetch(BASE + path, { method, headers, body: payload });
+    r = await fetch(BASE + path, { method, headers, body: payload, signal: controller.signal });
+    text = await r.text();
   } catch {
     throw new ApiError('network', 0);
+  } finally {
+    clearTimeout(timer);
   }
-  const text = await r.text();
   let o = {};
-  try { o = text ? JSON.parse(text) : {}; } catch { o = {}; }
-  if (!r.ok) throw new ApiError(o.error || `http_${r.status}`, r.status);
+  try {
+    if (text) o = JSON.parse(text);
+    else if (r.ok && r.status !== 204 && r.status !== 205) throw new Error('empty response');
+  } catch {
+    // A proxy or maintenance page with HTTP 200 is not a successful API write.
+    if (r.ok) throw new ApiError('invalid_response', 0);
+  }
+  if (!r.ok) throw new ApiError(o?.error || `http_${r.status}`, r.status);
+  if (o == null || typeof o !== 'object') throw new ApiError('invalid_response', 0);
   return o;
 }
 
 // one refresh at a time: the refresh token is single-use
 let refreshing = null;
-async function refresh(used) {
+function assertSameSession(used, revision) {
+  const current = session.get();
+  if (session.revision() !== revision || current.userId !== used.userId || Boolean(current.access) !== Boolean(used.access))
+    throw new ApiError('session_changed', 0);
+}
+async function refresh(used, revision) {
+  assertSameSession(used, revision);
   const s = session.get();
-  if (s.access && s.access !== used) return true;
+  if (s.access && s.access !== used.access) return true;
   if (!s.refresh) return false;
-  if (!refreshing) {
-    refreshing = (async () => {
+  if (!refreshing || refreshing.token !== s.refresh || refreshing.revision !== revision) {
+    const task = { token: s.refresh, revision, promise: null };
+    task.promise = (async () => {
       try {
         const o = await execute('POST', '/v1/auth/refresh', { refreshToken: s.refresh }, false);
-        session.set({ ...session.get(), access: o.accessToken, refresh: o.refreshToken });
+        assertSameSession(used, revision);
+        const latest = session.get();
+        if (latest.access && latest.access !== s.access) return true;
+        if (latest.refresh !== s.refresh) throw new ApiError('session_changed', 0);
+        if (!o.accessToken || !o.refreshToken) throw new ApiError('invalid_response', 0);
+        writeSession({ ...latest, access: o.accessToken, refresh: o.refreshToken });
         return true;
       } catch (e) {
+        assertSameSession(used, revision);
+        const latest = session.get();
+        if (latest.access && latest.access !== s.access) return true;
+        if (latest.refresh !== s.refresh) throw new ApiError('session_changed', 0);
         if (e.http === 401 || e.http === 403) return false;
         throw e;
       } finally {
-        setTimeout(() => { refreshing = null; }, 0);
+        if (refreshing === task) refreshing = null;
       }
     })();
+    refreshing = task;
   }
-  return refreshing;
+  return refreshing.promise;
 }
 
 export async function call(method, path, body) {
-  const used = session.get().access;
+  const used = session.get();
+  const revision = session.revision();
   try {
-    return await execute(method, path, body, true);
+    const result = await execute(method, path, body, true);
+    assertSameSession(used, revision);
+    return result;
   } catch (e) {
+    assertSameSession(used, revision);
     if (e.http === 401) {
-      if (await refresh(used)) return execute(method, path, body, true);
+      const refreshed = await refresh(used, revision);
+      assertSameSession(used, revision);
+      if (refreshed) {
+        const result = await execute(method, path, body, true);
+        assertSameSession(used, revision);
+        return result;
+      }
       session.clear();
       onSignedOut();
     } else if (e.http === 403 && e.code === 'banned') {
@@ -81,7 +126,13 @@ export async function call(method, path, body) {
   }
 }
 
+function requiredItems(o) {
+  if (!Array.isArray(o?.items)) throw new ApiError('invalid_response', 0);
+  return o.items;
+}
+
 function saveSession(o) {
+  if (!o.accessToken || !o.refreshToken) throw new ApiError('invalid_response', 0);
   session.set({ access: o.accessToken, refresh: o.refreshToken, userId: o.user?.id });
 }
 
@@ -139,8 +190,9 @@ export const api = {
   myEvents: (limit = 20) => call('GET', `/v1/me/events?limit=${limit}`).then((o) => o.items || []),
   async logout() {
     const s = session.get();
+    const revision = session.revision();
     try { if (s.refresh) await execute('POST', '/v1/auth/logout', { refreshToken: s.refresh }, false); } catch { /* local logout anyway */ }
-    session.clear();
+    if (session.revision() === revision && session.get().userId === s.userId) session.clear();
   },
 
   // ---- profile ----
@@ -169,10 +221,10 @@ export const api = {
   platforms: () => call('GET', '/v1/catalog/platforms').then((o) => o.items || []),
 
   // ---- library ----
-  library: () => call('GET', '/v1/library').then((o) => o.items || []),
+  library: () => call('GET', '/v1/library').then(requiredItems),
   updateLibrary: (id, fields) => call('PUT', `/v1/library/${id}`, fields),
   removeFromLibrary: (id) => call('DELETE', `/v1/library/${id}`),
-  playtime: () => call('GET', '/v1/me/playtime').then((o) => o.items || []),
+  playtime: () => call('GET', '/v1/me/playtime').then(requiredItems),
   setHours: (id, hours) => call('PUT', `/v1/me/playtime/${id}/total`, { hours }),
 
   // ---- season, bingo ----

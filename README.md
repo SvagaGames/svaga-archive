@@ -16,9 +16,9 @@
 
 ## Разработка и проверки
 
-- Матрица функций Android / Windows / Web / Telegram: [docs/architecture/client-feature-parity.md](docs/architecture/client-feature-parity.md).
+- Матрица функций Android / Windows / Web / Telegram / MAX: [docs/architecture/client-feature-parity.md](docs/architecture/client-feature-parity.md).
 - План и границы функциональных модулей: [docs/architecture/feature-modules.md](docs/architecture/feature-modules.md).
-- Web unit, API contract и REST integration tests: `npm test`.
+- Web unit, API contract и REST integration tests: `npm test`. Сценарии общего Web-клиента (PWA, Telegram, MAX): офлайн-запуск, таймауты, смена аккаунта, сохранение очереди/часов, Service Worker. Тесты используют локальные фикстуры, не production API.
 - Windows unit tests: `cd desktop && gradle test`.
 - Android offline storage tests: `gradle testGithubDebugUnitTest`.
 

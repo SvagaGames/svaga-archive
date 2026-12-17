@@ -971,11 +971,18 @@ function App() {
     if (!s.signedIn) return undefined;
     refreshAll();
     // changes made on the phone come in every 2 minutes and when the tab comes back
-    const iv = setInterval(() => sync(), 120000);
+    const retry = () => store.profile ? sync() : refreshAll();
+    const iv = setInterval(retry, 120000);
     const pu = pollUnread();
-    const vis = () => { if (document.visibilityState === 'visible') sync(); };
+    const vis = () => { if (document.visibilityState === 'visible') retry(); };
+    const online = () => refreshAll();
     document.addEventListener('visibilitychange', vis);
-    return () => { clearInterval(iv); clearInterval(pu); document.removeEventListener('visibilitychange', vis); };
+    window.addEventListener('online', online);
+    return () => {
+      clearInterval(iv); clearInterval(pu);
+      document.removeEventListener('visibilitychange', vis);
+      window.removeEventListener('online', online);
+    };
   }, [s.signedIn]);
   // in Telegram: tie this Telegram account to the account just signed in, then confirm a pending sign-in elsewhere
   useEffect(() => {

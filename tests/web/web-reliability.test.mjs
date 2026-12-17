@@ -1,0 +1,268 @@
+import test, { beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+
+// Real shared client modules with a minimal browser storage/event environment.
+// No production API, accounts or IndexedDB data are accessed.
+const storage = new Map();
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  value: {
+    getItem: (key) => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, String(value)),
+    removeItem: (key) => storage.delete(key),
+  },
+});
+globalThis.addEventListener = () => {};
+const originalInterval = globalThis.setInterval;
+globalThis.setInterval = (...args) => originalInterval(...args).unref();
+const { api, session } = await import('../../docs/app/js/api.js');
+const { offlineRepository } = await import('../../docs/app/js/offline.js');
+const { store, update, sync, refreshAll, remember, setEntry, toast } = await import('../../docs/app/js/core.js');
+globalThis.setInterval = originalInterval;
+
+const originalFetch = globalThis.fetch;
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
+const deferred = () => {
+  let resolve, reject;
+  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+};
+const pathOf = (url) => new URL(url).pathname;
+function login(userId = 'user-a') {
+  session.set({ userId, access: 'access-' + userId, refresh: 'refresh-' + userId });
+  update({ signedIn: true });
+}
+function abortable(signal) {
+  return new Promise((resolve, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  });
+}
+async function seed(userId = 'user-a') {
+  await offlineRepository.saveSnapshot(userId, {
+    library: [{ gameId: 1, status: 'playing', rating: null, note: null, favorite: false }],
+    games: [{ id: 1, name: 'Cached game' }],
+    playtime: [[1, 3600]],
+  });
+}
+
+beforeEach(() => {
+  storage.clear();
+  update({ signedIn: false });
+  login();
+});
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+  clearTimeout(toast.timer);
+});
+
+test('routine request timeout aborts a stalled fetch without clearing the session', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let signal;
+  globalThis.fetch = (_, opts) => {
+    signal = opts.signal;
+    return abortable(signal);
+  };
+  const request = assert.rejects(api.me(), { code: 'network', http: 0 });
+  assert.equal(signal.aborted, false);
+  t.mock.timers.tick(30000);
+  await request;
+  assert.equal(signal.aborted, true);
+  assert.equal(session.get().userId, 'user-a');
+});
+
+test('timeout also covers a stalled response body', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const reading = deferred();
+  globalThis.fetch = async (_, opts) => ({
+    ok: true, status: 200,
+    text() { reading.resolve(); return abortable(opts.signal); },
+  });
+  const request = assert.rejects(api.me(), { code: 'network', http: 0 });
+  await reading.promise;
+  t.mock.timers.tick(30000);
+  await request;
+});
+
+test('HTTP 200 HTML and missing library/playtime items are not accepted as successful data', async () => {
+  globalThis.fetch = async () => new Response('<html>Maintenance</html>', { status: 200 });
+  await assert.rejects(api.updateLibrary(1, { status: 'completed' }), { code: 'invalid_response', http: 0 });
+  globalThis.fetch = async () => json({ ok: true });
+  await assert.rejects(api.library(), { code: 'invalid_response' });
+  await assert.rejects(api.playtime(), { code: 'invalid_response' });
+  globalThis.fetch = async () => new Response(null, { status: 204 });
+  await api.removeFromLibrary(1);
+});
+
+test('simultaneous 401 responses share a single token refresh', async () => {
+  const refreshing = deferred();
+  const started = deferred();
+  let attempts = 0;
+  globalThis.fetch = async (url, opts) => {
+    if (pathOf(url) === '/v1/auth/refresh') {
+      attempts++;
+      started.resolve();
+      return refreshing.promise;
+    }
+    if (opts.headers.Authorization === 'Bearer fresh-access') return json({ items: [] });
+    return json({ error: 'expired' }, 401);
+  };
+  const one = api.library();
+  const two = api.playtime();
+  await started.promise;
+  refreshing.resolve(json({ accessToken: 'fresh-access', refreshToken: 'fresh-refresh' }));
+  assert.deepEqual(await Promise.all([one, two]), [[], []]);
+  assert.equal(attempts, 1);
+  assert.equal(session.get().refresh, 'fresh-refresh');
+});
+
+test('a late token refresh cannot overwrite or retry a request as a different account', async () => {
+  const refreshing = deferred();
+  const started = deferred();
+  const headers = [];
+  globalThis.fetch = async (url, opts) => {
+    if (pathOf(url) === '/v1/auth/refresh') {
+      started.resolve();
+      return refreshing.promise;
+    }
+    headers.push(opts.headers.Authorization);
+    return json({ error: 'expired' }, 401);
+  };
+  const request = assert.rejects(api.updateLibrary(1, { status: 'completed' }), { code: 'session_changed' });
+  await started.promise;
+  update({ signedIn: false });
+  login('user-b');
+  refreshing.resolve(json({ accessToken: 'late-access', refreshToken: 'late-refresh' }));
+  await request;
+  assert.deepEqual(headers, ['Bearer access-user-a']);
+  assert.equal(session.get().access, 'access-user-b');
+});
+
+test('offline cold start restores the library before /me completes', async () => {
+  await seed();
+  await offlineRepository.enqueue('user-a', { kind: 'library', gameId: 1, fields: { status: 'completed' } });
+  await offlineRepository.enqueue('user-a', { kind: 'hours', gameId: 1, hours: 2.5 });
+  const profile = deferred();
+  globalThis.fetch = async (url) => {
+    if (pathOf(url) === '/v1/me') return profile.promise;
+    throw new Error('offline');
+  };
+  const startup = refreshAll();
+  // Wait for the independent library job, not the still pending /me request.
+  await sync();
+  assert.equal(store.profile, null);
+  assert.equal(store.libraryLoaded, true);
+  assert.equal(store.library.get(1).status, 'completed');
+  assert.equal(store.games.get(1).name, 'Cached game');
+  assert.equal(store.playtime.get(1), 9000);
+  assert.equal(store.pendingSync, 2);
+  assert.ok(store.syncError);
+  profile.reject(new Error('offline'));
+  await startup;
+  assert.equal((await offlineRepository.pending('user-a')).length, 2);
+});
+
+test('rejected queued hours are not overwritten by the server total and retry succeeds', async () => {
+  await seed();
+  await offlineRepository.enqueue('user-a', { kind: 'hours', gameId: 1, hours: 2.5 });
+  let fail = true;
+  let serverSeconds = 3600;
+  globalThis.fetch = async (url, opts) => {
+    switch (pathOf(url)) {
+      case '/v1/me/playtime/1/total':
+        if (fail) return json({ error: 'unavailable' }, 503);
+        serverSeconds = Math.round(JSON.parse(opts.body).hours * 3600);
+        return json({ seconds: serverSeconds });
+      case '/v1/library': return json({ items: [{ gameId: 1, status: 'playing' }] });
+      case '/v1/me/playtime': return json({ items: [{ gameId: 1, seconds: serverSeconds }] });
+      default: throw new Error('unexpected request: ' + url);
+    }
+  };
+  await sync();
+  assert.equal(store.playtime.get(1), 9000);
+  assert.equal(store.pendingSync, 1);
+  assert.ok(store.syncError);
+  assert.equal(store.syncedAt, null);
+  assert.equal((await offlineRepository.load('user-a')).snapshot.playtime[0][1], 9000);
+  fail = false;
+  await sync();
+  assert.equal(store.playtime.get(1), 9000);
+  assert.equal(store.pendingSync, 0);
+  assert.equal(store.syncError, null);
+  assert.ok(store.syncedAt);
+
+  // Zero hours is a legitimate local deletion, not a missing pending value.
+  await offlineRepository.enqueue('user-a', { kind: 'hours', gameId: 1, hours: 0 });
+  fail = true;
+  await sync();
+  assert.equal(store.playtime.has(1), false);
+  assert.equal(store.pendingSync, 1);
+});
+
+test('invalid library response preserves the last successful cached snapshot', async () => {
+  await seed();
+  globalThis.fetch = async () => json({ ok: true });
+  await sync();
+  assert.equal(store.library.get(1).status, 'playing');
+  assert.ok(store.syncError);
+  assert.equal((await offlineRepository.load('user-a')).snapshot.library.length, 1);
+});
+
+test('early game card requests cannot replace the saved library with an empty snapshot', async () => {
+  await seed();
+  remember([{ id: 9, name: 'Other game' }]);
+  assert.equal((await offlineRepository.load('user-a')).snapshot.library[0].gameId, 1);
+});
+
+test('switching accounts during queue replay retains the old account queue and clears private state', async () => {
+  await seed();
+  await offlineRepository.enqueue('user-a', { kind: 'library', gameId: 1, fields: { status: 'completed' } });
+  await offlineRepository.enqueue('user-a', { kind: 'library', gameId: 2, fields: { status: 'playing' } });
+  const started = deferred();
+  const response = deferred();
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(pathOf(url));
+    started.resolve();
+    return response.promise;
+  };
+  const job = sync();
+  await started.promise;
+  assert.equal(store.library.get(1).status, 'completed');
+  update({ signedIn: false });
+  login('user-b');
+  response.resolve(json({ status: 'completed' }));
+  await job;
+  assert.deepEqual(calls, ['/v1/library/1']);
+  assert.equal((await offlineRepository.pending('user-a')).length, 2);
+  assert.equal((await offlineRepository.pending('user-b')).length, 0);
+  assert.equal(store.library.size, 0);
+  assert.equal(store.games.size, 0);
+  assert.equal(store.playtime.size, 0);
+  assert.equal(store.pendingSync, 0);
+});
+
+test('invalid response to a direct library edit leaves its durable mutation queued', async () => {
+  await seed();
+  globalThis.fetch = async () => { throw new Error('offline'); };
+  await sync();
+  globalThis.fetch = async () => new Response('<html>Maintenance</html>', { status: 200 });
+  assert.equal(await setEntry(1, { status: 'completed' }), true);
+  assert.equal(store.library.get(1).status, 'completed');
+  assert.equal((await offlineRepository.pending('user-a')).length, 1);
+});
+
+test('a late direct library edit cannot alter the next account state', async () => {
+  const started = deferred();
+  const response = deferred();
+  globalThis.fetch = async () => { started.resolve(); return response.promise; };
+  const edit = setEntry(1, { status: 'completed' });
+  await started.promise;
+  update({ signedIn: false });
+  login('user-b');
+  response.resolve(json({ status: 'completed' }));
+  assert.equal(await edit, false);
+  assert.equal(store.library.size, 0);
+  assert.equal(store.pendingSync, 0);
+  assert.equal((await offlineRepository.pending('user-a')).length, 1);
+  assert.equal((await offlineRepository.pending('user-b')).length, 0);
+});
