@@ -1,4 +1,7 @@
 ## Unreleased
+- Web / Telegram / MAX: restore the cached library without waiting for the profile, and retry on reconnect. Preserve pending playtime and library edits on failed or invalid API responses.
+- Bound request and response-body waits; prevent late refresh responses and queue replays from crossing an account switch.
+- Refresh the PWA shell cache, protect other apps’ caches and keep the correct Mini App shell for offline deep links. Add regression coverage and MAX parity tracking.
 - Offline library cache and durable mutation queue for Windows, Web and Telegram Mini App; local edits and playtime are restored and synchronized after reconnect.
 - Added the Web and Windows catalog filter “Hide games I added”.
 - Added Android, Windows and Web automated unit, API-contract and integration tests.
