@@ -83,7 +83,6 @@ fun SettingsScreen(vm: AppViewModel, nav: Nav) {
     var nameDialog by remember { mutableStateOf(false) }
     var feedbackDialog by remember { mutableStateOf(false) }
     var logoutDialog by remember { mutableStateOf(false) }
-    var deleteDialog by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) vm.uploadAvatar(uri) }
     ScreenScaffold(stringResource(R.string.settings_title), nav, subtitle = stringResource(R.string.settings_subtitle)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -119,6 +118,7 @@ fun SettingsScreen(vm: AppViewModel, nav: Nav) {
                     onClick = { nav.go(Routes.INVITE) })
             }
             SvagaIdSection(vm)
+            if (vm.loggedIn) AccountSecurityCard(vm)
             if (vm.loggedIn) {
                 var pcDialog by remember { mutableStateOf(false) }
                 Label(stringResource(R.string.pc_title))
@@ -249,13 +249,6 @@ fun SettingsScreen(vm: AppViewModel, nav: Nav) {
             Spacer(Modifier.height(16.dp))
             SvButton(stringResource(R.string.logout), { logoutDialog = true }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), kind = BtnKind.Danger, icon = Icons.AutoMirrored.Filled.ExitToApp)
             Spacer(Modifier.height(10.dp))
-            Text(
-                stringResource(R.string.delete_account),
-                color = Red.copy(alpha = 0.8f),
-                fontSize = 14.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().clickable { deleteDialog = true }.padding(12.dp),
-            )
             Spacer(Modifier.height(32.dp))
         }
     }
@@ -294,7 +287,6 @@ fun SettingsScreen(vm: AppViewModel, nav: Nav) {
         }
     }
     if (feedbackDialog) FeedbackDialog(vm) { feedbackDialog = false }
-    if (deleteDialog) DeleteAccountDialog(vm) { deleteDialog = false }
     if (logoutDialog) {
         ConfirmDialog(stringResource(R.string.logout), vm.email, { logoutDialog = false; vm.logout() }, { logoutDialog = false }, confirmText = stringResource(R.string.logout))
     }

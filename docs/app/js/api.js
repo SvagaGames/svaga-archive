@@ -197,6 +197,12 @@ export const api = {
 
   // ---- profile ----
   me: () => call('GET', '/v1/me'),
+  accountSecurity: () => call('GET', '/v1/me/account/security'),
+  emailLinkSend: (email, currentPassword) => call('POST', '/v1/me/email/link/send-code', { email: email.trim(), currentPassword }),
+  emailLinkConfirm: (email, code) => call('POST', '/v1/me/email/link/confirm', { email: email.trim(), code }),
+  passwordSet: (password) => call('POST', '/v1/me/password/set', { password }),
+  passwordChange: (currentPassword, password) => call('POST', '/v1/me/password/change', { currentPassword, password }),
+  deleteAccount: (currentPassword) => call('DELETE', '/v1/me', { confirm: 'DELETE', currentPassword }),
   emailSendCode: () => call('POST', '/v1/me/email/send-code', {}),
   emailConfirm: (code) => call('POST', '/v1/me/email/confirm', { code }),
   achievements: () => call('GET', '/v1/me/achievements'),

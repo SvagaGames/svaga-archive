@@ -266,3 +266,42 @@ test('a late direct library edit cannot alter the next account state', async () 
   assert.equal((await offlineRepository.pending('user-a')).length, 1);
   assert.equal((await offlineRepository.pending('user-b')).length, 0);
 });
+
+test('account-security calls send authenticated methods and exact bodies', async () => {
+  const requests = [];
+  globalThis.fetch = async (url, opts) => {
+    requests.push([opts.method, pathOf(url), opts.body ? JSON.parse(opts.body) : undefined, opts.headers.Authorization]);
+    return json({ ok: true, reauthenticate: true });
+  };
+  await api.accountSecurity();
+  await api.emailLinkSend(' mail@example.test ', 'old-password');
+  await api.emailLinkConfirm('mail@example.test', '123456');
+  await api.passwordSet('new-password');
+  await api.passwordChange('old-password', 'new-password');
+  await api.deleteAccount('new-password');
+  assert.deepEqual(requests, [
+    ['GET', '/v1/me/account/security', undefined, 'Bearer access-user-a'],
+    ['POST', '/v1/me/email/link/send-code', { email: 'mail@example.test', currentPassword: 'old-password' }, 'Bearer access-user-a'],
+    ['POST', '/v1/me/email/link/confirm', { email: 'mail@example.test', code: '123456' }, 'Bearer access-user-a'],
+    ['POST', '/v1/me/password/set', { password: 'new-password' }, 'Bearer access-user-a'],
+    ['POST', '/v1/me/password/change', { currentPassword: 'old-password', password: 'new-password' }, 'Bearer access-user-a'],
+    ['DELETE', '/v1/me', { confirm: 'DELETE', currentPassword: 'new-password' }, 'Bearer access-user-a'],
+  ]);
+});
+
+test('failed destructive request does not clear session or offline records', async () => {
+  await seed();
+  globalThis.fetch = async () => json({ error: 'invalid_credentials' }, 400);
+  await assert.rejects(api.deleteAccount('wrong-password'));
+  assert.equal(session.get().userId, 'user-a');
+  assert.ok((await offlineRepository.load('user-a')).snapshot);
+});
+
+test('clearing one deleted account preserves a different account and its pending queue', async () => {
+  await seed('user-a'); await seed('user-b');
+  await offlineRepository.enqueue('user-b', { kind: 'library', gameId: 2, fields: { status: 'completed' } });
+  await offlineRepository.clear('user-a');
+  assert.equal((await offlineRepository.load('user-a')).snapshot, null);
+  assert.ok((await offlineRepository.load('user-b')).snapshot);
+  assert.equal((await offlineRepository.pending('user-b')).length, 1);
+});

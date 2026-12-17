@@ -55,6 +55,11 @@ async function idbMutate(userId, change) {
 function browserAdapter() {
   let fallback = false;
   return {
+    async clear(userId) {
+      // Clear both storage locations for this account only.
+      try { if (globalThis.indexedDB) await idbMutate(userId, () => emptyRecord(userId)); }
+      finally { globalThis.localStorage?.removeItem(localKey(userId)); }
+    },
     async read(userId) {
       if (globalThis.indexedDB && !fallback) return copy(await idbRead(userId));
       return copy(localRead(userId));
@@ -128,6 +133,11 @@ export function createOfflineRepository(adapter) {
     }
     return { pending: await pending(userId), error: firstError };
   }
-  return { load, saveSnapshot, enqueue, pending, acknowledge, flush };
+  async function clear(userId) {
+    if (!userId) return;
+    if (adapter.clear) await adapter.clear(userId);
+    else await adapter.mutate(userId, () => emptyRecord(userId));
+  }
+  return { load, saveSnapshot, enqueue, pending, acknowledge, flush, clear };
 }
 export const offlineRepository = createOfflineRepository(browserAdapter());
