@@ -1024,6 +1024,29 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
         )
     }
 
+    suspend fun accountSecurity(): AccountSecurityStatus = io {
+        val o = call("GET", "/v1/me/account/security")
+        AccountSecurityStatus(o.optString("email").takeIf { !o.isNull("email") && it.isNotBlank() },
+            o.getBoolean("emailVerified"), o.getBoolean("hasPassword"), o.getBoolean("mailOn"), o.getBoolean("canDelete"))
+    }
+    suspend fun emailLinkSend(email: String, currentPassword: String) = io {
+        call("POST", "/v1/me/email/link/send-code", JSONObject().put("email", email.trim()).put("currentPassword", currentPassword))
+    }
+    suspend fun emailLinkConfirm(email: String, code: String) = io {
+        check(call("POST", "/v1/me/email/link/confirm", JSONObject().put("email", email.trim()).put("code", code)).optBoolean("ok"))
+    }
+    suspend fun passwordSet(password: String) = io {
+        val o = call("POST", "/v1/me/password/set", JSONObject().put("password", password))
+        check(o.optBoolean("ok") && o.optBoolean("reauthenticate"))
+    }
+    suspend fun passwordChange(currentPassword: String, password: String) = io {
+        val o = call("POST", "/v1/me/password/change", JSONObject().put("currentPassword", currentPassword).put("password", password))
+        check(o.optBoolean("ok") && o.optBoolean("reauthenticate"))
+    }
+    suspend fun deleteAccount(currentPassword: String = "") = io {
+        check(call("DELETE", "/v1/me", JSONObject().put("confirm", "DELETE").put("currentPassword", currentPassword)).optBoolean("ok"))
+    }
+
     suspend fun emailSendCode() = io { call("POST", "/v1/me/email/send-code", JSONObject()) }
     suspend fun emailConfirm(code: String) = io { call("POST", "/v1/me/email/confirm", JSONObject().put("code", code)) }
 
@@ -1816,12 +1839,6 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
                 PlaytimeItem(it.optInt("gameId"), it.optLong("seconds"), it.optInt("sessions"), it.optString("lastPlayed"))
             },
         )
-    }
-
-    // ---- account ----
-    suspend fun deleteAccount() = io {
-        call("DELETE", "/v1/me", JSONObject().put("confirm", "DELETE"))
-        Unit
     }
 
     // ---- collection ----

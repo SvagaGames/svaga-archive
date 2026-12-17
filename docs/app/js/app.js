@@ -1,4 +1,5 @@
 import { html, render, useState, useEffect, useRef } from './preact.js';
+import { AccountSecurityCard } from './account-security.js';
 import { api, VERSION, sectionOpened } from './api.js';
 import {
   a, t, ru, store, update, useStore, toast, setLang, remember, sync, refreshAll, setEntry, removeEntry, setHoursOffline, useRoute, go, back,
@@ -761,6 +762,7 @@ function Settings() {
       }}>${t('logout')}</button>
     </div>
     <${SvagaIdSection} />
+    <${AccountSecurityCard} />
     <${TelegramSection} />
     <${ApproveSection} />
     <${FeedbackForm} />

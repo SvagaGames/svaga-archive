@@ -163,6 +163,15 @@ class AppState {
         stack.clear()
     }
 
+    internal fun accountSecurityHasPending() = syncing || offlineStore.pending().isNotEmpty()
+
+    internal fun accountSecuritySignOut(deleted: Boolean) {
+        if (deleted) offlineStore.clearAccountCache()
+        Store.clearSession()
+        games.clear()
+        signedOutLocally()
+    }
+
     fun logout() = scope.launch {
         api.logout()
         signedOutLocally()

@@ -221,6 +221,7 @@ fun SettingsScreen(app: AppState) {
             Caption(L.t("refresh_auto"))
         }
         SvagaIdCard(app)
+        AccountSecurityCard(app)
         FeedbackCard(app)
         SectionTitle(L.t("language"))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
