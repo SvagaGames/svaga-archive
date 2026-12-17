@@ -66,7 +66,9 @@ fun AccountSecurityCard(vm: AppViewModel) {
         }
     }
     LaunchedEffect(vm.userId) { run { reload() } }
-    Label(accountText("Безопасность Svaga ID", "Svaga ID security"))
+    Text(accountText("Безопасность Svaga ID", "Svaga ID security"),
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 8.dp))
     SvCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
