@@ -1587,4 +1587,16 @@
     <string name="ny_decor_hint">Гирлянда и снег в приложении — до 14 января</string>
     <string name="ny_snow">❄️ Снег</string>
     <string name="section_media">ТРЕЙЛЕРЫ И СКРИНШОТЫ</string>
+    <string name="library_conflict_title">Конфликт синхронизации библиотеки</string>
+    <string name="library_conflict_unavailable">Защищённая синхронизация недоступна. Изменения сохранены локально.</string>
+    <string name="library_conflict_missing">На сервере записи нет</string>
+    <string name="library_conflict_server_value">Сервер: %1$s</string>
+    <string name="library_conflict_local_value">Локально: %1$s</string>
+    <string name="library_conflict_keep_local">Применить моё изменение</string>
+    <string name="library_conflict_keep_server">Оставить серверную</string>
+    <string name="library_conflict_status">Статус</string>
+    <string name="library_conflict_rating">Оценка</string>
+    <string name="library_conflict_note">Заметка</string>
+    <string name="library_conflict_favorite">Избранное</string>
+    <string name="library_conflict_platforms">Платформы прохождения</string>
 </resources>

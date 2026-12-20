@@ -10,7 +10,11 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 /** A library change made while the server was unreachable; it is sent when the connection is back. */
-data class PendingEdit(val gameId: Int, val fields: JSONObject, val at: Long)
+data class PendingEdit(
+    val gameId: Int, val fields: JSONObject, val at: Long,
+    val baseRevision: String? = null,
+    val id: String = java.util.UUID.randomUUID().toString(),
+)
 
 /** Small on-device cache: library, games seen recently and the queue of changes waiting to be synchronised. */
 class OfflineStore(
@@ -19,6 +23,72 @@ class OfflineStore(
     private val gamesFile: File = File(context.filesDir, "offline_games.json"),
 ) {
     private val prefs = context.getSharedPreferences("svaga_offline", Context.MODE_PRIVATE)
+    @Volatile internal var generation: Long = 0
+        private set
+
+    private fun requireCommit(editor: android.content.SharedPreferences.Editor) {
+        if (!editor.commit()) throw IOException("Cannot persist offline library")
+    }
+
+    private fun libraryJson(items: Collection<LibraryItem>) = JSONArray(items.map(::libraryItemToJson)).toString()
+    private fun pendingJson(list: List<PendingEdit>) = JSONArray(list.map {
+        JSONObject().put("gameId", it.gameId).put("fields", it.fields).put("at", it.at)
+            .put("baseRevision", it.baseRevision ?: JSONObject.NULL).put("id", it.id)
+    }).toString()
+
+    private fun revisions(): JSONObject? = prefs.getString("library_revisions", null)?.let { JSONObject(it) }
+
+    @Synchronized
+    internal fun saveServerLibrary(envelope: LibraryEnvelope) {
+        val editor = prefs.edit().putString("library", libraryJson(envelope.items))
+        if (envelope.conditionalWrites) {
+            val revisions = JSONObject()
+            envelope.items.forEach {
+                if (!validLibraryRevision(it.revision)) throw ApiException("invalid_response", 0)
+                revisions.put(it.gameId.toString(), it.revision)
+            }
+            editor.putString("library_revisions", revisions.toString())
+        }
+        requireCommit(editor)
+    }
+
+    @Synchronized
+    internal fun acknowledge(entry: PendingEdit, server: LibraryItem) {
+        val list = pending()
+        if (list.none { it.id == entry.id }) return
+        val library = loadLibrary().associateBy { it.gameId }.toMutableMap()
+        library[server.gameId] = server
+        val editor = prefs.edit().putString("library", libraryJson(library.values))
+            .putString("pending", pendingJson(list.filterNot { it.id == entry.id }))
+        revisions()?.let { revisions ->
+            if (validLibraryRevision(server.revision)) revisions.put(server.gameId.toString(), server.revision)
+            else revisions.remove(server.gameId.toString())
+            editor.putString("library_revisions", revisions.toString())
+        }
+        requireCommit(editor)
+    }
+
+    @Synchronized
+    internal fun resolveConflict(entry: PendingEdit, server: LibraryItem?, keepLocal: Boolean): Boolean {
+        val list = pending().toMutableList()
+        val current = list.firstOrNull() ?: return false
+        if (current.id != entry.id || current.baseRevision == null ||
+            (server != null && (server.gameId != entry.gameId || !validLibraryRevision(server.revision)))) return false
+        val library = loadLibrary().associateBy { it.gameId }.toMutableMap()
+        val revisions = revisions() ?: JSONObject()
+        if (server == null) {
+            library.remove(entry.gameId)
+            revisions.remove(entry.gameId.toString())
+        } else {
+            library[entry.gameId] = server
+            revisions.put(entry.gameId.toString(), server.revision)
+        }
+        if (keepLocal) list[0] = current.copy(baseRevision = server?.revision ?: "missing", id = java.util.UUID.randomUUID().toString())
+        else list.removeAt(0)
+        requireCommit(prefs.edit().putString("library", libraryJson(library.values))
+            .putString("library_revisions", revisions.toString()).putString("pending", pendingJson(list)))
+        return true
+    }
 
     fun saveLibrary(items: Collection<LibraryItem>) {
         val arr = JSONArray()
@@ -99,34 +169,41 @@ class OfflineStore(
         val arr = JSONArray(prefs.getString("pending", "[]") ?: "[]")
         (0 until arr.length()).map {
             val o = arr.getJSONObject(it)
-            PendingEdit(o.getInt("gameId"), o.getJSONObject("fields"), o.optLong("at", System.currentTimeMillis()))
+            val gameId = o.getInt("gameId")
+            val at = o.optLong("at", 0L)
+            PendingEdit(gameId, o.getJSONObject("fields"), at,
+                if (o.isNull("baseRevision")) null else o.getString("baseRevision"),
+                o.optString("id", "legacy:$gameId:$at"))
         }
     } catch (e: Exception) {
         emptyList()
     }
 
+    @Synchronized
     fun setPending(list: List<PendingEdit>) {
-        val arr = JSONArray()
-        list.forEach { arr.put(JSONObject().put("gameId", it.gameId).put("fields", it.fields).put("at", it.at)) }
-        prefs.edit().putString("pending", arr.toString()).apply()
+        requireCommit(prefs.edit().putString("pending", pendingJson(list)))
     }
 
     /** Adds a change to the queue; several changes of one game are folded into one. */
+    @Synchronized
     fun enqueue(gameId: Int, fields: JSONObject, at: Long): List<PendingEdit> {
         val list = pending().toMutableList()
         val i = list.indexOfFirst { it.gameId == gameId }
         if (i >= 0) {
             val merged = JSONObject(list[i].fields.toString())
             fields.keys().forEach { merged.put(it, fields.get(it)) }
-            list[i] = PendingEdit(gameId, merged, at)
+            list[i] = PendingEdit(gameId, merged, at, list[i].baseRevision)
         } else {
-            list.add(PendingEdit(gameId, JSONObject(fields.toString()), at))
+            val base = revisions()?.optString(gameId.toString(), "missing")
+            list.add(PendingEdit(gameId, JSONObject(fields.toString()), at, base))
         }
         setPending(list)
         return list
     }
 
+    @Synchronized
     fun clear() {
+        generation++
         prefs.edit().clear().apply()
         runCatching { gamesFile.delete() }
     }

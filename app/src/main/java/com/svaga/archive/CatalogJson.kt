@@ -56,6 +56,7 @@ fun parseLibraryItem(o: JSONObject): LibraryItem = LibraryItem(
     favorite = o.optBoolean("favorite", false),
     updatedAt = o.str("updatedAt") ?: "",
     completedOn = o.completedOnOf(),
+    revision = o.str("revision"),
 )
 
 fun libraryItemToJson(i: LibraryItem): JSONObject = JSONObject()
@@ -66,6 +67,7 @@ fun libraryItemToJson(i: LibraryItem): JSONObject = JSONObject()
     .put("favorite", i.favorite)
     .put("updatedAt", i.updatedAt)
     .put("completedOnList", org.json.JSONArray(i.completedOn))
+    .put("revision", i.revision ?: JSONObject.NULL)
 
 /** Parses the standard catalog envelope without requiring the network API facade. */
 internal fun parseGames(o: JSONObject): List<Game> {

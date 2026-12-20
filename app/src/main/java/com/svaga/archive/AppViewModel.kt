@@ -202,6 +202,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var pendingCount by mutableStateOf(offlineStore.pending().size)
         private set
+    var libraryConflict by mutableStateOf<AndroidLibraryConflict?>(null)
+        private set
+    var libraryConflictBusy by mutableStateOf(false)
+        private set
 
     var toast by mutableStateOf<UiToast?>(null)
         private set
@@ -927,6 +931,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         createdAt = ""
         avatarVersion = 0
         pendingCount = 0
+        libraryConflict = null
+        libraryConflictBusy = false
         offline = false
         toast = null
         toastQueue.clear()
@@ -966,6 +972,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     internal fun errorRes(e: Exception): Int = when (e) {
         is ApiException -> when (e.code) {
+            "conditional_writes_unavailable" -> R.string.library_conflict_unavailable
+            "library_conflict" -> R.string.library_conflict_title
             "invalid_credentials" -> R.string.err_invalid_credentials
             "email_taken" -> R.string.err_email_taken
             "invalid_email" -> R.string.err_invalid_email
@@ -2214,12 +2222,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         library = result.library
         offline = result.offline
         pendingCount = result.pendingCount
+        libraryConflict = result.conflict
         if (result.playtimeChanged) loadPlaytime()
         result.blockedByError?.let {
+            if (it.code != "library_conflict" || result.conflict == null) notice = errorRes(it)
             handle(it)
             return
         }
         if (result.sentAny) pollNotifications()
+    }
+
+    fun resolveLibraryConflict(reviewed: AndroidLibraryConflict, keepLocal: Boolean) {
+        if (!loggedIn || libraryConflictBusy || libraryConflict?.edit?.id != reviewed.edit.id) return
+        libraryConflictBusy = true
+        viewModelScope.launch {
+            try {
+                val resolved = librarySyncRepository.resolveConflict(reviewed, keepLocal)
+                if (!loggedIn) return@launch
+                libraryConflict = null
+                if (resolved != null) {
+                    library = resolved
+                    pendingCount = offlineStore.pending().size + offlineStore.pendingHours().size
+                }
+                flushPending()
+                loadLibrary()
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { notice = errorRes(e); handle(e) }
+            finally { libraryConflictBusy = false }
+        }
     }
 
     /** Hours for a game: saved at once on the phone, sent to the server now or when the connection is back. */
@@ -2244,9 +2274,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val wasCompleted = library[gameId]?.status == "completed"
         val fields = JSONObject().apply(build)
         val cur = library[gameId] ?: LibraryItem(gameId, null, null, null, false, "")
+        try {
+            pendingCount = offlineStore.enqueue(gameId, fields, System.currentTimeMillis()).size
+        } catch (e: Exception) {
+            notice = errorRes(e)
+            return
+        }
         library = library + (gameId to cur.withEdit(fields))
-        offlineStore.saveLibrary(library.values)
-        pendingCount = offlineStore.enqueue(gameId, fields, System.currentTimeMillis()).size
         viewModelScope.launch { flushPending() }
         if (fields.has("status")) extras.refreshWidget()
         if (!wasCompleted && fields.optString("status") == "completed") suggestNextInSeries(gameId)

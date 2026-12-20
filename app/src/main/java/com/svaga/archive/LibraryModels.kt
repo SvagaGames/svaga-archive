@@ -10,4 +10,5 @@ data class LibraryItem(
     val updatedAt: String,
     /** Platforms the game was completed on (a game may be finished on several). */
     val completedOn: List<String> = emptyList(),
+    val revision: String? = null,
 )

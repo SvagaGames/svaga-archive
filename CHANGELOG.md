@@ -1,4 +1,5 @@
 ## Unreleased
+- Android: revision-aware queued library edits, atomic acknowledgement, and manual conflict review in the library; retain protected edits if server capability disappears.
 - Windows: opt-in revision-aware library replay and manual conflict review; preserve queued edits on server capability rollback.
 - Web / Telegram / MAX: opt-in conditional library edits and manual conflict review when the server advertises revision support; preserve the queue if protected writes are unavailable.
 - Web / Telegram / MAX: atomically checkpoint acknowledged offline mutations, retain unsent writes after interrupted sync, and avoid overwriting corrupted fallback storage.

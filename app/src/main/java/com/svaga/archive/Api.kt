@@ -986,14 +986,23 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
     }
 
     // ---- library ----
-    override suspend fun library(): List<LibraryItem> = io {
-        val arr = call("GET", "/v1/library").optJSONArray("items") ?: JSONArray()
-        (0 until arr.length()).map { parseLibraryItem(arr.getJSONObject(it)) }
+    override suspend fun library(): List<LibraryItem> = libraryState().items
+
+    override suspend fun libraryState(): LibraryEnvelope = io {
+        val o = call("GET", "/v1/library")
+        val arr = o.optJSONArray("items") ?: throw ApiException("invalid_response", 0)
+        val items = (0 until arr.length()).map { parseLibraryItem(arr.getJSONObject(it)) }
+        val supported = o.optBoolean("conditionalWrites", false)
+        if (supported && items.any { !validLibraryRevision(it.revision) }) throw ApiException("invalid_response", 0)
+        LibraryEnvelope(items, supported)
     }
 
-    override suspend fun updateLibrary(gameId: Int, fields: JSONObject): LibraryItem = io {
-        val o = call("PUT", "/v1/library/$gameId", fields)
-        LibraryItem(
+    override suspend fun updateLibrary(gameId: Int, fields: JSONObject): LibraryItem =
+        updateLibraryConditional(gameId, fields, null)
+
+    override suspend fun updateLibraryConditional(gameId: Int, fields: JSONObject, revision: String?): LibraryItem = io {
+        val o = call("PUT", "/v1/library/$gameId" + (revision?.let { "?ifRevision=$it" } ?: ""), fields)
+        val item = LibraryItem(
             gameId = gameId,
             status = o.str("status"),
             rating = o.intOrNull("rating"),
@@ -1001,7 +1010,10 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
             favorite = o.optBoolean("favorite", false),
             updatedAt = java.time.Instant.now().toString(),
             completedOn = o.completedOnOf(),
+            revision = o.str("revision"),
         )
+        if (revision != null && !validLibraryRevision(item.revision)) throw ApiException("invalid_response", 0)
+        item
     }
 
     // ---- profile ----
