@@ -98,11 +98,20 @@ export function createOfflineRepository(adapter) {
   async function saveSnapshot(userId, snapshot) {
     if (userId) await adapter.mutate(userId, (r) => ({ ...r, userId, snapshot: copy(snapshot) }));
   }
+  async function rememberServerRevisions(userId, items) {
+    await adapter.mutate(userId, r => ({ ...r, revisions: items.map(i => [i.gameId, i.revision]) }));
+  }
   async function enqueue(userId, input) {
     if (!userId) throw new Error('offline_user_required');
     const m = { ...copy(input), id: makeId(), at: input.at || Date.now() };
     await adapter.mutate(userId, (r) => {
       const pending = [...(r.pending || [])];
+      if (m.kind === 'library' || m.kind === 'remove') {
+        const prior = pending.find(x => x.gameId === m.gameId && x.kind !== 'hours');
+        const base = prior ? prior.baseRevision : Array.isArray(r.revisions)
+          ? (new Map(r.revisions).get(m.gameId) || 'missing') : undefined;
+        if (base !== undefined) m.baseRevision = base;
+      }
       if (m.kind === 'library') {
         let last = -1;
         for (let i = 0; i < pending.length; i++) if (pending[i].gameId === m.gameId) last = i;
@@ -118,7 +127,7 @@ export function createOfflineRepository(adapter) {
     return m;
   }
   async function pending(userId) { return userId ? ((await load(userId)).pending || []) : []; }
-  async function acknowledge(userId, id) {
+  async function acknowledge(userId, id, response) {
     if (!userId) return;
     // Checkpoint the acknowledged value and remove its queue entry in ONE
     // transaction. A crash before the next GET must not resurrect old data.
@@ -135,8 +144,14 @@ export function createOfflineRepository(adapter) {
         if (mutation.hours > 0) playtime.set(mutation.gameId, Math.round(mutation.hours * 3600));
         else playtime.delete(mutation.gameId);
       }
+      const revisions = new Map(r.revisions || []);
+      if (mutation.baseRevision !== undefined) {
+        if (mutation.kind === 'remove') revisions.delete(mutation.gameId);
+        else if (mutation.kind === 'library') revisions.set(mutation.gameId, response.revision);
+      }
       return {
         ...r, userId,
+        ...(Array.isArray(r.revisions) ? { revisions: [...revisions] } : {}),
         snapshot: {
           ...snapshot,
           library: [...applyLibraryMutations(library, [mutation]).values()],
@@ -146,28 +161,57 @@ export function createOfflineRepository(adapter) {
       };
     });
   }
-  async function flush(userId, api) {
+  async function flush(userId, api, conditionalWrites = false) {
     const items = await pending(userId);
-    let firstError = null;
+    let firstError = null, failedMutation = null;
     for (const m of items) {
       try {
-        if (m.kind === 'library') await api.updateLibrary(m.gameId, m.fields);
-        else if (m.kind === 'remove') await api.removeFromLibrary(m.gameId);
+        if (m.baseRevision !== undefined && !conditionalWrites)
+          throw Object.assign(new Error('conditional_writes_unavailable'), { code: 'conditional_writes_unavailable' });
+        let response;
+        if (m.kind === 'library') {
+          response = await api.updateLibrary(m.gameId, m.fields, m.baseRevision);
+          if (m.baseRevision !== undefined && !/^[a-f0-9]{32}$/.test(response?.revision || ''))
+            throw Object.assign(new Error('invalid_response'), { code: 'invalid_response', http: 0 });
+        } else if (m.kind === 'remove') await api.removeFromLibrary(m.gameId, m.baseRevision);
         else if (m.kind === 'hours') await api.setHours(m.gameId, m.hours);
-        await acknowledge(userId, m.id);
+        await acknowledge(userId, m.id, response);
       } catch (e) {
-        if (!firstError) firstError = e;
+        firstError = e;
+        failedMutation = m;
         // Preserve ordering: never replay a later mutation past a rejected earlier one.
         break;
       }
     }
-    return { pending: await pending(userId), error: firstError };
+    return { pending: await pending(userId), error: firstError, failedMutation };
+  }
+  async function resolveConflict(userId, id, serverItem, choice) {
+    let resolved = false;
+    await adapter.mutate(userId, r => {
+      const pending = r.pending || [];
+      const m = pending[0];
+      if (!m || m.id !== id || m.baseRevision === undefined || !['local', 'server'].includes(choice)) return r;
+      if (serverItem && (serverItem.gameId !== m.gameId || !/^[a-f0-9]{32}$/.test(serverItem.revision || ''))) return r;
+      const snapshot = r.snapshot || { library: [], games: [], playtime: [] };
+      const library = new Map((snapshot.library || []).map(i => [i.gameId, i]));
+      if (serverItem) library.set(m.gameId, copy(serverItem));
+      else library.delete(m.gameId);
+      const revisions = new Map(r.revisions || []);
+      if (serverItem) revisions.set(m.gameId, serverItem.revision);
+      else revisions.delete(m.gameId);
+      resolved = true;
+      return { ...r, revisions: [...revisions],
+        snapshot: { ...snapshot, library: [...library.values()] },
+        pending: choice === 'server' ? pending.slice(1)
+          : [{ ...m, id: makeId(), baseRevision: serverItem?.revision || 'missing' }, ...pending.slice(1)] };
+    });
+    return resolved;
   }
   async function clear(userId) {
     if (!userId) return;
     if (adapter.clear) await adapter.clear(userId);
     else await adapter.mutate(userId, () => emptyRecord(userId));
   }
-  return { load, saveSnapshot, enqueue, pending, acknowledge, flush, clear };
+  return { load, saveSnapshot, rememberServerRevisions, enqueue, pending, acknowledge, flush, resolveConflict, clear };
 }
 export const offlineRepository = createOfflineRepository(browserAdapter());

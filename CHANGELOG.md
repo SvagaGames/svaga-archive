@@ -1,4 +1,5 @@
 ## Unreleased
+- Web / Telegram / MAX: opt-in conditional library edits and manual conflict review when the server advertises revision support; preserve the queue if protected writes are unavailable.
 - Web / Telegram / MAX: atomically checkpoint acknowledged offline mutations, retain unsent writes after interrupted sync, and avoid overwriting corrupted fallback storage.
 - Web / Telegram / MAX: send merged offline edits through one ordered replay path; preserve blocked library and playtime edits and prevent independent writes from overtaking an active sync.
 - Web / Telegram / MAX: restore the cached library without waiting for the profile, and retry on reconnect. Preserve pending playtime and library edits on failed or invalid API responses.

@@ -228,8 +228,14 @@ export const api = {
 
   // ---- library ----
   library: () => call('GET', '/v1/library').then(requiredItems),
-  updateLibrary: (id, fields) => call('PUT', `/v1/library/${id}`, fields),
-  removeFromLibrary: (id) => call('DELETE', `/v1/library/${id}`),
+  libraryState: () => call('GET', '/v1/library').then(o => {
+    const items = requiredItems(o);
+    if (o.conditionalWrites === true && items.some(i => !i || !Number.isInteger(i.gameId) || !/^[a-f0-9]{32}$/.test(i.revision || '')))
+      throw new ApiError('invalid_response', 0);
+    return { items, conditionalWrites: o.conditionalWrites === true };
+  }),
+  updateLibrary: (id, fields, revision) => call('PUT', `/v1/library/${id}` + (revision === undefined ? '' : '?ifRevision=' + encodeURIComponent(revision)), fields),
+  removeFromLibrary: (id, revision) => call('DELETE', `/v1/library/${id}` + (revision === undefined ? '' : '?ifRevision=' + encodeURIComponent(revision))),
   playtime: () => call('GET', '/v1/me/playtime').then(requiredItems),
   setHours: (id, hours) => call('PUT', `/v1/me/playtime/${id}/total`, { hours }),
 

@@ -2,7 +2,7 @@ import { html, render, useState, useEffect, useRef } from './preact.js';
 import { AccountSecurityCard } from './account-security.js';
 import { api, VERSION, sectionOpened } from './api.js';
 import {
-  a, t, ru, store, update, useStore, toast, setLang, remember, sync, refreshAll, setEntry, removeEntry, setHoursOffline, useRoute, go, back,
+  a, t, ru, store, update, useStore, toast, setLang, remember, sync, refreshAll, setEntry, removeEntry, setHoursOffline, resolveLibraryConflict, useRoute, go, back,
   STATUSES, statusName, STATUS_COLOR, levelName, achTitle, achDesc, achLook, errorText,
 } from './core.js';
 import { Spinner, ErrorBox, Empty, Chip, Cover, Avatar, GameTile, Progress } from './ui.js';
@@ -350,6 +350,28 @@ function Forgot({ start, back: onBack }) {
 const TABS = ['all', ...STATUSES, 'fav'];
 const libState = { tab: 'all', sort: 'recent', q: '' };
 
+function LibraryConflict({ conflict, busy, game }) {
+  const { mutation, server } = conflict;
+  const labels = { status: ru() ? 'Статус' : 'Status', rating: ru() ? 'Оценка' : 'Rating',
+    note: ru() ? 'Заметка' : 'Note', favorite: ru() ? 'Избранное' : 'Favorite',
+    completedOn: ru() ? 'Платформы прохождения' : 'Completed on' };
+  const show = value => Array.isArray(value) ? value.join(', ') || '—'
+    : value == null || value === '' ? '—' : typeof value === 'boolean' ? (value ? '✓' : '✗') : String(value);
+  const fields = mutation.kind === 'remove' ? Object.keys(labels) : Object.keys(labels).filter(k => Object.hasOwn(mutation.fields || {}, k));
+  return html`<div class="card">
+    <h3>${ru() ? 'Конфликт синхронизации' : 'Sync conflict'} · ${game?.name || '#' + mutation.gameId}</h3>
+    <p class="small muted">${ru() ? 'Запись изменилась на другом устройстве. Проверь варианты.' : 'The record changed on another device. Review both versions.'}</p>
+    ${mutation.kind === 'remove' && html`<p>${ru() ? 'Локальное действие: удалить запись' : 'Local action: remove entry'}</p>`}
+    ${!server && html`<p>${ru() ? 'На сервере записи нет' : 'No server entry'}</p>`}
+    ${fields.map(k => html`<p key=${k} class="small"><strong>${labels[k]}</strong> · ${ru() ? 'Сервер' : 'Server'}: ${show(server?.[k])}
+      ${mutation.kind !== 'remove' && html`<br/>${ru() ? 'Локально' : 'Local'}: ${show(mutation.fields[k])}`}</p>`)}
+    <div class="row gap wrap">
+      <button class="btn sec" disabled=${busy} onClick=${() => resolveLibraryConflict('server', mutation.id)}>${ru() ? 'Оставить серверную' : 'Keep server version'}</button>
+      <button class="btn" disabled=${busy} onClick=${() => resolveLibraryConflict('local', mutation.id)}>${ru() ? 'Применить моё изменение' : 'Apply my change'}</button>
+    </div>
+  </div>`;
+}
+
 function Library() {
   const s = useStore();
   const [, force] = useState(0);
@@ -374,6 +396,7 @@ function Library() {
     </div>
     <p class=${`small ${s.syncError ? 'red' : 'muted'}`}>${s.syncError || (s.syncedAt ? t('synced', s.syncedAt) : '')}</p>
     ${s.pendingSync > 0 && html`<p class="small muted">${a('offline_pending', s.pendingSync)}</p>`}
+    ${s.libraryConflict && html`<${LibraryConflict} conflict=${s.libraryConflict} busy=${s.syncing} game=${s.games.get(s.libraryConflict.mutation.gameId)} />`}
     <div class="chips">
       ${TABS.map((tb) => html`<${Chip} label=${`${tb === 'all' ? t('all') : tb === 'fav' ? t('fav') : statusName(tb)} ${all.filter((i) => inTab(i, tb)).length}`}
         on=${libState.tab === tb} color=${STATUS_COLOR[tb]} onClick=${() => setL({ tab: tb })} />`)}

@@ -17,7 +17,7 @@ const originalInterval = globalThis.setInterval;
 globalThis.setInterval = (...args) => originalInterval(...args).unref();
 const { api, session } = await import('../../docs/app/js/api.js');
 const { offlineRepository } = await import('../../docs/app/js/offline.js');
-const { store, update, sync, refreshAll, remember, setEntry, removeEntry, setHoursOffline, toast } = await import('../../docs/app/js/core.js');
+const { store, update, sync, refreshAll, remember, setEntry, removeEntry, setHoursOffline, resolveLibraryConflict, toast } = await import('../../docs/app/js/core.js');
 globalThis.setInterval = originalInterval;
 
 const originalFetch = globalThis.fetch;
@@ -386,5 +386,81 @@ test('an edit during replay waits for the older write and then sends the newer v
   assert.deepEqual(await Promise.all([oldEdit, newEdit]), [true, true]);
   assert.deepEqual(writes, [{ rating: 3 }, { rating: 9 }]);
   assert.equal(store.library.get(1).rating, 9);
+  assert.equal((await offlineRepository.pending('user-a')).length, 0);
+});
+
+
+const revisionA = 'a'.repeat(32), revisionB = 'b'.repeat(32), revisionC = 'c'.repeat(32);
+function conditionalServer() {
+  let item = { gameId: 1, status: 'playing', rating: 3, revision: revisionA };
+  let supported = true;
+  const writes = [];
+  globalThis.fetch = async (url, opts) => {
+    const u = new URL(url);
+    if (u.pathname === '/v1/library') return json({ items: item ? [item] : [], conditionalWrites: supported });
+    if (u.pathname === '/v1/me/playtime') return json({ items: [] });
+    if (u.pathname === '/v1/games/batch') return json({ items: [] });
+    if (u.pathname === '/v1/library/1') {
+      const expected = u.searchParams.get('ifRevision');
+      writes.push({ method: opts.method, expected });
+      if (supported && expected !== null && expected !== (item?.revision || 'missing')) return json({ error: 'library_conflict' }, 409);
+      if (opts.method === 'DELETE') { item = null; return json({ ok: true }); }
+      item = { ...item, gameId: 1, ...JSON.parse(opts.body), revision: revisionC };
+      return json(item);
+    }
+    throw new Error('unexpected request: ' + url);
+  };
+  return { writes, change: value => { item = value; }, read: () => item, support: value => { supported = value; } };
+}
+
+test('conflicting edit retains its original revision and lets the user keep the server version', async () => {
+  await seed();
+  const server = conditionalServer();
+  await sync();
+  server.change({ gameId: 1, status: 'playing', rating: 8, revision: revisionB });
+  assert.equal(await setEntry(1, { rating: 9 }), true);
+  const conflict = store.libraryConflict;
+  assert.equal(conflict.server.rating, 8);
+  assert.equal(conflict.mutation.fields.rating, 9);
+  assert.equal(conflict.mutation.baseRevision, revisionA);
+  assert.equal((await offlineRepository.pending('user-a')).length, 1);
+  assert.equal(await resolveLibraryConflict('server', conflict.mutation.id), true);
+  assert.equal(store.library.get(1).rating, 8);
+  assert.equal(store.libraryConflict, null);
+  assert.equal((await offlineRepository.pending('user-a')).length, 0);
+  assert.equal(server.writes.length, 1);
+});
+
+test('choosing the local edit retries with the reviewed revision, not a newer unreviewed revision', async () => {
+  await seed();
+  const server = conditionalServer();
+  await sync();
+  server.change({ gameId: 1, status: 'playing', rating: 8, revision: revisionB });
+  await setEntry(1, { rating: 9 });
+  const first = store.libraryConflict;
+  server.change({ gameId: 1, status: 'playing', rating: 6, revision: revisionC });
+  await resolveLibraryConflict('local', first.mutation.id);
+  assert.equal(server.read().rating, 6);
+  assert.equal(store.libraryConflict.server.rating, 6);
+  assert.deepEqual(server.writes.map(x => x.expected), [revisionA, revisionB]);
+  await resolveLibraryConflict('local', store.libraryConflict.mutation.id);
+  assert.equal(server.read().rating, 9);
+  assert.equal(store.libraryConflict, null);
+  assert.equal((await offlineRepository.pending('user-a')).length, 0);
+});
+
+test('protected removal is never sent unconditionally after a server rollback', async () => {
+  await seed();
+  const server = conditionalServer();
+  await sync();
+  server.support(false);
+  await removeEntry(1);
+  assert.equal(server.writes.length, 0);
+  assert.equal((await offlineRepository.pending('user-a'))[0].baseRevision, revisionA);
+  assert.ok(store.syncError);
+  server.support(true);
+  await sync();
+  assert.deepEqual(server.writes, [{ method: 'DELETE', expected: revisionA }]);
+  assert.equal(server.read(), null);
   assert.equal((await offlineRepository.pending('user-a')).length, 0);
 });

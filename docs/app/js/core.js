@@ -266,6 +266,8 @@ export function errorText(e) {
   switch (e?.code) {
     case 'network': return t('err_network');
     case 'invalid_response': return ru() ? 'Некорректный ответ сервера. Попробуй позже.' : 'Invalid server response. Try again later.';
+    case 'library_conflict': return ru() ? 'Конфликт изменений библиотеки. Выбери версию.' : 'Library changes conflict. Choose a version.';
+    case 'conditional_writes_unavailable': return ru() ? 'Сервер не подтвердил поддержку защищённой синхронизации. Изменения сохранены.' : 'Protected sync is unavailable. Your changes are saved.';
     case 'session_changed': return ru() ? 'Учётная запись изменилась.' : 'The account has changed.';
     case 'invalid_credentials': return t('err_login');
     case 'email_taken': return t('err_taken');
@@ -297,6 +299,7 @@ export const store = {
   unread: 0,
   unreadMessages: 0,
   pendingSync: 0,
+  libraryConflict: null,
 };
 export const isCreator = () => store.profile?.role === 'creator';
 export const isStaff = () => ['creator', 'moderator'].includes(store.profile?.role);
@@ -307,7 +310,7 @@ export function update(patch) {
     Object.assign(store, {
       profile: null, library: new Map(), games: new Map(), playtime: new Map(),
       libraryLoaded: false, pendingSync: 0, syncing: false, syncedAt: null,
-      syncError: null, unread: 0, unreadMessages: 0,
+      syncError: null, libraryConflict: null, unread: 0, unreadMessages: 0,
     });
   }
   Object.assign(store, patch);
@@ -388,9 +391,9 @@ async function persistOfflineSnapshot() {
 
 setSignedOutHandler(() => update({ signedIn: false }));
 
-let syncing = null;
+let syncing = null, resolvingConflict = false;
 export function sync() {
-  if (!store.signedIn) return Promise.resolve();
+  if (resolvingConflict || !store.signedIn) return Promise.resolve();
   const userId = currentUserId();
   if (!userId) return refreshAll(); // legacy sessions may need /me to recover the id
   const signedIn = sessionGuard();
@@ -409,16 +412,25 @@ export function sync() {
         if (!active()) throw Object.assign(new Error('session_changed'), { code: 'session_changed', http: 0 });
         return fn(...args);
       };
+      // Re-negotiate support before sending any conditional write, including
+      // after an API rollback. Old servers must never silently ignore a guard.
+      const initial = await offlineRepository.pending(userId);
+      if (!active()) return;
+      const capability = initial.some(m => m.baseRevision !== undefined)
+        ? (await api.libraryState()).conditionalWrites : false;
+      if (!active()) return;
       const result = await offlineRepository.flush(userId, {
         updateLibrary: guard(api.updateLibrary),
         removeFromLibrary: guard(api.removeFromLibrary),
         setHours: guard(api.setHours),
-      });
+      }, capability);
       if (!active()) return;
       update({ pendingSync: result.pending.length });
-      const items = await api.library();
+      const state = await api.libraryState();
       if (!active()) return;
-      const base = new Map(items.map((i) => [i.gameId, i]));
+      if (state.conditionalWrites) await offlineRepository.rememberServerRevisions(userId, state.items);
+      if (!active()) return;
+      const base = new Map(state.items.map((i) => [i.gameId, i]));
       const queued = await offlineRepository.pending(userId);
       if (!active()) return;
       const missing = [...applyLibraryMutations(base, queued).keys()].filter((id) => !store.games.has(id));
@@ -433,6 +445,10 @@ export function sync() {
       const pending = await offlineRepository.pending(userId);
       if (!active()) return;
       const error = result.error || playtimeError;
+      const failed = result.failedMutation;
+      const conflict = state.conditionalWrites && result.error?.code === 'library_conflict'
+        && failed?.baseRevision !== undefined && pending[0]?.id === failed.id
+        ? { mutation: failed, server: base.get(failed.gameId) || null } : null;
       const lib = applyLibraryMutations(base, pending);
       const now = new Date();
       update({
@@ -440,12 +456,12 @@ export function sync() {
         playtime: applyPendingHours(pt ? new Map(pt.map((x) => [x.gameId, x.seconds])) : store.playtime, pending),
         library: lib, libraryLoaded: true, syncError: error ? errorText(error) : null,
         syncedAt: error || pending.length ? store.syncedAt : now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        pendingSync: pending.length,
+        pendingSync: pending.length, libraryConflict: conflict,
       });
       await persistOfflineSnapshot();
     } catch (e) {
       if (!active()) return;
-      update({ syncError: errorText(e) });
+      update({ syncError: errorText(e), libraryConflict: null });
       const pending = await offlineRepository.pending(userId).catch(() => []);
       if (active()) update({ pendingSync: pending.length });
     } finally {
@@ -456,6 +472,32 @@ export function sync() {
     }
   })();
   return job.promise;
+}
+
+/** Resolve only the exact reviewed queue head; a changed server row conflicts again. */
+export async function resolveLibraryConflict(choice, reviewedId) {
+  const userId = currentUserId(), active = sessionGuard();
+  const conflict = store.libraryConflict;
+  if (!userId || !active() || syncing || resolvingConflict || !conflict || conflict.mutation.id !== reviewedId) return false;
+  resolvingConflict = true;
+  try {
+    const ok = await offlineRepository.resolveConflict(userId, reviewedId, conflict.server, choice);
+    if (!active()) return false;
+    if (!ok) { update({ libraryConflict: null }); return false; }
+    const pending = await offlineRepository.pending(userId);
+    if (!active()) return false;
+    const library = new Map(store.library);
+    if (conflict.server) library.set(conflict.mutation.gameId, conflict.server);
+    else library.delete(conflict.mutation.gameId);
+    update({ library: applyLibraryMutations(library, pending), pendingSync: pending.length, libraryConflict: null });
+    await persistOfflineSnapshot();
+  } catch (e) {
+    if (active()) toast(errorText(e));
+    return false;
+  } finally { resolvingConflict = false; }
+  if (!active()) return false;
+  await sync();
+  return true;
 }
 
 /** Refresh the profile, library and notification counters after sign-in. */
