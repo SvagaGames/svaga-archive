@@ -18,8 +18,15 @@ function openDatabase() {
 }
 function localKey(userId) { return 'svaga.offline.v1.' + encodeURIComponent(userId); }
 function localRead(userId) {
-  try { const raw = globalThis.localStorage?.getItem(localKey(userId)); return raw ? JSON.parse(raw) : emptyRecord(userId); }
-  catch { return emptyRecord(userId); }
+  // A failed read is not an empty account: never overwrite a potentially
+  // recoverable queue with a new record after a storage/JSON error.
+  if (!globalThis.localStorage) throw new Error('offline_storage_unavailable');
+  const raw = globalThis.localStorage.getItem(localKey(userId));
+  if (raw === null) return emptyRecord(userId);
+  const record = JSON.parse(raw);
+  if (!record || record.userId !== userId || !Array.isArray(record.pending))
+    throw new Error('offline_record_invalid');
+  return record;
 }
 function localMutate(userId, change) {
   const next = change(localRead(userId));
@@ -112,7 +119,32 @@ export function createOfflineRepository(adapter) {
   }
   async function pending(userId) { return userId ? ((await load(userId)).pending || []) : []; }
   async function acknowledge(userId, id) {
-    if (userId) await adapter.mutate(userId, (r) => ({ ...r, userId, pending: (r.pending || []).filter((x) => x.id !== id) }));
+    if (!userId) return;
+    // Checkpoint the acknowledged value and remove its queue entry in ONE
+    // transaction. A crash before the next GET must not resurrect old data.
+    await adapter.mutate(userId, (r) => {
+      const pending = r.pending || [];
+      const mutation = pending.find((x) => x.id === id);
+      // A newer edit may have replaced this id, or the account was cleared.
+      // Never acknowledge the replacement or recreate a cleared record.
+      if (!mutation) return r;
+      const snapshot = r.snapshot || { library: [], games: [], playtime: [] };
+      const library = new Map((snapshot.library || []).map((item) => [item.gameId, item]));
+      const playtime = new Map(snapshot.playtime || []);
+      if (mutation.kind === 'hours') {
+        if (mutation.hours > 0) playtime.set(mutation.gameId, Math.round(mutation.hours * 3600));
+        else playtime.delete(mutation.gameId);
+      }
+      return {
+        ...r, userId,
+        snapshot: {
+          ...snapshot,
+          library: [...applyLibraryMutations(library, [mutation]).values()],
+          playtime: [...playtime.entries()],
+        },
+        pending: pending.filter((x) => x.id !== id),
+      };
+    });
   }
   async function flush(userId, api) {
     const items = await pending(userId);
@@ -125,8 +157,6 @@ export function createOfflineRepository(adapter) {
         await acknowledge(userId, m.id);
       } catch (e) {
         if (!firstError) firstError = e;
-        const retry = e?.http === 0 || e?.http === 401 || e?.http === 429 || e?.http >= 500
-          || (e?.http === 403 && e?.code === 'banned') || e?.code === 'network';
         // Preserve ordering: never replay a later mutation past a rejected earlier one.
         break;
       }

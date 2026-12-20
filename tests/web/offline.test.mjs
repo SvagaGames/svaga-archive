@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createOfflineRepository, applyLibraryMutations } from '../../docs/app/js/offline.js';
+import { createOfflineRepository, applyLibraryMutations, offlineRepository } from '../../docs/app/js/offline.js';
 
-function memoryRepository() {
-  const rows = new Map();
+function memoryRepository(rows = new Map(), faults = {}) {
   const adapter = {
     async read(userId) {
       return structuredClone(rows.get(userId) || { userId, snapshot: null, pending: [] });
     },
     async mutate(userId, change) {
       const next = change(structuredClone(rows.get(userId) || { userId, snapshot: null, pending: [] }));
+      if (faults.failWrite) throw new Error('interrupted transaction');
       rows.set(userId, structuredClone(next));
       return next;
     },
@@ -18,7 +18,8 @@ function memoryRepository() {
 }
 
 test('snapshot and pending edits survive repository recreation', async () => {
-  const repo = memoryRepository();
+  const rows = new Map();
+  const repo = memoryRepository(rows);
   await repo.saveSnapshot('user-a', {
     library: [{ gameId: 1, status: 'playing', rating: null, note: null, favorite: false }],
     games: [{ id: 1, name: 'Cached game' }],
@@ -26,7 +27,7 @@ test('snapshot and pending edits survive repository recreation', async () => {
   });
   await repo.enqueue('user-a', { kind: 'library', gameId: 1, fields: { rating: 9 }, at: 10 });
 
-  const restored = await repo.load('user-a');
+  const restored = await memoryRepository(rows).load('user-a');
   assert.equal(restored.snapshot.games[0].name, 'Cached game');
   assert.deepEqual(restored.snapshot.playtime, [[1, 3600]]);
   assert.equal(restored.pending.length, 1);
@@ -106,4 +107,94 @@ test('flush stops at the first rejected mutation to preserve per-account orderin
   const result = await repo.flush('user-a', api);
   assert.deepEqual(calls, [3]);
   assert.equal(result.pending.length, 2);
+});
+
+
+test('restart after acknowledged writes and before refresh restores the checkpoint', async () => {
+  const rows = new Map();
+  const repo = memoryRepository(rows);
+  await repo.saveSnapshot('a', {
+    library: [{ gameId: 1, status: 'playing' }, { gameId: 2, status: 'playing' }],
+    games: [{ id: 1, name: 'Game' }],
+    playtime: [[1, 3600], [2, 7200]],
+  });
+  await repo.enqueue('a', { kind: 'library', gameId: 1, fields: { status: 'completed', rating: 9 } });
+  await repo.enqueue('a', { kind: 'hours', gameId: 1, hours: 3 });
+  await repo.enqueue('a', { kind: 'hours', gameId: 2, hours: 0 });
+  await repo.enqueue('a', { kind: 'remove', gameId: 2 });
+  const api = { async updateLibrary() {}, async setHours() {}, async removeFromLibrary() {} };
+  assert.equal((await repo.flush('a', api)).pending.length, 0);
+  // New instance, no API refresh and no in-memory UI state.
+  const restored = await memoryRepository(rows).load('a');
+  assert.equal(restored.snapshot.library.length, 1);
+  assert.equal(restored.snapshot.library[0].status, 'completed');
+  assert.equal(restored.snapshot.library[0].rating, 9);
+  assert.deepEqual(restored.snapshot.playtime, [[1, 10800]]);
+  assert.equal(restored.snapshot.games[0].name, 'Game');
+});
+
+test('failed checkpoint transaction retains the entire pending write for restart', async () => {
+  const rows = new Map(), faults = {};
+  const repo = memoryRepository(rows, faults);
+  await repo.saveSnapshot('a', { library: [{ gameId: 1, status: 'playing' }], games: [], playtime: [] });
+  await repo.enqueue('a', { kind: 'library', gameId: 1, fields: { status: 'completed' } });
+  let serverStatus = 'playing';
+  const api = { async updateLibrary(id, fields) { serverStatus = fields.status; } };
+  faults.failWrite = true;
+  const failed = await repo.flush('a', api);
+  assert.equal(serverStatus, 'completed');
+  assert.match(failed.error.message, /interrupted transaction/);
+  const restarted = memoryRepository(rows);
+  const saved = await restarted.load('a');
+  assert.equal(saved.snapshot.library[0].status, 'playing');
+  assert.equal(saved.pending.length, 1);
+  assert.equal(applyLibraryMutations(new Map([[1, saved.snapshot.library[0]]]), saved.pending).get(1).status, 'completed');
+  assert.equal((await restarted.flush('a', api)).pending.length, 0);
+  assert.equal((await restarted.load('a')).snapshot.library[0].status, 'completed');
+});
+
+test('partial replay persists accepted edits while retaining the rejected tail', async () => {
+  const rows = new Map();
+  const repo = memoryRepository(rows);
+  await repo.enqueue('a', { kind: 'hours', gameId: 1, hours: 4 });
+  await repo.enqueue('a', { kind: 'library', gameId: 2, fields: { status: 'playing' } });
+  await repo.flush('a', {
+    async setHours() {},
+    async updateLibrary() { throw new Error('offline'); },
+  });
+  const restored = await memoryRepository(rows).load('a');
+  assert.deepEqual(restored.snapshot.playtime, [[1, 14400]]);
+  assert.equal(restored.pending.length, 1);
+  assert.equal(restored.pending[0].gameId, 2);
+});
+
+test('late acknowledgement never removes a replacement or recreates cleared data', async () => {
+  const repo = memoryRepository();
+  const first = await repo.enqueue('a', { kind: 'hours', gameId: 1, hours: 1 });
+  const second = await repo.enqueue('a', { kind: 'hours', gameId: 1, hours: 2 });
+  await repo.acknowledge('a', first.id);
+  assert.equal((await repo.pending('a'))[0].id, second.id);
+  await repo.clear('a');
+  await repo.acknowledge('a', second.id);
+  assert.equal((await repo.load('a')).snapshot, null);
+  assert.equal((await repo.pending('a')).length, 0);
+});
+
+test('corrupted localStorage record is preserved rather than silently overwritten', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const rows = new Map([['svaga.offline.v1.a', '{interrupted']]);
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem(key) { return rows.get(key) ?? null; },
+    setItem(key, value) { rows.set(key, value); },
+    removeItem(key) { rows.delete(key); },
+  } });
+  try {
+    await assert.rejects(offlineRepository.enqueue('a', { kind: 'hours', gameId: 1, hours: 3 }));
+    assert.equal(rows.get('svaga.offline.v1.a'), '{interrupted');
+    await offlineRepository.enqueue('b', { kind: 'hours', gameId: 2, hours: 4 });
+    assert.equal((await offlineRepository.pending('b')).length, 1);
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else delete globalThis.localStorage;
+  }
 });
