@@ -736,6 +736,8 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
     private fun refreshTokens(used: SessionSnapshot): Boolean = synchronized(refreshLock) {
         assertSession(used)
         val current = store.snapshot()
+        if (current.identity != used.identity || current.userId != used.userId)
+            throw ApiException("session_changed", 0)
         if (current.access != null && current.access != used.access) return@synchronized true
         val rt = current.refresh
         if (rt == null) {

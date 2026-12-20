@@ -127,6 +127,11 @@ class OfflineStoreTest {
         detached.clear()
         assertTrue(detached.pending().isEmpty())
         assertEquals(7, legacy.pending().single().gameId)
+        assertTrue(OfflineStore(context, initialAccount = "newly-signed-in").pending().isEmpty())
+        assertEquals(7, legacy.pending().single().gameId)
+        // Independent scenario: upgrade launches while the original account is signed in.
+        legacy.clear()
+        legacy.enqueue(7, JSONObject().put("rating", 9), 10)
         val owner = OfflineStore(context, initialAccount = "known-upgrade-owner")
         assertEquals(7, owner.pending().single().gameId)
         assertTrue(legacy.pending().isEmpty())

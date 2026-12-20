@@ -36,7 +36,17 @@ class OfflineStore(
     private fun gamesPath(id: String?) = if (id == null) legacyGamesFile
         else File(context.filesDir, "offline_games_" + accountCacheSuffix(id) + ".json")
 
-    init { if (!initialAccount.isNullOrBlank()) migrateLegacy(initialAccount) }
+    init {
+        if (!initialAccount.isNullOrBlank()) migrateLegacy(initialAccount)
+        else if (initialAccount == "") {
+            // A later process restart after a new login must not misidentify an
+            // old anonymous queue as belonging to that new account.
+            val legacy = preferences(null)
+            if (!legacy.contains("migration_owner") &&
+                (legacy.all.isNotEmpty() || legacyGamesFile.isFile))
+                requireCommit(legacy.edit().putString("migration_owner", "unclaimed"))
+        }
+    }
 
     // Only a known signed-in upgrade owner may claim an old unscoped record.
     private fun migrateLegacy(id: String) {
