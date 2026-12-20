@@ -10,15 +10,27 @@ export class ApiError extends Error {
   constructor(code, http) { super(code); this.code = code; this.http = http; }
 }
 
-const KEY = 'svaga.session';
-let sessionRevision = 0;
-const writeSession = (s) => localStorage.setItem(KEY, JSON.stringify(s));
+export const SESSION_KEY = 'svaga.session';
+const writeSession = (s) => localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+const newSessionId = () => globalThis.crypto?.randomUUID?.() || (Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
 export const session = {
-  get() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } },
-  set(s) { writeSession(s); sessionRevision++; },
-  clear() { localStorage.removeItem(KEY); sessionRevision++; },
-  revision() { return sessionRevision; },
+  get() { try { return JSON.parse(localStorage.getItem(SESSION_KEY)) || {}; } catch { return {}; } },
+  set(s) { writeSession({ ...s, sessionId: newSessionId() }); },
+  clear() { localStorage.removeItem(SESSION_KEY); },
+  // A sign-in changes identity even for the same account. Refresh only rotates tokens.
+  // Legacy sessions stay readable until the next sign-in.
+  revision() {
+    const s = session.get();
+    return s.access ? (s.sessionId || 'legacy:' + (s.userId || 'unknown')) : null;
+  },
 };
+
+function withAuthLock(work) {
+  const locks = globalThis.navigator?.locks;
+  return locks?.request
+    ? locks.request('svaga.archive.auth.refresh', { mode: 'exclusive' }, work)
+    : Promise.resolve().then(work);
+}
 
 let onSignedOut = () => {};
 export function setSignedOutHandler(f) { onSignedOut = f; }
@@ -70,33 +82,44 @@ async function refresh(used, revision) {
   assertSameSession(used, revision);
   const s = session.get();
   if (s.access && s.access !== used.access) return true;
-  if (!s.refresh) return false;
-  if (!refreshing || refreshing.token !== s.refresh || refreshing.revision !== revision) {
-    const task = { token: s.refresh, revision, promise: null };
-    task.promise = (async () => {
-      try {
-        const o = await execute('POST', '/v1/auth/refresh', { refreshToken: s.refresh }, false);
-        assertSameSession(used, revision);
-        const latest = session.get();
-        if (latest.access && latest.access !== s.access) return true;
-        if (latest.refresh !== s.refresh) throw new ApiError('session_changed', 0);
-        if (!o.accessToken || !o.refreshToken) throw new ApiError('invalid_response', 0);
-        writeSession({ ...latest, access: o.accessToken, refresh: o.refreshToken });
-        return true;
-      } catch (e) {
-        assertSameSession(used, revision);
-        const latest = session.get();
-        if (latest.access && latest.access !== s.access) return true;
-        if (latest.refresh !== s.refresh) throw new ApiError('session_changed', 0);
-        if (e.http === 401 || e.http === 403) return false;
-        throw e;
-      } finally {
-        if (refreshing === task) refreshing = null;
+  if (refreshing?.revision === revision) return refreshing.promise;
+  const task = { revision, promise: null };
+  task.promise = withAuthLock(async () => {
+    assertSameSession(used, revision);
+    const current = session.get();
+    // A sibling tab may have rotated the token while we waited for its lock.
+    if (current.access && current.access !== used.access) return true;
+    if (!current.refresh) {
+      session.clear();
+      onSignedOut();
+      return false;
+    }
+    try {
+      const o = await execute('POST', '/v1/auth/refresh', { refreshToken: current.refresh }, false);
+      assertSameSession(used, revision);
+      const latest = session.get();
+      if (latest.access && latest.access !== current.access) return true;
+      if (latest.refresh !== current.refresh) throw new ApiError('session_changed', 0);
+      if (typeof o.accessToken !== 'string' || !o.accessToken || typeof o.refreshToken !== 'string' || !o.refreshToken)
+        throw new ApiError('invalid_response', 0);
+      writeSession({ ...latest, access: o.accessToken, refresh: o.refreshToken });
+      return true;
+    } catch (e) {
+      assertSameSession(used, revision);
+      const latest = session.get();
+      if (latest.access && latest.access !== current.access) return true;
+      if (latest.refresh !== current.refresh) throw new ApiError('session_changed', 0);
+      if (e.http === 401 || e.http === 403) {
+        // Only a definitive rejection of the still-current refresh token logs out.
+        session.clear();
+        onSignedOut();
+        return false;
       }
-    })();
-    refreshing = task;
-  }
-  return refreshing.promise;
+      throw e; // Network / maintenance / invalid responses retain the session.
+    }
+  }).finally(() => { if (refreshing === task) refreshing = null; });
+  refreshing = task;
+  return task.promise;
 }
 
 export async function call(method, path, body) {
@@ -110,14 +133,12 @@ export async function call(method, path, body) {
     assertSameSession(used, revision);
     if (e.http === 401) {
       const refreshed = await refresh(used, revision);
-      assertSameSession(used, revision);
       if (refreshed) {
+        assertSameSession(used, revision);
         const result = await execute(method, path, body, true);
         assertSameSession(used, revision);
         return result;
       }
-      session.clear();
-      onSignedOut();
     } else if (e.http === 403 && e.code === 'banned') {
       session.clear();
       onSignedOut();
@@ -189,10 +210,13 @@ export const api = {
   activity: (days = 182) => call('GET', `/v1/me/activity?days=${days}`).then((o) => o.days || []),
   myEvents: (limit = 20) => call('GET', `/v1/me/events?limit=${limit}`).then((o) => o.items || []),
   async logout() {
-    const s = session.get();
     const revision = session.revision();
-    try { if (s.refresh) await execute('POST', '/v1/auth/logout', { refreshToken: s.refresh }, false); } catch { /* local logout anyway */ }
-    if (session.revision() === revision && session.get().userId === s.userId) session.clear();
+    await withAuthLock(async () => {
+      if (session.revision() !== revision) return;
+      const s = session.get();
+      try { if (s.refresh) await execute('POST', '/v1/auth/logout', { refreshToken: s.refresh }, false); } catch { /* local logout anyway */ }
+      if (session.revision() === revision) session.clear();
+    });
   },
 
   // ---- profile ----

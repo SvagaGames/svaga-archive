@@ -545,3 +545,98 @@ test('sibling storage notification reloads only the current account and does not
   assert.equal(store.playtime.get(1), 7200);
   assert.equal(requests, before);
 });
+
+
+test('independent tab modules serialize rotation of a single-use refresh token', async t => {
+  mockWebLocks(t);
+  const sibling = await import('../../docs/app/js/api.js?tab=refresh');
+  const started = deferred(), release = deferred();
+  let refreshes = 0;
+  const originalRevision = session.revision();
+  globalThis.fetch = async (url, opts) => {
+    if (pathOf(url) === '/v1/auth/refresh') {
+      refreshes++;
+      started.resolve();
+      await release.promise;
+      return json({ accessToken: 'new-access', refreshToken: 'new-refresh' });
+    }
+    if (opts.headers.Authorization === 'Bearer new-access') return json({ items: [] });
+    return json({ error: 'expired' }, 401);
+  };
+  const a = api.library(), b = sibling.api.playtime();
+  await started.promise;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(refreshes, 1);
+  release.resolve();
+  assert.deepEqual(await Promise.all([a, b]), [[], []]);
+  assert.equal(refreshes, 1);
+  assert.equal(session.get().refresh, 'new-refresh');
+  assert.equal(session.revision(), originalRevision);
+});
+
+test('same-account sign-in in another tab invalidates a stale response', async () => {
+  const sibling = await import('../../docs/app/js/api.js?tab=relogin');
+  const response = deferred(), started = deferred();
+  globalThis.fetch = async () => { started.resolve(); return response.promise; };
+  const pending = assert.rejects(api.me(), { code: 'session_changed' });
+  await started.promise;
+  sibling.session.set({ userId: 'user-a', access: 'second-access', refresh: 'second-refresh' });
+  response.resolve(json({ id: 'user-a' }));
+  await pending;
+  assert.equal(session.get().access, 'second-access');
+});
+
+test('refresh maintenance error retains session and offline changes', async () => {
+  await seed();
+  await offlineRepository.enqueue('user-a', { kind: 'library', gameId: 1, fields: { rating: 8 } });
+  globalThis.fetch = async url => pathOf(url) === '/v1/auth/refresh'
+    ? json({ error: 'maintenance' }, 503) : json({ error: 'expired' }, 401);
+  await assert.rejects(api.me(), { http: 503 });
+  assert.equal(session.get().userId, 'user-a');
+  assert.equal(store.signedIn, true);
+  assert.equal((await offlineRepository.pending('user-a')).length, 1);
+});
+
+test('sibling logout clears private view but retains account checkpoint and queue', async () => {
+  await seed();
+  await offlineRepository.enqueue('user-a', { kind: 'library', gameId: 1, fields: { rating: 8 } });
+  globalThis.fetch = async () => { throw Error('offline'); };
+  await sync();
+  assert.equal(store.library.get(1).rating, 8);
+  const sibling = await import('../../docs/app/js/api.js?tab=logout');
+  sibling.session.clear();
+  for (const fn of eventHandlers.get('storage') || []) fn({ key: 'svaga.session' });
+  assert.equal(store.signedIn, false);
+  assert.equal(store.library.size, 0);
+  assert.equal(store.playtime.size, 0);
+  assert.equal(store.games.size, 0);
+  assert.equal((await offlineRepository.pending('user-a')).length, 1);
+});
+
+test('logout waits for an in-flight refresh and revokes the latest token', async t => {
+  mockWebLocks(t);
+  const sibling = await import('../../docs/app/js/api.js?tab=logout-refresh');
+  const started = deferred(), release = deferred();
+  let revoked;
+  globalThis.fetch = async (url, opts) => {
+    const path = pathOf(url);
+    if (path === '/v1/auth/refresh') {
+      started.resolve();
+      await release.promise;
+      return json({ accessToken: 'rotated-access', refreshToken: 'rotated-refresh' });
+    }
+    if (path === '/v1/auth/logout') {
+      revoked = JSON.parse(opts.body).refreshToken;
+      return json({ ok: true });
+    }
+    if (opts.headers.Authorization === 'Bearer rotated-access') return json({ items: [] });
+    return json({ error: 'expired' }, 401);
+  };
+  const call = api.library().catch(e => e);
+  await started.promise;
+  const logout = sibling.api.logout();
+  release.resolve();
+  await Promise.all([call, logout]);
+  assert.equal(revoked, 'rotated-refresh');
+  assert.equal(session.get().access, undefined);
+});

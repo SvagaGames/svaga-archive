@@ -1,6 +1,6 @@
 import { html, render, useState, useEffect, useRef } from './preact.js';
 import { AccountSecurityCard } from './account-security.js';
-import { api, VERSION, sectionOpened } from './api.js';
+import { api, session, VERSION, sectionOpened } from './api.js';
 import {
   a, t, ru, store, update, useStore, toast, setLang, remember, sync, refreshAll, setEntry, removeEntry, setHoursOffline, resolveLibraryConflict, useRoute, go, back,
   STATUSES, statusName, STATUS_COLOR, levelName, achTitle, achDesc, achLook, errorText,
@@ -781,7 +781,7 @@ function Settings() {
         if (inMax) localStorage.setItem(MAX_MANUAL_LOGOUT, '1');
         if (inTg) localStorage.setItem(TG_MANUAL_LOGOUT, '1');
         await api.logout();
-        update({ signedIn: false, profile: null, library: new Map(), libraryLoaded: false });
+        if (!session.get().access) update({ signedIn: false, profile: null, library: new Map(), libraryLoaded: false });
       }}>${t('logout')}</button>
     </div>
     <${SvagaIdSection} />

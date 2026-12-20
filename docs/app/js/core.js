@@ -1,6 +1,6 @@
 import { useEffect, useState } from './preact.js';
 import { STR, PLURALS, LOOKS } from './strings.js';
-import { api, session, setSignedOutHandler } from './api.js';
+import { api, session, SESSION_KEY, setSignedOutHandler } from './api.js';
 import { offlineRepository, applyLibraryMutations, withAccountSync, offlineChangeKey, announceOfflineChange } from './offline.js';
 
 // ---------- language ----------
@@ -287,6 +287,7 @@ export function errorText(e) {
 const subs = new Set();
 export const store = {
   signedIn: Boolean(session.get().access),
+  sessionEpoch: session.revision(),
   profile: null,
   library: new Map(),
   games: new Map(),
@@ -304,16 +305,17 @@ export const store = {
 export const isCreator = () => store.profile?.role === 'creator';
 export const isStaff = () => ['creator', 'moderator'].includes(store.profile?.role);
 export function update(patch) {
-  if (patch.signedIn === false) {
+  if (patch.signedIn === false || (patch.signedIn === true && store.sessionEpoch !== session.revision())) {
     // Keep durable per-account records, but never display the previous account's
     // private library, hours or counters while another account is signing in.
     Object.assign(store, {
       profile: null, library: new Map(), games: new Map(), playtime: new Map(),
       libraryLoaded: false, pendingSync: 0, syncing: false, syncedAt: null,
-      syncError: null, libraryConflict: null, unread: 0, unreadMessages: 0,
+      syncError: null, libraryConflict: null, unread: 0, unreadMessages: 0, toast: null,
     });
   }
   Object.assign(store, patch);
+  if (patch.signedIn !== undefined) store.sessionEpoch = session.revision();
   subs.forEach((f) => f());
 }
 export function useStore() {
@@ -343,11 +345,14 @@ export function remember(list) {
   if (userId && store.signedIn && store.libraryLoaded)
     offlineRepository.rememberGames(userId, list).catch(() => {});
 }
-function currentUserId() { return session.get().userId || store.profile?.id || ''; }
+function currentUserId() {
+  if (store.sessionEpoch !== session.revision()) return '';
+  return session.get().userId || store.profile?.id || '';
+}
 function sessionGuard() {
   const { userId } = session.get();
   const revision = session.revision();
-  return () => store.signedIn && !!session.get().access
+  return () => store.signedIn && !!session.get().access && store.sessionEpoch === revision
     && session.revision() === revision && session.get().userId === userId;
 }
 function applyPendingHours(playtime, pending) {
@@ -396,7 +401,7 @@ setSignedOutHandler(() => update({ signedIn: false }));
 
 let syncing = null, resolvingConflict = false;
 export function sync() {
-  if (resolvingConflict || !store.signedIn) return Promise.resolve();
+  if (resolvingConflict || !store.signedIn || store.sessionEpoch !== session.revision()) return Promise.resolve();
   const userId = currentUserId();
   if (!userId) return refreshAll(); // legacy sessions may need /me to recover the id
   const signedIn = sessionGuard();
@@ -625,6 +630,18 @@ export async function setHoursOffline(id, hours) {
 // A sibling tab only announces a durable change. Receivers reread their own
 // account's checkpoint; they do not start another network replay or echo events.
 globalThis.addEventListener?.('storage', event => {
+  if (event.key === SESSION_KEY || event.key === null) {
+    // Ignore token rotation, but erase private UI state on a different login
+    // (including a new login to the same account) or logout in another tab.
+    if (store.sessionEpoch !== session.revision()) {
+      update({ signedIn: false });
+      if (session.get().access) {
+        update({ signedIn: true });
+        refreshAll().catch(() => {});
+      }
+    }
+    return;
+  }
   const userId = currentUserId(), active = sessionGuard();
   if (!userId || !active() || event.key !== offlineChangeKey(userId) || syncing || resolvingConflict) return;
   restoreOfflineSnapshot(userId, () => active() && !syncing && !resolvingConflict, true).catch(() => {});

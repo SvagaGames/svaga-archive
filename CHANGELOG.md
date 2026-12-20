@@ -1,4 +1,5 @@
 ## Unreleased
+- Web / Telegram / MAX: persistent login identity, cross-tab refresh/logout coordination, and private-state reset on session replacement while retaining offline account queues.
 - Web / Telegram / MAX: origin-scoped per-account Web Locks for replay, cross-tab checkpoint notifications, and catalog-only cache updates; retain single-tab fallback on unsupported browsers.
 - Android: revision-aware queued library edits, atomic acknowledgement, and manual conflict review in the library; retain protected edits if server capability disappears.
 - Windows: opt-in revision-aware library replay and manual conflict review; preserve queued edits on server capability rollback.
