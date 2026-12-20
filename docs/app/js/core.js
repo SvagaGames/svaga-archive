@@ -385,10 +385,6 @@ async function persistOfflineSnapshot() {
     if (active()) update({ pendingSync: pending.length });
   } catch { /* The in-memory app remains usable when local storage is unavailable. */ }
 }
-function isRetryableSyncError(error) {
-  return error?.code === 'network' || error?.http === 0 || error?.http === 401
-    || error?.http === 429 || error?.http >= 500 || (error?.http === 403 && error?.code === 'banned');
-}
 
 setSignedOutHandler(() => update({ signedIn: false }));
 
@@ -485,50 +481,50 @@ export async function refreshAll() {
   ]);
 }
 
-/** Persist the optimistic edit before sending it to the API. */
+// All durable edits use the same ordered replay path as reconnect.
+async function syncQueuedEdit(userId, active) {
+  // If an earlier replay already captured its queue, wait for that job before
+  // requesting another pass. No independent PUT/DELETE may overtake it.
+  const previous = syncing;
+  if (previous?.active()) await previous.promise;
+  if (!active() || currentUserId() !== userId) return false;
+  await sync();
+  if (!active() || currentUserId() !== userId) return false;
+  const remaining = await offlineRepository.pending(userId).catch(() => null);
+  if (!active()) return false;
+  if (remaining?.length) {
+    update({ pendingSync: remaining.length });
+    toast(store.syncError || (ru() ? 'Сохранено на устройстве. Изменения ожидают синхронизации.' : 'Saved on this device. Changes are awaiting sync.'));
+  }
+  return true; // The edit is durable even when the server has not accepted it yet.
+}
+
+/** Persist the optimistic edit before sending it through the ordered queue. */
 export async function setEntry(id, fields) {
   const userId = currentUserId();
   const active = sessionGuard();
   if (!active()) return false;
-  const before = new Map(store.library);
-  let mutation = null;
   try {
-    if (userId) mutation = await offlineRepository.enqueue(userId, { kind: 'library', gameId: id, fields, at: Date.now() });
-    const pendingSync = userId ? (await offlineRepository.pending(userId)).length : store.pendingSync;
-    if (!active()) return false;
-    update({
-      library: applyLibraryMutations(before, [{ kind: 'library', gameId: id, fields, at: Date.now() }]),
-      pendingSync,
-    });
-    await persistOfflineSnapshot();
-    if (!active()) return false;
+    if (userId) {
+      await restoreOfflineSnapshot(userId, active).catch(() => {});
+      if (!active()) return false;
+      await offlineRepository.enqueue(userId, { kind: 'library', gameId: id, fields, at: Date.now() });
+      const pending = await offlineRepository.pending(userId);
+      if (!active()) return false;
+      update({ library: applyLibraryMutations(store.library, pending), pendingSync: pending.length });
+      await persistOfflineSnapshot();
+      return await syncQueuedEdit(userId, active);
+    }
+    // Legacy session without a known account id: do not store anonymous data.
     const result = await api.updateLibrary(id, fields);
-    if (!active()) return false;
-    if (mutation) await offlineRepository.acknowledge(userId, mutation.id);
-    const remaining = userId ? await offlineRepository.pending(userId) : [];
     if (!active()) return false;
     const lib = new Map(store.library);
     if (!result.status && result.rating == null && !result.note && !result.favorite) lib.delete(id);
     else lib.set(id, { ...(lib.get(id) || {}), ...result, gameId: id, updatedAt: result.updatedAt || new Date().toISOString() });
-    update({ library: applyLibraryMutations(lib, remaining), pendingSync: remaining.length });
-    await persistOfflineSnapshot();
+    update({ library: lib });
     return true;
   } catch (e) {
-    if (!active()) return false;
-    if (mutation && isRetryableSyncError(e)) {
-      const pending = await offlineRepository.pending(userId).catch(() => []);
-      if (!active()) return false;
-      update({ pendingSync: pending.length });
-      await persistOfflineSnapshot();
-      if (!active()) return false;
-      toast(ru() ? 'Сохранено на устройстве. Изменение отправится после восстановления связи.' : 'Saved on this device. The change will sync when connection returns.');
-      return true;
-    }
-    if (mutation) await offlineRepository.acknowledge(userId, mutation.id).catch(() => {});
-    const remaining = userId ? await offlineRepository.pending(userId).catch(() => []) : [];
-    if (!active()) return false;
-    update({ library: applyLibraryMutations(before, remaining), pendingSync: remaining.length });
-    toast(errorText(e));
+    if (active()) toast(errorText(e));
     return false;
   }
 }
@@ -537,39 +533,25 @@ export async function removeEntry(id) {
   const userId = currentUserId();
   const active = sessionGuard();
   if (!active()) return false;
-  const before = new Map(store.library);
-  let mutation = null;
   try {
-    if (userId) mutation = await offlineRepository.enqueue(userId, { kind: 'remove', gameId: id, at: Date.now() });
-    const pendingSync = userId ? (await offlineRepository.pending(userId)).length : store.pendingSync;
-    if (!active()) return false;
-    const optimistic = new Map(before);
-    optimistic.delete(id);
-    update({ library: optimistic, pendingSync });
-    await persistOfflineSnapshot();
-    if (!active()) return false;
+    if (userId) {
+      await restoreOfflineSnapshot(userId, active).catch(() => {});
+      if (!active()) return false;
+      await offlineRepository.enqueue(userId, { kind: 'remove', gameId: id, at: Date.now() });
+      const pending = await offlineRepository.pending(userId);
+      if (!active()) return false;
+      update({ library: applyLibraryMutations(store.library, pending), pendingSync: pending.length });
+      await persistOfflineSnapshot();
+      return await syncQueuedEdit(userId, active);
+    }
     await api.removeFromLibrary(id);
     if (!active()) return false;
-    if (mutation) await offlineRepository.acknowledge(userId, mutation.id);
-    const remaining = userId ? await offlineRepository.pending(userId) : [];
-    if (!active()) return false;
-    update({ library: applyLibraryMutations(new Map(store.library), remaining), pendingSync: remaining.length });
-    await persistOfflineSnapshot();
+    const library = new Map(store.library);
+    library.delete(id);
+    update({ library });
     return true;
   } catch (e) {
-    if (!active()) return false;
-    if (mutation && isRetryableSyncError(e)) {
-      const pending = await offlineRepository.pending(userId).catch(() => []);
-      if (!active()) return false;
-      update({ pendingSync: pending.length });
-      toast(ru() ? 'Удаление сохранено и будет синхронизировано позже.' : 'Removal saved and will sync later.');
-      return true;
-    }
-    if (mutation) await offlineRepository.acknowledge(userId, mutation.id).catch(() => {});
-    const remaining = userId ? await offlineRepository.pending(userId).catch(() => []) : [];
-    if (!active()) return false;
-    update({ library: applyLibraryMutations(before, remaining), pendingSync: remaining.length });
-    toast(errorText(e));
+    if (active()) toast(errorText(e));
     return false;
   }
 }
@@ -578,28 +560,19 @@ export async function setHoursOffline(id, hours) {
   const userId = currentUserId();
   const active = sessionGuard();
   if (!userId || !active()) return false;
-  let mutation;
   try {
-    mutation = await offlineRepository.enqueue(userId, { kind: 'hours', gameId: id, hours, at: Date.now() });
+    await restoreOfflineSnapshot(userId, active).catch(() => {});
+    if (!active()) return false;
+    await offlineRepository.enqueue(userId, { kind: 'hours', gameId: id, hours, at: Date.now() });
     const pending = await offlineRepository.pending(userId);
     if (!active()) return false;
     update({ playtime: applyPendingHours(store.playtime, pending), pendingSync: pending.length });
     await persistOfflineSnapshot();
-    if (!active()) return false;
-    await api.setHours(id, hours);
-    if (!active()) return false;
-    await offlineRepository.acknowledge(userId, mutation.id);
-    const remaining = await offlineRepository.pending(userId);
-    if (!active()) return false;
-    update({ pendingSync: remaining.length });
-    await persistOfflineSnapshot();
+    return await syncQueuedEdit(userId, active);
   } catch (e) {
-    if (!active()) return false;
-    if (!mutation) { toast(errorText(e)); return false; }
-    if (!isRetryableSyncError(e)) toast(errorText(e));
-    else toast(ru() ? 'Время сохранено на устройстве и отправится позже.' : 'Play time saved locally and will sync later.');
+    if (active()) toast(errorText(e));
+    return false;
   }
-  return true;
 }
 
 // ---------- routing: #/library, #/catalog, #/game/123 ... ----------

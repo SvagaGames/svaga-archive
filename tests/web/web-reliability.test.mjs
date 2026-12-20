@@ -17,7 +17,7 @@ const originalInterval = globalThis.setInterval;
 globalThis.setInterval = (...args) => originalInterval(...args).unref();
 const { api, session } = await import('../../docs/app/js/api.js');
 const { offlineRepository } = await import('../../docs/app/js/offline.js');
-const { store, update, sync, refreshAll, remember, setEntry, toast } = await import('../../docs/app/js/core.js');
+const { store, update, sync, refreshAll, remember, setEntry, removeEntry, setHoursOffline, toast } = await import('../../docs/app/js/core.js');
 globalThis.setInterval = originalInterval;
 
 const originalFetch = globalThis.fetch;
@@ -304,4 +304,87 @@ test('clearing one deleted account preserves a different account and its pending
   assert.equal((await offlineRepository.load('user-a')).snapshot, null);
   assert.ok((await offlineRepository.load('user-b')).snapshot);
   assert.equal((await offlineRepository.pending('user-b')).length, 1);
+});
+
+
+test('a new online edit sends the complete compacted offline mutation', async () => {
+  await seed();
+  await offlineRepository.enqueue('user-a', { kind: 'library', gameId: 1, fields: { status: 'completed' } });
+  let serverItem = { gameId: 1, status: 'playing' };
+  const writes = [];
+  globalThis.fetch = async (url, opts) => {
+    switch (pathOf(url)) {
+      case '/v1/library/1':
+        writes.push(JSON.parse(opts.body));
+        serverItem = { ...serverItem, ...writes.at(-1) };
+        return json(serverItem);
+      case '/v1/library': return json({ items: [serverItem] });
+      case '/v1/me/playtime': return json({ items: [] });
+      default: throw new Error('unexpected request: ' + url);
+    }
+  };
+  assert.equal(await setEntry(1, { rating: 9 }), true);
+  assert.deepEqual(writes, [{ status: 'completed', rating: 9 }]);
+  assert.equal(store.library.get(1).status, 'completed');
+  assert.equal(store.library.get(1).rating, 9);
+  assert.equal((await offlineRepository.pending('user-a')).length, 0);
+});
+
+test('a rejected earlier edit blocks new playtime and removal writes without dropping them', async () => {
+  await seed();
+  await offlineRepository.enqueue('user-a', { kind: 'library', gameId: 1, fields: { status: 'completed' } });
+  const writes = [];
+  globalThis.fetch = async (url, opts) => {
+    const path = pathOf(url);
+    if (opts.method === 'PUT' || opts.method === 'DELETE') {
+      writes.push(path);
+      return json({ error: 'validation_failed' }, 422);
+    }
+    if (path === '/v1/library') return json({ items: [{ gameId: 1, status: 'playing' }] });
+    if (path === '/v1/me/playtime') return json({ items: [] });
+    throw new Error('unexpected request: ' + url);
+  };
+  assert.equal(await setHoursOffline(2, 3), true);
+  assert.equal(await removeEntry(2), true);
+  assert.deepEqual(writes, ['/v1/library/1', '/v1/library/1']);
+  assert.deepEqual((await offlineRepository.pending('user-a')).map(m => m.kind), ['library', 'hours', 'remove']);
+  assert.equal(store.playtime.get(2), 10800);
+  assert.ok(store.syncError);
+});
+
+test('an edit during replay waits for the older write and then sends the newer value', async () => {
+  await seed();
+  const started = deferred(), first = deferred();
+  let serverItem = { gameId: 1, status: 'playing' };
+  const writes = [];
+  globalThis.fetch = async (url, opts) => {
+    switch (pathOf(url)) {
+      case '/v1/library/1': {
+        const fields = JSON.parse(opts.body);
+        writes.push(fields);
+        if (writes.length === 1) { started.resolve(); await first.promise; }
+        serverItem = { ...serverItem, ...fields };
+        return json(serverItem);
+      }
+      case '/v1/library': return json({ items: [serverItem] });
+      case '/v1/me/playtime': return json({ items: [] });
+      default: throw new Error('unexpected request: ' + url);
+    }
+  };
+  const oldEdit = setEntry(1, { rating: 3 });
+  await started.promise;
+  const newEdit = setEntry(1, { rating: 9 });
+  // Wait until the second edit is durable while the first request is stalled.
+  for (let i = 0; i < 50; i++) {
+    if ((await offlineRepository.pending('user-a')).some(m => m.fields?.rating === 9)) break;
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  try {
+    assert.equal((await offlineRepository.pending('user-a'))[0].fields.rating, 9);
+    assert.deepEqual(writes, [{ rating: 3 }]);
+  } finally { first.resolve(); }
+  assert.deepEqual(await Promise.all([oldEdit, newEdit]), [true, true]);
+  assert.deepEqual(writes, [{ rating: 3 }, { rating: 9 }]);
+  assert.equal(store.library.get(1).rating, 9);
+  assert.equal((await offlineRepository.pending('user-a')).length, 0);
 });
