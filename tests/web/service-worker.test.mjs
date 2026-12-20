@@ -10,6 +10,7 @@ function fixture(network = async () => { throw new Error('offline'); }) {
   const listeners = new Map();
   const deleted = [];
   let added = [];
+  const stored = [];
   const files = new Map([
     [base, 'PWA'],
     [base + 'index.html', 'PWA'],
@@ -24,32 +25,34 @@ function fixture(network = async () => { throw new Error('offline'); }) {
       if (opts.ignoreSearch) url.search = '';
       return files.has(url.href) ? new Response(files.get(url.href)) : undefined;
     },
-    async put() {},
+    async put(key) { stored.push(key); },
   };
   runInNewContext(source, {
     URL, Response, fetch: network,
     self: {
       location: { origin },
+      registration: { scope: base },
       clients: { async claim() {} },
       async skipWaiting() {},
       addEventListener(name, listener) { listeners.set(name, listener); },
     },
     caches: {
       async open() { return cache; },
-      async keys() { return ['svaga-shell-v30', 'svaga-archive-shell-v29', 'svaga-archive-shell-v31', 'svaga-archive-shell-v32', 'svaga-images-v1', 'svaga-life-shell']; },
+      async keys() { return ['svaga-shell-v30', 'svaga-archive-shell-v29', 'svaga-archive-shell-v31', 'svaga-archive-shell-v32', 'svaga-archive-shell-v33', 'svaga-images-v1', 'svaga-life-shell']; },
       async delete(key) { deleted.push(key); },
     },
   });
   function event(name) {
     return new Promise((resolve) => listeners.get(name)({ waitUntil: resolve }));
   }
-  function fetch(url, mode) {
-    return new Promise((resolve) => listeners.get('fetch')({
-      request: { url: new URL(url, base).href, method: 'GET', mode },
-      respondWith: resolve,
-    }));
+  async function fetch(url, mode) {
+    const req = { url: new URL(url, base).href, method: 'GET', mode };
+    let intercepted;
+    listeners.get('fetch')({ request: req, respondWith: result => { intercepted = result; } });
+    if (intercepted) return intercepted;
+    try { return await network(req); } catch { return Response.error(); }
   }
-  return { event, fetch, deleted, added: () => added };
+  return { event, fetch, deleted, stored, added: () => added };
 }
 
 test('shell upgrade keeps MAX, Telegram and other apps\' caches separate', async () => {
@@ -59,7 +62,7 @@ test('shell upgrade keeps MAX, Telegram and other apps\' caches separate', async
   assert.ok(worker.added().includes('tg.html'));
   assert.ok(worker.added().includes('js/account-security.js'));
   await worker.event('activate');
-  assert.deepEqual(worker.deleted.sort(), ['svaga-archive-shell-v29', 'svaga-archive-shell-v31', 'svaga-shell-v30']);
+  assert.deepEqual(worker.deleted.sort(), ['svaga-archive-shell-v29', 'svaga-archive-shell-v31', 'svaga-archive-shell-v32', 'svaga-shell-v30']);
 });
 
 test('offline Mini App navigation with query parameters keeps the correct shell', async () => {
@@ -75,4 +78,13 @@ test('a temporary server failure still permits cached navigation', async () => {
   assert.equal(await (await worker.fetch('max.html', 'navigate')).text(), 'MAX');
   const unavailable = await worker.fetch('js/uncached.js', 'cors');
   assert.equal(unavailable.status, 503);
+});
+
+test('does not cache another app or launch parameters', async () => {
+  const worker = fixture(async () => new Response('network'));
+  await worker.fetch('/other/index.html', 'navigate');
+  await worker.fetch('tg.html?tgWebAppData=example', 'navigate');
+  assert.deepEqual(worker.stored, []);
+  await worker.fetch('js/app.js', 'cors');
+  assert.deepEqual(worker.stored, [base + 'js/app.js']);
 });
