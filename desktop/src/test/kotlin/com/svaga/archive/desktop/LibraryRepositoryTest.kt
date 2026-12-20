@@ -14,6 +14,7 @@ class LibraryRepositoryTest {
         val serverLibrary = linkedMapOf<Int, LibraryItem>()
         val serverHours = linkedMapOf<Int, Double>()
         var online = true
+        var beforeUpdate: () -> Unit = {}
         var conditional = false
         val revisions = mutableListOf<String?>()
         private var nextRevision = 0
@@ -48,6 +49,7 @@ class LibraryRepositoryTest {
 
         override suspend fun updateLibrary(gameId: Int, fields: JSONObject): LibraryItem {
             requireOnline()
+            beforeUpdate()
             val changed = applyLibraryEdit(serverLibrary[gameId], gameId, fields)
             if (changed == null) {
                 serverLibrary.remove(gameId)
@@ -197,7 +199,7 @@ class LibraryRepositoryTest {
         val b = OfflineStore(dir) { "b" }
         var active = true
         val fake = FakeApi()
-        fake.updateFailure = { active = false; null }
+        fake.beforeUpdate = { active = false }
         a.enqueueUpdate(1, JSONObject().put("rating", 9))
         b.enqueueHours(2, 3.0)
         val repo = LibraryRepository(fake, a) { active }

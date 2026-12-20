@@ -113,7 +113,7 @@ class AppState {
 
     init {
         api.onSignedOut = { scope.launch { if (Store.access == null) signedOutLocally() } }
-        if (signedIn) runCatching { restoreOffline() }.onFailure { syncError = errorText(it) }
+        if (signedIn) runCatching { restoreOffline() }.onFailure { syncError = errorText(it as? Exception ?: java.io.IOException(it)) }
     }
 
     private fun restoreOffline() {
@@ -160,7 +160,7 @@ class AppState {
         offlineStore = accountStore(boundSession)
         libraryRepository = repository(boundSession, offlineStore)
         signedIn = boundSession.access != null
-        if (signedIn) runCatching { restoreOffline() }.onFailure { syncError = errorText(it) }
+        if (signedIn) runCatching { restoreOffline() }.onFailure { syncError = errorText(it as? Exception ?: java.io.IOException(it)) }
         go(Screen.Library)
     }
 
