@@ -43,13 +43,13 @@ class OfflineStore(
     @Synchronized
     private fun read(): JSONObject {
         val f = file() ?: return JSONObject()
-        return runCatching { if (f.isFile) JSONObject(f.readText(Charsets.UTF_8)) else JSONObject() }
-            .getOrDefault(JSONObject())
+        // An unreadable queue is not empty; never replace it with fresh data.
+        return if (f.exists()) JSONObject(f.readText(Charsets.UTF_8)) else JSONObject()
     }
 
     @Synchronized
     private fun write(root: JSONObject) {
-        val f = file() ?: return
+        val f = file() ?: throw java.io.IOException("Offline account required")
         if (!directory.exists() && !directory.mkdirs()) {
             throw java.io.IOException("Cannot create offline storage directory: ${directory.absolutePath}")
         }

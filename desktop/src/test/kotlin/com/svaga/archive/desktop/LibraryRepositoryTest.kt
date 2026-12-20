@@ -189,4 +189,20 @@ class LibraryRepositoryTest {
         assertNull(f.repository.sync(emptyMap()).library[10])
         assertTrue(f.store.pending().isEmpty())
     }
+
+    @Test
+    fun accountSwitchDuringReplayKeepsOldQueueAndDoesNotTouchOtherAccount() = runBlocking {
+        val dir = Files.createTempDirectory("svaga-switch").toFile()
+        val a = OfflineStore(dir) { "a" }
+        val b = OfflineStore(dir) { "b" }
+        var active = true
+        val fake = FakeApi()
+        fake.updateFailure = { active = false; null }
+        a.enqueueUpdate(1, JSONObject().put("rating", 9))
+        b.enqueueHours(2, 3.0)
+        val repo = LibraryRepository(fake, a) { active }
+        kotlin.test.assertFailsWith<ApiException> { repo.sync(emptyMap()) }
+        assertEquals(1, a.pending().single().gameId)
+        assertEquals(2, b.pending().single().gameId)
+    }
 }

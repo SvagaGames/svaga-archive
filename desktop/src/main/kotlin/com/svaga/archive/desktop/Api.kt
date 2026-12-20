@@ -208,53 +208,114 @@ object AppDirs {
 }
 
 /** Tokens and settings, saved to a small JSON file. */
-object Store {
-    private val file get() = File(AppDirs.root, "session.json")
-    private var data: JSONObject = runCatching { JSONObject(file.readText()) }.getOrDefault(JSONObject())
+internal data class DesktopSession(val identity: String?, val userId: String, val access: String?, val refresh: String?)
+
+/** Copy-on-write session file: settings and a complete token pair are committed together. */
+internal class DesktopSessionFile(private val file: File) {
+    private var data: JSONObject = if (file.exists()) JSONObject(file.readText(Charsets.UTF_8)) else JSONObject()
 
     @Synchronized
-    private fun save() = runCatching { file.writeText(data.toString()) }
-
-    var access: String?
-        get() = data.str("access")
-        set(v) { data.put("access", v ?: JSONObject.NULL); save() }
-    var refresh: String?
-        get() = data.str("refresh")
-        set(v) { data.put("refresh", v ?: JSONObject.NULL); save() }
-    var userId: String
-        get() = data.optString("userId")
-        set(v) { data.put("userId", v); save() }
-    var lang: String
-        get() = data.optString("lang", "ru")
-        set(v) { data.put("lang", v); save() }
-    var nyDecor: Boolean
-        get() = data.optBoolean("nyDecor", true)
-        set(v) { data.put("nyDecor", v); save() }
-    var nySnow: Boolean
-        get() = data.optBoolean("nySnow", true)
-        set(v) { data.put("nySnow", v); save() }
-    var hideAdded: Boolean
-        get() = data.optBoolean("hideAdded", false)
-        set(v) { data.put("hideAdded", v); save() }
-
-    fun clearSession() {
-        listOf("access", "refresh", "userId").forEach { data.remove(it) }
-        save()
+    fun snapshot(): DesktopSession {
+        val access = data.str("access")
+        val id = data.optString("userId")
+        return DesktopSession(if (access == null) null else data.str("sessionIdentity") ?: "legacy:$id", id, access, data.str("refresh"))
     }
+
+    @Synchronized
+    fun same(expected: DesktopSession): Boolean = snapshot().let {
+        it.identity == expected.identity && it.userId == expected.userId
+    }
+
+    @Synchronized
+    fun change(work: (JSONObject) -> Unit) {
+        val next = JSONObject(data.toString())
+        work(next)
+        val parent = file.absoluteFile.parentFile
+        if (!parent.exists() && !parent.mkdirs()) throw java.io.IOException("Cannot create session directory")
+        val tmp = java.nio.file.Files.createTempFile(parent.toPath(), "session-", ".tmp")
+        try {
+            java.nio.file.Files.writeString(tmp, next.toString(), Charsets.UTF_8)
+            try {
+                java.nio.file.Files.move(tmp, file.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                java.nio.file.Files.move(tmp, file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+            data = next
+        } finally { java.nio.file.Files.deleteIfExists(tmp) }
+    }
+
+    @Synchronized
+    fun string(key: String, default: String) = data.optString(key, default)
+    @Synchronized
+    fun bool(key: String, default: Boolean) = data.optBoolean(key, default)
+
+    @Synchronized
+    fun replace(expected: DesktopSession, response: JSONObject) {
+        if (!same(expected)) throw ApiException("session_changed", 0)
+        val id = response.optJSONObject("user")?.str("id").orEmpty()
+        val access = response.str("accessToken").orEmpty()
+        val refresh = response.str("refreshToken").orEmpty()
+        if (id.isBlank() || access.isBlank() || refresh.isBlank()) throw ApiException("invalid_response", 0)
+        change { it.put("access", access).put("refresh", refresh).put("userId", id)
+            .put("sessionIdentity", java.util.UUID.randomUUID().toString()) }
+    }
+
+    @Synchronized
+    fun rotate(expected: DesktopSession, response: JSONObject) {
+        if (!same(expected) || snapshot().refresh != expected.refresh) throw ApiException("session_changed", 0)
+        val access = response.str("accessToken").orEmpty()
+        val refresh = response.str("refreshToken").orEmpty()
+        if (access.isBlank() || refresh.isBlank()) throw ApiException("invalid_response", 0)
+        change { it.put("access", access).put("refresh", refresh) }
+    }
+
+    @Synchronized
+    fun clear(expected: DesktopSession): Boolean {
+        if (!same(expected)) return false
+        change { o -> listOf("access", "refresh", "userId", "sessionIdentity").forEach { o.remove(it) } }
+        return true
+    }
+}
+
+object Store {
+    private val state by lazy { DesktopSessionFile(File(AppDirs.root, "session.json")) }
+    internal val refreshLock = Any()
+    internal fun snapshot() = state.snapshot()
+    internal fun same(expected: DesktopSession) = state.same(expected)
+    internal fun replace(expected: DesktopSession, response: JSONObject) = state.replace(expected, response)
+    internal fun rotate(expected: DesktopSession, response: JSONObject) = state.rotate(expected, response)
+    internal fun clearIfCurrent(expected: DesktopSession) = state.clear(expected)
+    val access: String? get() = snapshot().access
+    val refresh: String? get() = snapshot().refresh
+    val userId: String get() = snapshot().userId
+    var lang: String
+        get() = state.string("lang", "ru")
+        set(v) { state.change { it.put("lang", v) } }
+    var nyDecor: Boolean
+        get() = state.bool("nyDecor", true)
+        set(v) { state.change { it.put("nyDecor", v) } }
+    var nySnow: Boolean
+        get() = state.bool("nySnow", true)
+        set(v) { state.change { it.put("nySnow", v) } }
+    var hideAdded: Boolean
+        get() = state.bool("hideAdded", false)
+        set(v) { state.change { it.put("hideAdded", v) } }
+    fun clearSession() { state.clear(snapshot()) }
 }
 
 class Api : LibraryApi {
     private val http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).followRedirects(HttpClient.Redirect.NORMAL).build()
-    private val refreshLock = Any()
+    private val refreshLock = Store.refreshLock
+    private val requestSession = ThreadLocal<DesktopSession>()
 
     /** Called when the server definitively rejected the session (sign-in needed again). */
     var onSignedOut: () -> Unit = {}
 
-    private fun execute(method: String, path: String, body: JSONObject?, auth: Boolean, raw: ByteArray? = null): JSONObject {
+    private fun execute(method: String, path: String, body: JSONObject?, auth: Boolean, raw: ByteArray? = null, accessToken: String? = null): JSONObject {
         val b = HttpRequest.newBuilder(URI.create(BASE_URL + path)).timeout(Duration.ofSeconds(30))
             .header("Accept", "application/json").header("X-Client", "svaga-archive-desktop/$APP_VERSION")
             .header("Accept-Language", Store.lang)
-        if (auth) Store.access?.let { b.header("Authorization", "Bearer $it") }
+        if (auth) accessToken?.let { b.header("Authorization", "Bearer $it") }
         val pub = when {
             raw != null -> HttpRequest.BodyPublishers.ofByteArray(raw)
             body != null -> HttpRequest.BodyPublishers.ofString(body.toString())
@@ -268,50 +329,86 @@ class Api : LibraryApi {
             throw ApiException("network", 0)
         }
         val text = resp.body().orEmpty()
-        val obj = runCatching { JSONObject(text.ifBlank { "{}" }) }.getOrDefault(JSONObject())
-        if (resp.statusCode() !in 200..299) throw ApiException(obj.optString("error", "http_${resp.statusCode()}"), resp.statusCode())
+        val ok = resp.statusCode() in 200..299
+        val obj = try {
+            if (text.isBlank() && ok && resp.statusCode() !in listOf(204, 205)) throw ApiException("invalid_response", 0)
+            JSONObject(text.ifBlank { "{}" })
+        } catch (_: Exception) {
+            if (ok) throw ApiException("invalid_response", 0)
+            JSONObject()
+        }
+        if (!ok) throw ApiException(obj.optString("error", "http_${resp.statusCode()}"), resp.statusCode())
         return obj
     }
 
-    private fun refreshTokens(used: String?): Boolean = synchronized(refreshLock) {
-        val cur = Store.access
-        if (cur != null && cur != used) return true
-        val rt = Store.refresh ?: return false
+    private fun assertSession(expected: DesktopSession) {
+        if (!Store.same(expected)) throw ApiException("session_changed", 0)
+    }
+
+    private fun endSession(expected: DesktopSession) {
+        if (Store.clearIfCurrent(expected)) onSignedOut()
+    }
+
+    private fun refreshTokens(used: DesktopSession): Boolean = synchronized(refreshLock) {
+        assertSession(used)
+        val current = Store.snapshot()
+        if (current.identity != used.identity || current.userId != used.userId) throw ApiException("session_changed", 0)
+        if (current.access != null && current.access != used.access) return@synchronized true
+        val rt = current.refresh
+        if (rt == null) {
+            endSession(current)
+            return@synchronized false
+        }
         try {
             val o = execute("POST", "/v1/auth/refresh", JSONObject().put("refreshToken", rt), false)
-            Store.access = o.getString("accessToken")
-            Store.refresh = o.getString("refreshToken")
+            Store.rotate(current, o)
             true
         } catch (e: ApiException) {
-            if (e.http == 401 || e.http == 403) false else throw e
+            assertSession(used)
+            if (e.http == 401 || e.http == 403) {
+                endSession(current)
+                false
+            } else throw e
         }
     }
 
     private fun call(method: String, path: String, body: JSONObject? = null, raw: ByteArray? = null): JSONObject {
-        val used = Store.access
+        val used = requestSession.get() ?: Store.snapshot()
+        assertSession(used)
         try {
-            return execute(method, path, body, true, raw)
+            val result = execute(method, path, body, true, raw, used.access)
+            assertSession(used)
+            return result
         } catch (e: ApiException) {
-            if (e.http == 401) {
-                if (refreshTokens(used)) return execute(method, path, body, true, raw)
-                Store.clearSession()
-                onSignedOut()
+            assertSession(used)
+            if (e.http == 401 && used.access != null) {
+                if (refreshTokens(used)) {
+                    val retry = Store.snapshot()
+                    if (retry.identity != used.identity || retry.userId != used.userId) throw ApiException("session_changed", 0)
+                    val result = execute(method, path, body, true, raw, retry.access)
+                    assertSession(used)
+                    return result
+                }
             } else if (e.http == 403 && e.code == "banned") {
-                Store.clearSession()
-                onSignedOut()
+                endSession(used)
             }
             throw e
         }
     }
 
-    private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+    private suspend fun <T> io(block: () -> T): T {
+        val expected = Store.snapshot()
+        return withContext(Dispatchers.IO) {
+            requestSession.set(expected)
+            try {
+                assertSession(expected)
+                block()
+            } finally { requestSession.remove() }
+        }
+    }
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    private fun saveSession(o: JSONObject) {
-        Store.access = o.getString("accessToken")
-        Store.refresh = o.getString("refreshToken")
-        Store.userId = o.getJSONObject("user").optString("id")
-    }
+    private fun saveSession(o: JSONObject) = Store.replace(requestSession.get() ?: Store.snapshot(), o)
 
     // ---- sign-in ----
     suspend fun login(email: String, password: String) = io {
@@ -335,7 +432,7 @@ class Api : LibraryApi {
         val b = JSONObject().put("kind", kind).put("text", text).put("version", APP_VERSION)
             .put("device", "${System.getProperty("os.name")} ${System.getProperty("os.version")}".take(80))
         if (!log.isNullOrBlank()) b.put("log", log)
-        execute("POST", "/v1/feedback", b, Store.access != null)
+        execute("POST", "/v1/feedback", b, requestSession.get()?.access != null, accessToken = requestSession.get()?.access)
     }
 
     suspend fun telegramBot(): String? = io {
@@ -392,8 +489,15 @@ class Api : LibraryApi {
     }
 
     suspend fun logout() = io {
-        runCatching { Store.refresh?.let { execute("POST", "/v1/auth/logout", JSONObject().put("refreshToken", it), false) } }
-        Store.clearSession()
+        val expected = requestSession.get() ?: Store.snapshot()
+        synchronized(refreshLock) {
+            if (Store.same(expected)) {
+                val current = Store.snapshot()
+                runCatching { current.refresh?.let { execute("POST", "/v1/auth/logout", JSONObject().put("refreshToken", it), false) } }
+                Store.clearIfCurrent(expected)
+            }
+        }
+        Unit
     }
 
     // ---- profile ----
