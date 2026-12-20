@@ -1,4 +1,4 @@
-import test, { beforeEach, afterEach } from 'node:test';
+import test, { beforeEach, afterEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 
 // Real shared client modules with a minimal browser storage/event environment.
@@ -23,7 +23,13 @@ globalThis.setInterval = originalInterval;
 
 const unexpectedFetch = async () => { throw new Error('unmocked test request'); };
 globalThis.fetch = unexpectedFetch;
-const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
+// The transport only consumes status, ok and text(). Avoid native Response
+// streams in a mocked HTTP fixture; the integration file exercises real fetch.
+const mockResponse = (body, { status = 200 } = {}) => ({
+  status, ok: status >= 200 && status < 300,
+  async text() { return body == null ? '' : String(body); },
+});
+const json = (body, status = 200) => mockResponse(JSON.stringify(body), { status });
 const deferred = () => {
   let resolve, reject;
   const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
@@ -86,12 +92,12 @@ test('timeout also covers a stalled response body', async (t) => {
 });
 
 test('HTTP 200 HTML and missing library/playtime items are not accepted as successful data', async () => {
-  globalThis.fetch = async () => new Response('<html>Maintenance</html>', { status: 200 });
+  globalThis.fetch = async () => mockResponse('<html>Maintenance</html>', { status: 200 });
   await assert.rejects(api.updateLibrary(1, { status: 'completed' }), { code: 'invalid_response', http: 0 });
   globalThis.fetch = async () => json({ ok: true });
   await assert.rejects(api.library(), { code: 'invalid_response' });
   await assert.rejects(api.playtime(), { code: 'invalid_response' });
-  globalThis.fetch = async () => new Response(null, { status: 204 });
+  globalThis.fetch = async () => mockResponse(null, { status: 204 });
   await api.removeFromLibrary(1);
 });
 
@@ -247,7 +253,7 @@ test('invalid response to a direct library edit leaves its durable mutation queu
   await seed();
   globalThis.fetch = async () => { throw new Error('offline'); };
   await sync();
-  globalThis.fetch = async () => new Response('<html>Maintenance</html>', { status: 200 });
+  globalThis.fetch = async () => mockResponse('<html>Maintenance</html>', { status: 200 });
   assert.equal(await setEntry(1, { status: 'completed' }), true);
   assert.equal(store.library.get(1).status, 'completed');
   assert.equal((await offlineRepository.pending('user-a')).length, 1);
@@ -696,4 +702,11 @@ test('a sibling checkpoint must not silently rebase a displayed edit', async () 
   const checkpoint = await offlineRepository.load('user-a');
   assert.equal(checkpoint.snapshot.library[0].rating, 8);
   assert.equal(checkpoint.pending[0].fields.rating, 9);
+});
+
+// Diagnostic only: never force process.exit or hide unfinished asynchronous work.
+after(() => {
+  clearTimeout(toast.timer);
+  globalThis.fetch = unexpectedFetch;
+  console.log('web-reliability active resources:', process.getActiveResourcesInfo());
 });

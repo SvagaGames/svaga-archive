@@ -1,0 +1,945 @@
+{
+  "schemaVersion": 1,
+  "sourceCommit": "34624d232360de21568a9a15b36fd0f68ffa8407",
+  "scope": "Static /v1 route literal inventory, without HTTP verbs. Not proof of screen or runtime support; shared Web transport serves Web, Telegram, MAX.",
+  "sourcePaths": {
+    "android": "app/src/main/java/com/svaga/archive/Api.kt",
+    "windows": "desktop/src/main/kotlin/com/svaga/archive/desktop/Api.kt",
+    "web": "docs/app/js/api.js"
+  },
+  "routeLiterals": {
+    "android": [
+      "/v1/admin/challenges",
+      "/v1/admin/challenges/:id",
+      "/v1/admin/comments/:id",
+      "/v1/admin/games/:id",
+      "/v1/admin/games/:id/emulator",
+      "/v1/admin/games/:id/impact",
+      "/v1/admin/hidden-games",
+      "/v1/admin/hidden-games/:id",
+      "/v1/admin/mod-count",
+      "/v1/admin/mod-queue",
+      "/v1/admin/mod/:id/:id",
+      "/v1/admin/reports",
+      "/v1/admin/reports/:id",
+      "/v1/admin/user-games",
+      "/v1/admin/user-games/:id/keep",
+      "/v1/admin/user-games/:id/merge",
+      "/v1/admin/users",
+      "/v1/admin/users/:id",
+      "/v1/admin/users/:id/ban",
+      "/v1/admin/users/:id/grant",
+      "/v1/admin/users/:id/reset-code",
+      "/v1/admin/users/:id/role",
+      "/v1/admin/users/:id/unban",
+      "/v1/auth/device/approve",
+      "/v1/auth/device/poll",
+      "/v1/auth/device/start",
+      "/v1/auth/forgot",
+      "/v1/auth/handoff",
+      "/v1/auth/login",
+      "/v1/auth/logout",
+      "/v1/auth/oauth/exchange",
+      "/v1/auth/oauth/yandex/jwt",
+      "/v1/auth/providers",
+      "/v1/auth/refresh",
+      "/v1/auth/register",
+      "/v1/auth/reset",
+      "/v1/bingo",
+      "/v1/blocks/:id",
+      "/v1/catalog/browse",
+      "/v1/catalog/childhood",
+      "/v1/catalog/games",
+      "/v1/catalog/games/:id",
+      "/v1/catalog/games/:id/related",
+      "/v1/catalog/games/:id/series",
+      "/v1/catalog/games/:id/similar",
+      "/v1/catalog/games/:id/translation",
+      "/v1/catalog/platforms",
+      "/v1/catalog/search",
+      "/v1/challenges/season",
+      "/v1/comments",
+      "/v1/comments/:id",
+      "/v1/comments/:id/like",
+      "/v1/comments/:id/report",
+      "/v1/drops",
+      "/v1/events/:id",
+      "/v1/events/:id/leaderboard",
+      "/v1/events/:id/predictions/:id",
+      "/v1/events/:id/results/:id",
+      "/v1/events/:id/schedule",
+      "/v1/events/:id/users/:id",
+      "/v1/events/:id/visit",
+      "/v1/events/active",
+      "/v1/feed/friends",
+      "/v1/feedback",
+      "/v1/friends",
+      "/v1/friends/:id",
+      "/v1/friends/:id/accept",
+      "/v1/games",
+      "/v1/games/:id/collection",
+      "/v1/games/:id/comments",
+      "/v1/games/:id/emulator",
+      "/v1/games/:id/platforms",
+      "/v1/games/:id/ru-translations",
+      "/v1/games/:id/speedruns",
+      "/v1/games/:id/stats",
+      "/v1/games/:id/ttb",
+      "/v1/holiday",
+      "/v1/holiday/doors/:id",
+      "/v1/import/steam",
+      "/v1/leaderboard",
+      "/v1/levels",
+      "/v1/library",
+      "/v1/library/:id",
+      "/v1/lists",
+      "/v1/lists/:id",
+      "/v1/lists/:id/items/:id",
+      "/v1/lists/:id/like",
+      "/v1/lists/:id/order",
+      "/v1/lists/popular",
+      "/v1/max/info",
+      "/v1/me",
+      "/v1/me/account/security",
+      "/v1/me/achievements",
+      "/v1/me/activity",
+      "/v1/me/avatar",
+      "/v1/me/backlog-forecast",
+      "/v1/me/collection",
+      "/v1/me/collection/:id",
+      "/v1/me/comments",
+      "/v1/me/cosmetics",
+      "/v1/me/email/confirm",
+      "/v1/me/email/link/confirm",
+      "/v1/me/email/link/send-code",
+      "/v1/me/email/send-code",
+      "/v1/me/events",
+      "/v1/me/featured",
+      "/v1/me/identities",
+      "/v1/me/identities/:id",
+      "/v1/me/identities/:id/start",
+      "/v1/me/invite",
+      "/v1/me/invite/redeem",
+      "/v1/me/lists",
+      "/v1/me/password/change",
+      "/v1/me/password/set",
+      "/v1/me/platform-map",
+      "/v1/me/playtime",
+      "/v1/me/playtime/:id/total",
+      "/v1/me/ra",
+      "/v1/me/ra/import",
+      "/v1/me/recommendations",
+      "/v1/me/release-follows",
+      "/v1/me/release-follows/:id",
+      "/v1/me/sessions",
+      "/v1/me/sessions/:id",
+      "/v1/me/stats",
+      "/v1/me/web",
+      "/v1/me/web/new-link",
+      "/v1/me/year",
+      "/v1/messages",
+      "/v1/messages/:id",
+      "/v1/messages/:id/read",
+      "/v1/messages/item/:id",
+      "/v1/messages/item/:id/report",
+      "/v1/messages/read-all",
+      "/v1/news",
+      "/v1/news-comments/:id",
+      "/v1/news-comments/:id/like",
+      "/v1/news-comments/:id/report",
+      "/v1/news/:id",
+      "/v1/news/:id/comments",
+      "/v1/news/:id/like",
+      "/v1/notifications",
+      "/v1/notifications/count",
+      "/v1/notifications/read",
+      "/v1/onthisday",
+      "/v1/quests",
+      "/v1/quests/:id",
+      "/v1/quiz/leaderboard",
+      "/v1/quiz/today",
+      "/v1/quiz/today/guess",
+      "/v1/ru-translations/:id",
+      "/v1/season",
+      "/v1/season/top",
+      "/v1/stats/community",
+      "/v1/telegram/info",
+      "/v1/telegram/link-start",
+      "/v1/users",
+      "/v1/users/:id",
+      "/v1/users/:id/activity",
+      "/v1/users/:id/comments",
+      "/v1/users/:id/compat",
+      "/v1/users/:id/event-achievements",
+      "/v1/users/:id/friends",
+      "/v1/users/:id/lists",
+      "/v1/users/:id/platform-map",
+      "/v1/users/:id/profile",
+      "/v1/users/:id/ra"
+    ],
+    "windows": [
+      "/v1/admin/games/:id",
+      "/v1/admin/hidden-games",
+      "/v1/admin/hidden-games/:id",
+      "/v1/admin/mod-queue",
+      "/v1/admin/mod/:id/:id",
+      "/v1/admin/reports",
+      "/v1/admin/reports/:id",
+      "/v1/admin/user-games",
+      "/v1/admin/user-games/:id/keep",
+      "/v1/admin/user-games/:id/merge",
+      "/v1/admin/users",
+      "/v1/admin/users/:id/ban",
+      "/v1/admin/users/:id/role",
+      "/v1/admin/users/:id/unban",
+      "/v1/auth/device/poll",
+      "/v1/auth/device/start",
+      "/v1/auth/forgot",
+      "/v1/auth/login",
+      "/v1/auth/logout",
+      "/v1/auth/providers",
+      "/v1/auth/refresh",
+      "/v1/auth/register",
+      "/v1/auth/reset",
+      "/v1/bingo",
+      "/v1/catalog/browse",
+      "/v1/catalog/games",
+      "/v1/catalog/games/:id",
+      "/v1/catalog/games/:id/series",
+      "/v1/catalog/games/:id/similar",
+      "/v1/catalog/games/:id/translation",
+      "/v1/catalog/platforms",
+      "/v1/catalog/search",
+      "/v1/comments",
+      "/v1/comments/:id",
+      "/v1/comments/:id/like",
+      "/v1/events/:id",
+      "/v1/events/:id/predictions/:id",
+      "/v1/events/:id/visit",
+      "/v1/feed/friends",
+      "/v1/feedback",
+      "/v1/friends",
+      "/v1/friends/:id",
+      "/v1/friends/:id/accept",
+      "/v1/games/:id/collection",
+      "/v1/games/:id/comments",
+      "/v1/holiday",
+      "/v1/holiday/doors/:id",
+      "/v1/import/steam",
+      "/v1/library",
+      "/v1/library/:id",
+      "/v1/lists",
+      "/v1/lists/:id",
+      "/v1/lists/:id/items/:id",
+      "/v1/lists/:id/like",
+      "/v1/lists/popular",
+      "/v1/max/info",
+      "/v1/me",
+      "/v1/me/account/security",
+      "/v1/me/achievements",
+      "/v1/me/activity",
+      "/v1/me/avatar",
+      "/v1/me/collection",
+      "/v1/me/collection/:id",
+      "/v1/me/cosmetics",
+      "/v1/me/diary",
+      "/v1/me/email/confirm",
+      "/v1/me/email/link/confirm",
+      "/v1/me/email/link/send-code",
+      "/v1/me/email/send-code",
+      "/v1/me/events",
+      "/v1/me/identities",
+      "/v1/me/identities/:id",
+      "/v1/me/identities/:id/start",
+      "/v1/me/lists",
+      "/v1/me/password/change",
+      "/v1/me/password/set",
+      "/v1/me/platform-map",
+      "/v1/me/playtime",
+      "/v1/me/playtime/:id/total",
+      "/v1/me/ra",
+      "/v1/me/ra/games/:id",
+      "/v1/me/ra/import",
+      "/v1/me/sessions",
+      "/v1/me/sessions/:id",
+      "/v1/me/year",
+      "/v1/messages",
+      "/v1/messages/:id",
+      "/v1/messages/:id/read",
+      "/v1/messages/read-all",
+      "/v1/news",
+      "/v1/news-comments/:id",
+      "/v1/news/:id",
+      "/v1/news/:id/comments",
+      "/v1/news/:id/like",
+      "/v1/notifications",
+      "/v1/notifications/count",
+      "/v1/notifications/read",
+      "/v1/quests",
+      "/v1/quests/:id",
+      "/v1/quiz/leaderboard",
+      "/v1/quiz/today",
+      "/v1/quiz/today/guess",
+      "/v1/season",
+      "/v1/season/top",
+      "/v1/telegram/info",
+      "/v1/telegram/link-start",
+      "/v1/users",
+      "/v1/users/:id/friends",
+      "/v1/users/:id/profile"
+    ],
+    "web": [
+      "/v1/admin/feedback/:id",
+      "/v1/admin/feedback/:id/log",
+      "/v1/admin/games/:id",
+      "/v1/admin/hidden-games",
+      "/v1/admin/hidden-games/:id",
+      "/v1/admin/mod-queue",
+      "/v1/admin/mod/:id/:id",
+      "/v1/admin/pulse",
+      "/v1/admin/pulse/sections",
+      "/v1/admin/reports",
+      "/v1/admin/reports/:id",
+      "/v1/admin/user-games",
+      "/v1/admin/user-games/:id/keep",
+      "/v1/admin/user-games/:id/merge",
+      "/v1/admin/users",
+      "/v1/admin/users/:id/ban",
+      "/v1/admin/users/:id/role",
+      "/v1/admin/users/:id/unban",
+      "/v1/auth/device/approve",
+      "/v1/auth/device/poll",
+      "/v1/auth/device/start",
+      "/v1/auth/forgot",
+      "/v1/auth/login",
+      "/v1/auth/logout",
+      "/v1/auth/max",
+      "/v1/auth/providers",
+      "/v1/auth/refresh",
+      "/v1/auth/register",
+      "/v1/auth/reset",
+      "/v1/auth/telegram",
+      "/v1/bingo",
+      "/v1/catalog/browse",
+      "/v1/catalog/games",
+      "/v1/catalog/games/:id",
+      "/v1/catalog/games/:id/series",
+      "/v1/catalog/games/:id/similar",
+      "/v1/catalog/games/:id/translation",
+      "/v1/catalog/platforms",
+      "/v1/catalog/search",
+      "/v1/comments",
+      "/v1/comments/:id",
+      "/v1/comments/:id/like",
+      "/v1/events/:id",
+      "/v1/events/:id/predictions/:id",
+      "/v1/events/:id/results/:id",
+      "/v1/events/:id/visit",
+      "/v1/feed/friends",
+      "/v1/feedback",
+      "/v1/friends",
+      "/v1/friends/:id",
+      "/v1/friends/:id/accept",
+      "/v1/games/:id/collection",
+      "/v1/games/:id/comments",
+      "/v1/holiday",
+      "/v1/holiday/doors/:id",
+      "/v1/import",
+      "/v1/import/steam",
+      "/v1/library",
+      "/v1/library/:id",
+      "/v1/lists",
+      "/v1/lists/:id",
+      "/v1/lists/:id/items/:id",
+      "/v1/lists/:id/like",
+      "/v1/lists/popular",
+      "/v1/max/info",
+      "/v1/max/link",
+      "/v1/max/me",
+      "/v1/me",
+      "/v1/me/account/security",
+      "/v1/me/achievements",
+      "/v1/me/activity",
+      "/v1/me/avatar",
+      "/v1/me/collection",
+      "/v1/me/collection/:id",
+      "/v1/me/cosmetics",
+      "/v1/me/diary",
+      "/v1/me/email/confirm",
+      "/v1/me/email/link/confirm",
+      "/v1/me/email/link/send-code",
+      "/v1/me/email/send-code",
+      "/v1/me/events",
+      "/v1/me/identities",
+      "/v1/me/identities/:id",
+      "/v1/me/identities/:id/start",
+      "/v1/me/password/change",
+      "/v1/me/password/set",
+      "/v1/me/platform-map",
+      "/v1/me/playtime",
+      "/v1/me/playtime/:id/total",
+      "/v1/me/ra",
+      "/v1/me/ra/games/:id",
+      "/v1/me/ra/import",
+      "/v1/me/sessions",
+      "/v1/me/year",
+      "/v1/messages",
+      "/v1/messages/:id",
+      "/v1/messages/:id/read",
+      "/v1/messages/read-all",
+      "/v1/news",
+      "/v1/news-comments/:id",
+      "/v1/news/:id",
+      "/v1/news/:id/comments",
+      "/v1/news/:id/like",
+      "/v1/notifications",
+      "/v1/notifications/count",
+      "/v1/notifications/read",
+      "/v1/quests",
+      "/v1/quests/:id",
+      "/v1/quiz/leaderboard",
+      "/v1/quiz/today",
+      "/v1/quiz/today/guess",
+      "/v1/season",
+      "/v1/season/top",
+      "/v1/telegram/info",
+      "/v1/telegram/link",
+      "/v1/telegram/link-start",
+      "/v1/telegram/me",
+      "/v1/telegram/notify",
+      "/v1/users",
+      "/v1/users/:id/friends",
+      "/v1/users/:id/profile"
+    ]
+  },
+  "review": [
+    {
+      "area": "Безопасность",
+      "name": "Список и отзыв сессий",
+      "route": "/v1/me/sessions",
+      "priority": "P0",
+      "note": "Доступен в коде; проверка реальных устройств и legacy входа.",
+      "transport": {
+        "android": true,
+        "windows": true,
+        "web": true
+      }
+    },
+    {
+      "area": "Безопасность",
+      "name": "Блокировка пользователей",
+      "route": "/v1/blocks/:id",
+      "priority": "P1",
+      "note": "Добавить безопасный контроль в Windows и Web.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Безопасность",
+      "name": "Жалоба на личное сообщение",
+      "route": "/v1/messages/item/:id/report",
+      "priority": "P1",
+      "note": "Общий сценарий отправки и обратной связи.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Безопасность",
+      "name": "Скрытие личного сообщения",
+      "route": "/v1/messages/item/:id",
+      "priority": "P1",
+      "note": "Не путать локальное скрытие с удалением у собеседника.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Безопасность",
+      "name": "Жалоба на комментарий игры",
+      "route": "/v1/comments/:id/report",
+      "priority": "P1",
+      "note": "Проверить права и ошибки.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Безопасность",
+      "name": "Жалоба на комментарий новости",
+      "route": "/v1/news-comments/:id/report",
+      "priority": "P1",
+      "note": "Проверить права и ошибки.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Каталог",
+      "name": "Игровые релизы: подписки",
+      "route": "/v1/me/release-follows",
+      "priority": "P1",
+      "note": "Сначала календарь и подписки Windows/Web.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Каталог",
+      "name": "В этот день",
+      "route": "/v1/onthisday",
+      "priority": "P1",
+      "note": "Общая карточка и переход к игре.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Каталог",
+      "name": "Рекомендации",
+      "route": "/v1/me/recommendations",
+      "priority": "P1",
+      "note": "Пустые результаты, пагинация если API поддерживает.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Каталог",
+      "name": "Похожие по связям игры",
+      "route": "/v1/catalog/games/:id/related",
+      "priority": "P2",
+      "note": "Отдельно от similar.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Каталог",
+      "name": "Игры детства",
+      "route": "/v1/catalog/childhood",
+      "priority": "P2",
+      "note": "Сверить UI и фильтры.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Каталог",
+      "name": "Скоростные прохождения",
+      "route": "/v1/games/:id/speedruns",
+      "priority": "P2",
+      "note": "Чтение и ссылки.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Каталог",
+      "name": "Время прохождения",
+      "route": "/v1/games/:id/ttb",
+      "priority": "P2",
+      "note": "Показать источник и отсутствие данных.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Каталог",
+      "name": "Статистика игры",
+      "route": "/v1/games/:id/stats",
+      "priority": "P2",
+      "note": "Сверить query-параметры.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Каталог",
+      "name": "Платформы игры (отдельный маршрут)",
+      "route": "/v1/games/:id/platforms",
+      "priority": "P2",
+      "note": "Сверить альтернативное получение из карточки.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Коллекции",
+      "name": "Физическая коллекция",
+      "route": "/v1/me/collection",
+      "priority": "P2",
+      "note": "Проверить CRUD, варианты платформ и сохранение.",
+      "transport": {
+        "android": true,
+        "windows": true,
+        "web": true
+      }
+    },
+    {
+      "area": "Коллекции",
+      "name": "Ручной порядок списка",
+      "route": "/v1/lists/:id/order",
+      "priority": "P2",
+      "note": "Добавить reorder, не терять порядок при ошибке.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Коллекции",
+      "name": "Публичные списки игрока",
+      "route": "/v1/users/:id/lists",
+      "priority": "P2",
+      "note": "Права видимости.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Сообщество",
+      "name": "Приглашения",
+      "route": "/v1/me/invite",
+      "priority": "P2",
+      "note": "Получение и активация приглашения.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Сообщество",
+      "name": "Совместимость игроков",
+      "route": "/v1/users/:id/compat",
+      "priority": "P2",
+      "note": "Сверить приватность.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Сообщество",
+      "name": "Комментарии игрока",
+      "route": "/v1/users/:id/comments",
+      "priority": "P2",
+      "note": "Фильтрация и пагинация.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Сообщество",
+      "name": "Лайки комментариев новостей",
+      "route": "/v1/news-comments/:id/like",
+      "priority": "P2",
+      "note": "Отдельно от лайка новости.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Прогресс",
+      "name": "Общий рейтинг",
+      "route": "/v1/leaderboard",
+      "priority": "P2",
+      "note": "Не путать с сезонным и quiz-рейтингом.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Прогресс",
+      "name": "Прогноз бэклога",
+      "route": "/v1/me/backlog-forecast",
+      "priority": "P2",
+      "note": "Пустая библиотека и неполные данные.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Прогресс",
+      "name": "Выбранные достижения",
+      "route": "/v1/me/featured",
+      "priority": "P2",
+      "note": "Проверить настройки профиля.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Прогресс",
+      "name": "Сезонные испытания",
+      "route": "/v1/challenges/season",
+      "priority": "P2",
+      "note": "Сохранение истории, не сбрасывать прогресс.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Прогресс",
+      "name": "Ежемесячные награды",
+      "route": "/v1/drops",
+      "priority": "P2",
+      "note": "Сверить правила и способы показа.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Прогресс",
+      "name": "Дневник (отдельный API)",
+      "route": "/v1/me/diary",
+      "priority": "P2",
+      "note": "Android может использовать локальный расчёт; проверить семантику.",
+      "transport": {
+        "android": false,
+        "windows": true,
+        "web": true
+      }
+    },
+    {
+      "area": "Прогресс",
+      "name": "Год в играх",
+      "route": "/v1/me/year",
+      "priority": "P2",
+      "note": "Сверить год и часовой пояс.",
+      "transport": {
+        "android": true,
+        "windows": true,
+        "web": true
+      }
+    },
+    {
+      "area": "События",
+      "name": "Активное событие",
+      "route": "/v1/events/active",
+      "priority": "P2",
+      "note": "Проверить альтернативную загрузку через quests.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "События",
+      "name": "Рейтинг события",
+      "route": "/v1/events/:id/leaderboard",
+      "priority": "P2",
+      "note": "Не путать с сезонным рейтингом.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "События",
+      "name": "Профиль участника события",
+      "route": "/v1/events/:id/users/:id",
+      "priority": "P2",
+      "note": "Сверить видимость.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Интеграции",
+      "name": "RA: импорт прогресса",
+      "route": "/v1/me/ra/import",
+      "priority": "P2",
+      "note": "Сверить дубли и ошибки.",
+      "transport": {
+        "android": true,
+        "windows": true,
+        "web": true
+      }
+    },
+    {
+      "area": "Интеграции",
+      "name": "RA: подробности игры",
+      "route": "/v1/me/ra/games/:id",
+      "priority": "P2",
+      "note": "Проверить Android альтернативный API.",
+      "transport": {
+        "android": false,
+        "windows": true,
+        "web": true
+      }
+    },
+    {
+      "area": "Интеграции",
+      "name": "Запуск эмулятора",
+      "route": "/v1/games/:id/emulator",
+      "priority": "P3",
+      "note": "Нативный Android; отдельное решение для других ОС.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Creator",
+      "name": "Управление сезонными испытаниями",
+      "route": "/v1/admin/challenges",
+      "priority": "P3",
+      "note": "Только creator; серверная проверка прав.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Creator",
+      "name": "Расписание события",
+      "route": "/v1/events/:id/schedule",
+      "priority": "P3",
+      "note": "Только уполномоченный администратор.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Creator",
+      "name": "Результаты события",
+      "route": "/v1/events/:id/results/:id",
+      "priority": "P3",
+      "note": "Проверка прав и изменения результата.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": true
+      }
+    },
+    {
+      "area": "Creator",
+      "name": "Код сброса пароля",
+      "route": "/v1/admin/users/:id/reset-code",
+      "priority": "P3",
+      "note": "Не показывать секреты без необходимости.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Creator",
+      "name": "Выдача достижений",
+      "route": "/v1/admin/users/:id/grant",
+      "priority": "P3",
+      "note": "Проверка прав и повторов.",
+      "transport": {
+        "android": true,
+        "windows": false,
+        "web": false
+      }
+    },
+    {
+      "area": "Creator",
+      "name": "Панель обратной связи",
+      "route": "/v1/admin/feedback/:id",
+      "priority": "P3",
+      "note": "Проверить Android/Windows альтернативные отчёты.",
+      "transport": {
+        "android": false,
+        "windows": false,
+        "web": true
+      }
+    },
+    {
+      "area": "Creator",
+      "name": "Пульс разделов",
+      "route": "/v1/admin/pulse/sections",
+      "priority": "P3",
+      "note": "Проверить назначение и доступ.",
+      "transport": {
+        "android": false,
+        "windows": false,
+        "web": true
+      }
+    },
+    {
+      "area": "Оболочки",
+      "name": "Telegram автоматический вход",
+      "route": "/v1/auth/telegram",
+      "priority": "S",
+      "note": "Специфично Telegram, не требовать у Windows.",
+      "transport": {
+        "android": false,
+        "windows": false,
+        "web": true
+      }
+    },
+    {
+      "area": "Оболочки",
+      "name": "MAX автоматический вход",
+      "route": "/v1/auth/max",
+      "priority": "S",
+      "note": "Специфично MAX, не требовать у Windows.",
+      "transport": {
+        "android": false,
+        "windows": false,
+        "web": true
+      }
+    }
+  ]
+}

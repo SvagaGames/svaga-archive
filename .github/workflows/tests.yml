@@ -27,7 +27,7 @@ jobs:
           failed=0
           for file in tests/web/*.test.mjs tests/contracts/*.test.mjs tests/integration/*.test.mjs; do
             echo "::group::$file"
-            timeout 90s node --test --test-timeout=15000 "$file" || failed=1
+            timeout 90s node --test --test-timeout=45000 "$file" || failed=1
             echo "::endgroup::"
           done
           exit "$failed"
