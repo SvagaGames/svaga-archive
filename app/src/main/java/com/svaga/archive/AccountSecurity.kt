@@ -140,7 +140,7 @@ fun AccountSecurityCard(vm: AppViewModel) {
                     SecurityField("DELETE", confirmation, { confirmation = it }, !busy)
                     Button(onClick = { run {
                         vm.api.deleteAccount(current)
-                        reset(); vm.forgetLocal()
+                        reset(); vm.forgetLocal(deleted = true)
                     } }, enabled = !busy && confirmation == "DELETE" && (!st.hasPassword || current.isNotEmpty()),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
                         Text(accountText("Удалить навсегда", "Delete permanently"))

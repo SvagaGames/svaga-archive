@@ -270,7 +270,7 @@ class Extras(private val vm: AppViewModel) {
             api.deleteAccount()
             deleting = false
             reset()
-            vm.forgetLocal()
+            vm.forgetLocal(deleted = true)
         }
     }
 

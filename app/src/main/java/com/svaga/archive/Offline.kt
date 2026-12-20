@@ -17,12 +17,61 @@ data class PendingEdit(
 )
 
 /** Small on-device cache: library, games seen recently and the queue of changes waiting to be synchronised. */
+internal fun accountCacheSuffix(id: String): String = java.security.MessageDigest.getInstance("SHA-256")
+    .digest(id.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+
 class OfflineStore(
-    context: Context,
+    private val context: Context,
     /** Injectable only to make storage failures deterministic in tests. */
-    private val gamesFile: File = File(context.filesDir, "offline_games.json"),
+    gamesFile: File = File(context.filesDir, "offline_games.json"),
+    initialAccount: String? = null,
 ) {
-    private val prefs = context.getSharedPreferences("svaga_offline", Context.MODE_PRIVATE)
+    private val legacyGamesFile = gamesFile
+    // null is the legacy/test store; empty string is detached.
+    private var account = initialAccount
+    private var prefs = preferences(account)
+    private var gamesFile = gamesPath(account)
+    private fun preferences(id: String?) = context.getSharedPreferences(
+        if (id == null) "svaga_offline" else "svaga_offline_" + accountCacheSuffix(id), Context.MODE_PRIVATE)
+    private fun gamesPath(id: String?) = if (id == null) legacyGamesFile
+        else File(context.filesDir, "offline_games_" + accountCacheSuffix(id) + ".json")
+
+    init { if (!initialAccount.isNullOrBlank()) migrateLegacy(initialAccount) }
+
+    // Only a known signed-in upgrade owner may claim an old unscoped record.
+    private fun migrateLegacy(id: String) {
+        val legacy = preferences(null)
+        val owner = legacy.getString("migration_owner", null)
+        if (owner != null && owner != id) return
+        if (prefs.getBoolean("legacy_import_done", false)) return
+        val keys = listOf("library", "library_revisions", "games", "playtime", "playtime_total", "pending", "pending_hours")
+        if (!keys.any { legacy.contains(it) } && !legacyGamesFile.isFile) return
+        requireCommit(legacy.edit().putString("migration_owner", id))
+        val editor = prefs.edit()
+        keys.filterNot { prefs.contains(it) }.forEach { key ->
+            when (val value = legacy.all[key]) {
+                is String -> editor.putString(key, value)
+                is Long -> editor.putLong(key, value)
+            }
+        }
+        if (legacyGamesFile.isFile && !gamesFile.exists()) {
+            val tmp = File(gamesFile.parentFile, gamesFile.name + ".migration")
+            legacyGamesFile.copyTo(tmp, overwrite = true)
+            Files.move(tmp.toPath(), gamesFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+        requireCommit(editor.putBoolean("legacy_import_done", true))
+        requireCommit(legacy.edit().apply { keys.forEach { remove(it) } })
+        runCatching { legacyGamesFile.delete() }
+    }
+
+    @Synchronized
+    internal fun bindAccount(id: String) {
+        generation++
+        account = id
+        prefs = preferences(id)
+        gamesFile = gamesPath(id)
+    }
+    internal fun ownsAccount(id: String): Boolean = account == id && id.isNotBlank()
     @Volatile internal var generation: Long = 0
         private set
 
@@ -162,7 +211,7 @@ class OfflineStore(
     fun setPendingHours(map: Map<Int, Double>) {
         val o = JSONObject()
         map.forEach { (k, v) -> o.put(k.toString(), v) }
-        prefs.edit().putString("pending_hours", o.toString()).apply()
+        requireCommit(prefs.edit().putString("pending_hours", o.toString()))
     }
 
     fun pending(): List<PendingEdit> = try {
@@ -204,7 +253,7 @@ class OfflineStore(
     @Synchronized
     fun clear() {
         generation++
-        prefs.edit().clear().apply()
+        requireCommit(prefs.edit().clear())
         runCatching { gamesFile.delete() }
     }
 }

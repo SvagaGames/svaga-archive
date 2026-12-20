@@ -486,8 +486,47 @@ fun formatDate(iso: String?): String {
 
 class ApiException(val code: String, val http: Int, val body: JSONObject = JSONObject()) : Exception(code)
 
+internal data class SessionSnapshot(val identity: String?, val userId: String, val access: String?, val refresh: String?)
+
 class TokenStore(context: Context) {
     private val prefs = context.getSharedPreferences("svaga_session", Context.MODE_PRIVATE)
+    companion object {
+        private val stateLock = Any()
+        internal val refreshLock = Any()
+    }
+    internal fun snapshot(): SessionSnapshot = synchronized(stateLock) {
+        val access = prefs.getString("access", null)
+        val id = prefs.getString("userId", "").orEmpty()
+        SessionSnapshot(if (access == null) null else prefs.getString("session_identity", null) ?: "legacy:$id",
+            id, access, prefs.getString("refresh", null))
+    }
+    internal fun sameSession(expected: SessionSnapshot): Boolean = snapshot().let {
+        it.identity == expected.identity && it.userId == expected.userId
+    }
+    internal fun replaceSession(o: JSONObject, expected: SessionSnapshot) = synchronized(stateLock) {
+        if (!sameSession(expected)) throw ApiException("session_changed", 0)
+        val user = o.optJSONObject("user") ?: throw ApiException("invalid_response", 0)
+        val access = o.str("accessToken").orEmpty()
+        val refresh = o.str("refreshToken").orEmpty()
+        val id = user.str("id").orEmpty()
+        if (access.isBlank() || refresh.isBlank() || id.isBlank()) throw ApiException("invalid_response", 0)
+        if (!prefs.edit().remove("createdAt").remove("avatarVersion").remove("game").remove("at").remove("name")
+                .putString("access", access).putString("refresh", refresh).putString("userId", id)
+                .putString("session_identity", java.util.UUID.randomUUID().toString())
+                .putString("email", user.optString("email")).putString("displayName", user.str("displayName").orEmpty())
+                .putString("role", user.optString("role", "user")).commit()) throw java.io.IOException("Cannot save session")
+    }
+    internal fun rotate(expected: SessionSnapshot, o: JSONObject) = synchronized(stateLock) {
+        if (!sameSession(expected) || snapshot().refresh != expected.refresh) throw ApiException("session_changed", 0)
+        val access = o.str("accessToken").orEmpty()
+        val refresh = o.str("refreshToken").orEmpty()
+        if (access.isBlank() || refresh.isBlank()) throw ApiException("invalid_response", 0)
+        if (!prefs.edit().putString("access", access).putString("refresh", refresh).commit())
+            throw java.io.IOException("Cannot rotate session")
+    }
+    internal fun clearIfCurrent(expected: SessionSnapshot): Boolean = synchronized(stateLock) {
+        if (!sameSession(expected)) false else { clear(); true }
+    }
 
     var access: String?
         get() = prefs.getString("access", null)
@@ -526,7 +565,7 @@ class TokenStore(context: Context) {
         get() = prefs.getString("role", "user") ?: "user"
         set(value) { prefs.edit().putString("role", value).apply() }
 
-    fun clear() {
+    fun clear() = synchronized(stateLock) {
         prefs.edit().clear().apply()
     }
 }
@@ -650,7 +689,7 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
         }
         .build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
-    private val refreshLock = Any()
+    private val refreshLock = TokenStore.refreshLock
 
     private fun execute(
         method: String,
@@ -658,9 +697,10 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
         body: JSONObject?,
         auth: Boolean,
         raw: ByteArray? = null,
+        accessToken: String? = null,
     ): JSONObject {
         val builder = Request.Builder().url(BASE_URL + path).header("X-Client", "svaga-archive-android/${BuildConfig.VERSION_NAME}")
-        if (auth) store.access?.let { builder.header("Authorization", "Bearer $it") }
+        if (auth) accessToken?.let { builder.header("Authorization", "Bearer $it") }
         when (method) {
             "GET" -> builder.get()
             "DELETE" -> if (body != null) builder.delete(body.toString().toRequestBody(jsonType)) else builder.delete()
@@ -673,8 +713,11 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
         http.newCall(builder.build()).execute().use { resp ->
             val text = resp.body?.string().orEmpty()
             val obj = try {
+                if (text.isBlank() && resp.isSuccessful && resp.code !in listOf(204, 205))
+                    throw ApiException("invalid_response", 0)
                 JSONObject(if (text.isBlank()) "{}" else text)
             } catch (e: Exception) {
+                if (resp.isSuccessful) throw ApiException("invalid_response", 0)
                 JSONObject()
             }
             if (!resp.isSuccessful) {
@@ -684,48 +727,53 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
         }
     }
 
-    private fun saveSession(o: JSONObject) {
-        store.access = o.getString("accessToken")
-        store.refresh = o.getString("refreshToken")
-        val user = o.getJSONObject("user")
-        store.email = user.optString("email")
-        store.displayName = user.str("displayName") ?: ""
-        store.userId = user.optString("id")
-        store.role = user.optString("role", "user")
+    private fun saveSession(o: JSONObject, expected: SessionSnapshot) = store.replaceSession(o, expected)
+
+    private fun assertSession(expected: SessionSnapshot) {
+        if (!store.sameSession(expected)) throw ApiException("session_changed", 0)
     }
 
-    /**
-     * Only one refresh runs at a time (the refresh token is single-use). Returns false only when the server
-     * definitively rejected the refresh token; network errors and 5xx/429 are thrown, so the session survives them.
-     */
-    private fun refreshTokens(usedAccess: String?): Boolean {
-        synchronized(refreshLock) {
-            val current = store.access
-            if (current != null && current != usedAccess) return true // someone has just refreshed
-            val rt = store.refresh ?: return false
-            try {
-                val o = execute("POST", "/v1/auth/refresh", JSONObject().put("refreshToken", rt), false)
-                store.access = o.getString("accessToken")
-                store.refresh = o.getString("refreshToken")
-                return true
-            } catch (e: ApiException) {
-                if (e.http == 401 || e.http == 403) return false else throw e
-            }
+    private fun refreshTokens(used: SessionSnapshot): Boolean = synchronized(refreshLock) {
+        assertSession(used)
+        val current = store.snapshot()
+        if (current.access != null && current.access != used.access) return@synchronized true
+        val rt = current.refresh
+        if (rt == null) {
+            store.clearIfCurrent(current)
+            return@synchronized false
+        }
+        try {
+            val o = execute("POST", "/v1/auth/refresh", JSONObject().put("refreshToken", rt), false)
+            store.rotate(current, o)
+            true
+        } catch (e: ApiException) {
+            assertSession(used)
+            if (e.http == 401 || e.http == 403) {
+                store.clearIfCurrent(current)
+                false
+            } else throw e
         }
     }
 
     private fun call(method: String, path: String, body: JSONObject? = null, raw: ByteArray? = null): JSONObject {
-        val used = store.access
-        // a guest (no account) can only read: anything that changes data needs an account
-        if (used == null && method != "GET") throw ApiException("account_required", 401)
+        val used = store.snapshot()
+        if (used.access == null && method != "GET") throw ApiException("account_required", 401)
         try {
-            return execute(method, path, body, true, raw)
+            val result = execute(method, path, body, true, raw, used.access)
+            assertSession(used)
+            return result
         } catch (e: ApiException) {
-            if (e.http == 401) {
-                if (refreshTokens(used)) return execute(method, path, body, true, raw)
-                store.clear()
+            assertSession(used)
+            if (e.http == 401 && used.access != null) {
+                if (refreshTokens(used)) {
+                    val retry = store.snapshot()
+                    if (retry.identity != used.identity || retry.userId != used.userId) throw ApiException("session_changed", 0)
+                    val result = execute(method, path, body, true, raw, retry.access)
+                    assertSession(used)
+                    return result
+                }
             } else if (e.http == 403 && e.code == "banned") {
-                store.clear()
+                store.clearIfCurrent(used)
             }
             throw e
         }
@@ -738,13 +786,15 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
     // ---- auth ----
     suspend fun login(email: String, password: String) = io {
         val body = JSONObject().put("email", email).put("password", password)
-        saveSession(execute("POST", "/v1/auth/login", body, false))
+        val expected = store.snapshot()
+        saveSession(execute("POST", "/v1/auth/login", body, false), expected)
     }
 
     suspend fun register(email: String, password: String, name: String) = io {
         val body = JSONObject().put("email", email).put("password", password)
         if (name.isNotBlank()) body.put("displayName", name)
-        saveSession(execute("POST", "/v1/auth/register", body, false))
+        val expected = store.snapshot()
+        saveSession(execute("POST", "/v1/auth/register", body, false), expected)
     }
 
     // ---- Svaga ID (Google / Yandex / VK through the system browser) ----
@@ -779,7 +829,8 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
         val body = JSONObject().put("code", code)
         store.oauthVerifier?.let { body.put("verifier", it) }
         try {
-            saveSession(execute("POST", "/v1/auth/oauth/exchange", body, false))
+            val expected = store.snapshot()
+            saveSession(execute("POST", "/v1/auth/oauth/exchange", body, false), expected)
         } finally {
             store.oauthVerifier = null
         }
@@ -824,9 +875,10 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
 
     /** "pending", "expired" or "ok" (then the session is saved). */
     suspend fun devicePoll(pollToken: String): String = io {
+        val expected = store.snapshot()
         val o = execute("POST", "/v1/auth/device/poll", JSONObject().put("pollToken", pollToken), false)
         val st = o.optString("status", "pending")
-        if (st == "ok") saveSession(o)
+        if (st == "ok") saveSession(o, expected)
         st
     }
 
@@ -872,14 +924,16 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
     }
 
     suspend fun logout() = io {
-        try {
-            store.refresh?.let {
-                execute("POST", "/v1/auth/logout", JSONObject().put("refreshToken", it), false)
+        val expected = store.snapshot()
+        synchronized(refreshLock) {
+            if (store.sameSession(expected)) {
+                try {
+                    store.refresh?.let { execute("POST", "/v1/auth/logout", JSONObject().put("refreshToken", it), false) }
+                } catch (_: Exception) { /* local logout anyway */ }
+                store.clearIfCurrent(expected)
             }
-        } catch (e: Exception) {
-            // ignore: local logout still happens
         }
-        store.clear()
+        Unit
     }
 
     // ---- catalog ----

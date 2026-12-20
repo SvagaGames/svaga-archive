@@ -98,7 +98,8 @@ internal class LibrarySyncRepository(
                 isOffline = true
                 break
             } catch (error: ApiException) {
-                if (error.http == 401 || error.http >= 500 || error.http == 429) break
+                checkGeneration(generation)
+                if (error.http == 0 || error.http == 401 || (error.http == 403 && error.code == "banned") || error.http >= 500 || error.http == 429) break
                 hours.remove(gameId) // the server rejected this value permanently
             }
         }
@@ -157,7 +158,7 @@ internal class LibrarySyncRepository(
                         blockedByError = error
                         stopReplay = true
                     }
-                    error.http == 401 || (error.http == 403 && error.code == "banned") -> {
+                    error.http == 0 || error.http == 401 || (error.http == 403 && error.code == "banned") -> {
                         blockedByError = error
                         stopReplay = true
                     }
