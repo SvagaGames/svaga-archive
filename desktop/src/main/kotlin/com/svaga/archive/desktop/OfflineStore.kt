@@ -16,6 +16,7 @@ data class PendingLibraryChange(
     val fields: JSONObject = JSONObject(),
     val hours: Double? = null,
     val at: Long = System.currentTimeMillis(),
+    val baseRevision: String? = null,
 )
 
 data class DesktopOfflineSnapshot(
@@ -97,6 +98,44 @@ class OfflineStore(
     @Synchronized
     fun pending(): List<PendingLibraryChange> = read().optJSONArray("pending").objects().mapNotNull { parsePending(it) }
 
+    // Server revisions are separate from the optimistic library snapshot.
+    @Synchronized
+    fun rememberRevisions(items: List<LibraryItem>) {
+        val root = read()
+        val revisions = JSONObject()
+        items.forEach { revisions.put(it.gameId.toString(), it.revision ?: throw ApiException("invalid_response", 0)) }
+        root.put("revisions", revisions)
+        write(root)
+    }
+
+    private fun baseRevision(root: JSONObject, gameId: Int, list: List<PendingLibraryChange>): String? {
+        val existing = list.firstOrNull { it.gameId == gameId && it.kind != "hours" }
+        if (existing != null) return existing.baseRevision
+        return root.optJSONObject("revisions")?.optString(gameId.toString(), "missing")
+    }
+
+    @Synchronized
+    fun resolveConflict(id: String, server: LibraryItem?, keepLocal: Boolean): Boolean {
+        val root = read()
+        val list = root.optJSONArray("pending").objects().mapNotNull { parsePending(it) }.toMutableList()
+        val index = list.indexOfFirst { it.id == id }
+        if (index < 0) return false
+        val edit = list[index]
+        if (edit.baseRevision == null || (server != null && (server.gameId != edit.gameId || !validLibraryRevision(server.revision)))) return false
+        val library = root.optJSONArray("library").objects().map(::parseLibrary).associateBy { it.gameId }.toMutableMap()
+        if (server == null) library.remove(edit.gameId) else library[edit.gameId] = server
+        root.put("library", JSONArray(library.values.map(::libraryJson)))
+        root.put("snapshotSaved", true)
+        val revisions = root.optJSONObject("revisions") ?: JSONObject()
+        if (server == null) revisions.remove(edit.gameId.toString()) else revisions.put(edit.gameId.toString(), server.revision)
+        root.put("revisions", revisions)
+        if (keepLocal) list[index] = edit.copy(id = UUID.randomUUID().toString(), baseRevision = server?.revision ?: "missing")
+        else list.removeAt(index)
+        root.put("pending", JSONArray(list.map(::pendingJson)))
+        write(root)
+        return true
+    }
+
     @Synchronized
     fun enqueueUpdate(gameId: Int, fields: JSONObject): PendingLibraryChange {
         val root = read()
@@ -106,10 +145,10 @@ class OfflineStore(
             val previous = list[previousIndex]
             val body = JSONObject(previous.fields.toString())
             fields.keys().forEach { body.put(it, fields.get(it)) }
-            PendingLibraryChange(UUID.randomUUID().toString(), "update", gameId, body, at = System.currentTimeMillis())
+            PendingLibraryChange(UUID.randomUUID().toString(), "update", gameId, body, at = System.currentTimeMillis(), baseRevision = previous.baseRevision)
                 .also { list[previousIndex] = it }
         } else {
-            PendingLibraryChange(UUID.randomUUID().toString(), "update", gameId, JSONObject(fields.toString()))
+            PendingLibraryChange(UUID.randomUUID().toString(), "update", gameId, JSONObject(fields.toString()), baseRevision = baseRevision(root, gameId, list))
                 .also(list::add)
         }
         root.put("pending", JSONArray(list.map(::pendingJson)))
@@ -120,9 +159,9 @@ class OfflineStore(
     @Synchronized
     fun enqueueRemove(gameId: Int): PendingLibraryChange {
         val root = read()
-        val list = root.optJSONArray("pending").objects().mapNotNull { parsePending(it) }
-            .filter { it.gameId != gameId || it.kind == "hours" }.toMutableList()
-        val item = PendingLibraryChange(UUID.randomUUID().toString(), "remove", gameId)
+        val previous = root.optJSONArray("pending").objects().mapNotNull { parsePending(it) }
+        val list = previous.filter { it.gameId != gameId || it.kind == "hours" }.toMutableList()
+        val item = PendingLibraryChange(UUID.randomUUID().toString(), "remove", gameId, baseRevision = baseRevision(root, gameId, previous))
         list.add(item)
         root.put("pending", JSONArray(list.map(::pendingJson)))
         write(root)
@@ -142,10 +181,17 @@ class OfflineStore(
     }
 
     @Synchronized
-    fun acknowledge(id: String) {
+    fun acknowledge(id: String, server: LibraryItem? = null) {
         val root = read()
-        val left = root.optJSONArray("pending").objects().mapNotNull { parsePending(it) }.filterNot { it.id == id }
-        root.put("pending", JSONArray(left.map(::pendingJson)))
+        val pending = root.optJSONArray("pending").objects().mapNotNull { parsePending(it) }
+        val edit = pending.firstOrNull { it.id == id } ?: return
+        val revisions = root.optJSONObject("revisions")
+        if (revisions != null && edit.kind != "hours") {
+            if (edit.kind == "remove") revisions.remove(edit.gameId.toString())
+            else if (validLibraryRevision(server?.revision)) revisions.put(edit.gameId.toString(), server?.revision)
+            else revisions.remove(edit.gameId.toString())
+        }
+        root.put("pending", JSONArray(pending.filterNot { it.id == id }.map(::pendingJson)))
         write(root)
     }
 
@@ -160,12 +206,13 @@ class OfflineStore(
             JSONObject((o.optJSONObject("fields") ?: JSONObject()).toString()),
             if (o.has("hours") && !o.isNull("hours")) o.optDouble("hours") else null,
             o.optLong("at", System.currentTimeMillis()),
+            o.nullString("baseRevision"),
         )
     }.getOrNull()
 
     private fun pendingJson(p: PendingLibraryChange) = JSONObject()
         .put("id", p.id).put("kind", p.kind).put("gameId", p.gameId)
-        .put("fields", p.fields).put("hours", p.hours ?: JSONObject.NULL).put("at", p.at)
+        .put("fields", p.fields).put("hours", p.hours ?: JSONObject.NULL).put("at", p.at).put("baseRevision", p.baseRevision ?: JSONObject.NULL)
 
     private fun libraryJson(i: LibraryItem) = JSONObject()
         .put("gameId", i.gameId).put("status", i.status ?: JSONObject.NULL)

@@ -76,6 +76,8 @@ class AppState {
         private set
     var pendingSyncCount by mutableStateOf(0)
         private set
+    var libraryConflict by mutableStateOf<DesktopLibraryConflict?>(null)
+        private set
 
     // navigation: a main section plus a stack of opened games
     var section by mutableStateOf<Screen>(Screen.Library)
@@ -160,6 +162,7 @@ class AppState {
         playtime.clear()
         libraryLoaded = false
         pendingSyncCount = 0
+        libraryConflict = null
         stack.clear()
     }
 
@@ -196,9 +199,12 @@ class AppState {
                 playtime.putAll(result.playtime)
                 pendingSyncCount = result.pendingCount
                 libraryLoaded = true
-                syncError = null
-                syncedAt = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+                libraryConflict = result.conflict
+                syncError = result.error?.let { errorText(it) }
+                if (result.error == null && result.pendingCount == 0)
+                    syncedAt = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
             } catch (e: Exception) {
+                libraryConflict = null
                 if (!libraryLoaded) restoreOffline()
                 pendingSyncCount = offlineStore.pending().size
                 syncError = errorText(e)
@@ -208,13 +214,26 @@ class AppState {
         }
     }
 
+    fun resolveLibraryConflict(reviewed: DesktopLibraryConflict, keepLocal: Boolean) = scope.launch {
+        syncLock.withLock {
+            if (!signedIn || libraryConflict?.edit?.id != reviewed.edit.id) return@withLock
+            try {
+                if (libraryRepository.resolveConflict(reviewed, keepLocal)) {
+                    libraryConflict = null
+                    restoreOffline()
+                }
+            } catch (e: Exception) { toast = errorText(e) }
+        }
+        if (signedIn) sync()
+    }
+
     /** The local copy is saved before a request; network failures are queued instead of losing edits. */
     suspend fun update(gameId: Int, fields: JSONObject): Boolean = try {
         syncLock.withLock {
             val result = libraryRepository.update(gameId, fields, library.toMap(), games.toMap(), playtime.toMap())
             if (result.item == null) library.remove(gameId) else library[gameId] = result.item
             pendingSyncCount = result.pendingCount
-            if (result.queued) toast = L.a("offline_banner")
+            if (result.queued) { toast = L.a("offline_banner"); sync() }
         }
         true
     } catch (e: Exception) {
@@ -227,7 +246,7 @@ class AppState {
             val result = libraryRepository.remove(gameId, library.toMap(), games.toMap(), playtime.toMap())
             library.remove(gameId)
             pendingSyncCount = result.pendingCount
-            if (result.queued) toast = L.a("offline_banner")
+            if (result.queued) { toast = L.a("offline_banner"); sync() }
         }
         true
     } catch (e: Exception) {
@@ -240,7 +259,7 @@ class AppState {
             val result = libraryRepository.setHours(gameId, hours, library.toMap(), games.toMap(), playtime.toMap())
             if (hours > 0) playtime[gameId] = (hours * 3600).toLong() else playtime.remove(gameId)
             pendingSyncCount = result.pendingCount
-            if (result.queued) toast = L.a("offline_banner")
+            if (result.queued) { toast = L.a("offline_banner"); sync() }
         }
         true
     } catch (e: Exception) {

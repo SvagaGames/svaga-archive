@@ -2,10 +2,24 @@ package com.svaga.archive.desktop
 
 import org.json.JSONObject
 
+internal fun validLibraryRevision(value: String?): Boolean = value != null && value.matches(Regex("[a-f0-9]{32}"))
+
+data class DesktopLibraryEnvelope(val items: List<LibraryItem>, val conditionalWrites: Boolean)
+data class DesktopLibraryConflict(val edit: PendingLibraryChange, val server: LibraryItem?)
+
 interface LibraryApi {
     suspend fun library(): List<LibraryItem>
     suspend fun updateLibrary(gameId: Int, fields: JSONObject): LibraryItem
     suspend fun removeFromLibrary(gameId: Int)
+    suspend fun libraryState(): DesktopLibraryEnvelope = DesktopLibraryEnvelope(library(), false)
+    suspend fun updateLibraryConditional(gameId: Int, fields: JSONObject, revision: String?): LibraryItem {
+        if (revision != null) throw ApiException("conditional_writes_unavailable", 409)
+        return updateLibrary(gameId, fields)
+    }
+    suspend fun removeLibraryConditional(gameId: Int, revision: String?) {
+        if (revision != null) throw ApiException("conditional_writes_unavailable", 409)
+        removeFromLibrary(gameId)
+    }
     suspend fun playtime(): Map<Int, Long>
     suspend fun setPlaytimeTotal(gameId: Int, hours: Double): Long
     suspend fun gamesByIds(ids: List<Int>): List<Game>
@@ -15,6 +29,8 @@ data class DesktopLibraryState(
     val games: Map<Int, Game>,
     val playtime: Map<Int, Long>,
     val pendingCount: Int,
+    val conflict: DesktopLibraryConflict? = null,
+    val error: Exception? = null,
 )
 
 data class DesktopLibraryWrite(val item: LibraryItem?, val queued: Boolean, val pendingCount: Int)
@@ -39,9 +55,15 @@ class LibraryRepository(
     }
 
     suspend fun sync(existingGames: Map<Int, Game>): DesktopLibraryState {
-        flushPending()
-        val remote = api.library().associateBy { it.gameId }.toMutableMap()
+        val replay = flushPending()
+        val envelope = api.libraryState()
+        if (envelope.conditionalWrites) offline.rememberRevisions(envelope.items)
+        val remote = envelope.items.associateBy { it.gameId }.toMutableMap()
         val remaining = offline.pending()
+        val failed = replay.first
+        val conflict = if (envelope.conditionalWrites && replay.second is ApiException &&
+            (replay.second as ApiException).code == "library_conflict" && failed?.baseRevision != null &&
+            remaining.any { it.id == failed.id }) DesktopLibraryConflict(failed, remote[failed.gameId]) else null
         for (edit in remaining.sortedBy { it.at }) {
             when (edit.kind) {
                 "remove" -> remote.remove(edit.gameId)
@@ -56,9 +78,13 @@ class LibraryRepository(
         missing.chunked(50).forEach { ids ->
             runCatching { api.gamesByIds(ids) }.getOrNull()?.forEach { games[it.id] = it }
         }
-        val playtime = runCatching { api.playtime() }.getOrElse { saved.playtime }
+        val playtime = runCatching { api.playtime() }.getOrElse { saved.playtime }.toMutableMap()
+        remaining.filter { it.kind == "hours" }.forEach {
+            val hours = it.hours ?: 0.0
+            if (hours > 0) playtime[it.gameId] = (hours * 3600).toLong() else playtime.remove(it.gameId)
+        }
         offline.saveSnapshot(remote.values, games.values, playtime)
-        return DesktopLibraryState(remote, games, playtime, offline.pending().size)
+        return DesktopLibraryState(remote, games, playtime, offline.pending().size, conflict, replay.second)
     }
 
     suspend fun update(
@@ -72,24 +98,9 @@ class LibraryRepository(
         val optimistic = applyLibraryEdit(library[gameId], gameId, fields, pending.at)
         val local = library.toMutableMap().apply { if (optimistic == null) remove(gameId) else put(gameId, optimistic) }
         offline.saveSnapshot(local.values, games.values, playtime)
-        return try {
-            val server = api.updateLibrary(gameId, fields)
-            offline.acknowledge(pending.id)
-            val later = offline.pending().filter { it.gameId == gameId && it.kind != "hours" }.sortedBy { it.at }
-            val final = later.fold(server as LibraryItem?) { acc, change ->
-                if (change.kind == "remove") null else applyLibraryEdit(acc, gameId, change.fields, change.at)
-            }
-            val result = local.toMutableMap().apply { if (final == null) remove(gameId) else put(gameId, final) }
-            offline.saveSnapshot(result.values, games.values, playtime)
-            DesktopLibraryWrite(final, false, offline.pending().size)
-        } catch (e: Exception) {
-            if (isRetryableOfflineError(e)) DesktopLibraryWrite(optimistic, true, offline.pending().size)
-            else {
-                offline.acknowledge(pending.id)
-                offline.saveSnapshot(library.values, games.values, playtime)
-                throw e
-            }
-        }
+        val result = flushPending()
+        val remaining = offline.pending()
+        return DesktopLibraryWrite(optimistic, result.second != null || remaining.any { it.gameId == gameId }, remaining.size)
     }
 
     suspend fun remove(
@@ -101,18 +112,9 @@ class LibraryRepository(
         val pending = offline.enqueueRemove(gameId)
         val local = library.toMutableMap().apply { remove(gameId) }
         offline.saveSnapshot(local.values, games.values, playtime)
-        return try {
-            api.removeFromLibrary(gameId)
-            offline.acknowledge(pending.id)
-            DesktopLibraryWrite(null, false, offline.pending().size)
-        } catch (e: Exception) {
-            if (isRetryableOfflineError(e)) DesktopLibraryWrite(null, true, offline.pending().size)
-            else {
-                offline.acknowledge(pending.id)
-                offline.saveSnapshot(library.values, games.values, playtime)
-                throw e
-            }
-        }
+        val result = flushPending()
+        val remaining = offline.pending()
+        return DesktopLibraryWrite(null, result.second != null || remaining.any { it.gameId == gameId }, remaining.size)
     }
 
     suspend fun setHours(
@@ -127,34 +129,34 @@ class LibraryRepository(
             if (hours > 0) put(gameId, (hours * 3600).toLong()) else remove(gameId)
         }
         offline.saveSnapshot(library.values, games.values, localTime)
-        return try {
-            api.setPlaytimeTotal(gameId, hours)
-            offline.acknowledge(pending.id)
-            DesktopLibraryWrite(null, false, offline.pending().size)
-        } catch (e: Exception) {
-            if (isRetryableOfflineError(e)) DesktopLibraryWrite(null, true, offline.pending().size)
-            else {
-                offline.acknowledge(pending.id)
-                offline.saveSnapshot(library.values, games.values, playtime)
-                throw e
-            }
-        }
+        val result = flushPending()
+        val remaining = offline.pending()
+        return DesktopLibraryWrite(null, result.second != null || remaining.any { it.gameId == gameId }, remaining.size)
     }
 
-    private suspend fun flushPending() {
-        for (edit in offline.pending().sortedBy { it.at }) {
+    fun resolveConflict(conflict: DesktopLibraryConflict, keepLocal: Boolean): Boolean =
+        offline.resolveConflict(conflict.edit.id, conflict.server, keepLocal)
+
+    private suspend fun flushPending(): Pair<PendingLibraryChange?, Exception?> {
+        val pending = offline.pending().sortedBy { it.at }
+        val supported = if (pending.any { it.baseRevision != null }) {
+            try { api.libraryState().conditionalWrites }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { return pending.firstOrNull() to e }
+        } else false
+        for (edit in pending) {
             try {
-                when (edit.kind) {
-                    "update" -> api.updateLibrary(edit.gameId, JSONObject(edit.fields.toString()))
-                    "remove" -> api.removeFromLibrary(edit.gameId)
-                    "hours" -> api.setPlaytimeTotal(edit.gameId, edit.hours ?: 0.0)
+                if (edit.baseRevision != null && !supported) throw ApiException("conditional_writes_unavailable", 409)
+                val server = when (edit.kind) {
+                    "update" -> api.updateLibraryConditional(edit.gameId, JSONObject(edit.fields.toString()), edit.baseRevision)
+                    "remove" -> { api.removeLibraryConditional(edit.gameId, edit.baseRevision); null }
+                    "hours" -> { api.setPlaytimeTotal(edit.gameId, edit.hours ?: 0.0); null }
+                    else -> throw ApiException("invalid_pending_kind", 400)
                 }
-                offline.acknowledge(edit.id)
-            } catch (e: Exception) {
-                if (isRetryableOfflineError(e)) return
-                // Retain the rejected mutation and stop: later writes may depend on its order.
-                return
-            }
+                offline.acknowledge(edit.id, server)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { return edit to e }
         }
+        return null to null
     }
 }

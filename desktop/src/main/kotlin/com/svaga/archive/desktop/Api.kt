@@ -44,6 +44,7 @@ data class LibraryItem(
     val note: String?,
     val favorite: Boolean,
     val updatedAt: String,
+    val revision: String? = null,
 )
 
 data class ActivityDay(val day: String, val count: Int, val library: Int, val friends: Int, val comments: Int, val likes: Int, val seconds: Long = 0)
@@ -173,7 +174,7 @@ fun parseGame(o: JSONObject) = Game(
 )
 
 private fun parseLib(o: JSONObject) = LibraryItem(
-    o.getInt("gameId"), o.str("status"), o.intOrNull("rating"), o.str("note"), o.optBoolean("favorite", false), o.str("updatedAt") ?: "",
+    o.getInt("gameId"), o.str("status"), o.intOrNull("rating"), o.str("note"), o.optBoolean("favorite", false), o.str("updatedAt") ?: "", o.str("revision"),
 )
 
 fun avatarUrl(userId: String, version: Int) = "$BASE_URL/v1/users/$userId/avatar?v=$version"
@@ -491,14 +492,32 @@ class Api : LibraryApi {
     }
 
     // ---- library ----
-    override suspend fun library(): List<LibraryItem> = io { call("GET", "/v1/library").optJSONArray("items").objects().map { parseLib(it) } }
+    override suspend fun library(): List<LibraryItem> = libraryState().items
 
-    override suspend fun updateLibrary(gameId: Int, fields: JSONObject): LibraryItem = io {
-        val o = call("PUT", "/v1/library/$gameId", fields)
-        LibraryItem(gameId, o.str("status"), o.intOrNull("rating"), o.str("note"), o.optBoolean("favorite"), java.time.Instant.now().toString())
+    override suspend fun libraryState(): DesktopLibraryEnvelope = io {
+        val o = call("GET", "/v1/library")
+        val arr = o.optJSONArray("items") ?: throw ApiException("invalid_response", 0)
+        val items = arr.objects().map { parseLib(it) }
+        val supported = o.optBoolean("conditionalWrites", false)
+        if (supported && items.any { !validLibraryRevision(it.revision) }) throw ApiException("invalid_response", 0)
+        DesktopLibraryEnvelope(items, supported)
     }
 
-    override suspend fun removeFromLibrary(gameId: Int) = io { call("DELETE", "/v1/library/$gameId"); Unit }
+    override suspend fun updateLibrary(gameId: Int, fields: JSONObject): LibraryItem =
+        updateLibraryConditional(gameId, fields, null)
+
+    override suspend fun updateLibraryConditional(gameId: Int, fields: JSONObject, revision: String?): LibraryItem = io {
+        val o = call("PUT", "/v1/library/$gameId" + (revision?.let { "?ifRevision=$it" } ?: ""), fields)
+        val item = LibraryItem(gameId, o.str("status"), o.intOrNull("rating"), o.str("note"), o.optBoolean("favorite"), java.time.Instant.now().toString(), o.str("revision"))
+        if (revision != null && !validLibraryRevision(item.revision)) throw ApiException("invalid_response", 0)
+        item
+    }
+
+    override suspend fun removeFromLibrary(gameId: Int) = removeLibraryConditional(gameId, null)
+
+    override suspend fun removeLibraryConditional(gameId: Int, revision: String?) = io {
+        call("DELETE", "/v1/library/$gameId" + (revision?.let { "?ifRevision=$it" } ?: "")); Unit
+    }
 
     override suspend fun playtime(): Map<Int, Long> = io {
         call("GET", "/v1/me/playtime").optJSONArray("items").objects().associate { it.optInt("gameId") to it.optLong("seconds") }
