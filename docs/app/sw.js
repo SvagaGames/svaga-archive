@@ -21,13 +21,17 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   // covers and screenshots: from the cache first
   if (url.hostname === 'images.igdb.com') {
-    e.respondWith(caches.open(IMAGES).then(async (c) => {
-      const hit = await c.match(e.request);
+    e.respondWith((async () => {
+      // Cache Storage can be unavailable in a WebView or over quota.
+      const cache = await caches.open(IMAGES).catch(() => null);
+      const hit = cache && await cache.match(e.request).catch(() => undefined);
       if (hit) return hit;
       const r = await fetch(e.request);
-      if (r.ok || r.type === 'opaque') c.put(e.request, r.clone());
+      if (cache && (r.ok || r.type === 'opaque')) {
+        await cache.put(e.request, r.clone()).catch(() => {});
+      }
       return r;
-    }));
+    })());
     return;
   }
   // our own files: the network first (fresh after an update), the cache when offline
@@ -41,17 +45,17 @@ self.addEventListener('fetch', (e) => {
       const cached = async () => {
         if (!cache) return undefined;
         // Preserve tg.html / max.html when their launch URLs carry query params.
-        const hit = await cache.match(canonical.href);
+        const hit = await cache.match(canonical.href).catch(() => undefined);
         if (hit) return hit;
         // Never return HTML for a missing script, stylesheet or image.
-        return navigation && canonical.href === self.registration.scope ? cache.match('index.html') : undefined;
+        return navigation && canonical.href === self.registration.scope ? cache.match('index.html').catch(() => undefined) : undefined;
       };
       try {
         const r = await fetch(e.request);
         if (r.ok) {
           // Cache writes must not break a successful network response.
           // Do not persist launch parameters or a response customized by them.
-          if (cache && !url.search) cache.put(canonical.href, r.clone()).catch(() => {});
+          if (cache && !url.search) await cache.put(canonical.href, r.clone()).catch(() => {});
           return r;
         }
         if (r.status >= 500) return (await cached()) || r;

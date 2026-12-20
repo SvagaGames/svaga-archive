@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 const source = await readFile(new URL('../../docs/app/sw.js', import.meta.url), 'utf8');
 const origin = 'https://example.test';
 const base = origin + '/archive/app/';
-function fixture(network = async () => { throw new Error('offline'); }) {
+function fixture(network = async () => { throw new Error('offline'); }, faults = {}) {
   const listeners = new Map();
   const deleted = [];
   let added = [];
@@ -21,11 +21,15 @@ function fixture(network = async () => { throw new Error('offline'); }) {
   const cache = {
     async addAll(paths) { added = paths; },
     async match(request, opts = {}) {
+      if (faults.match) throw new Error('Cache read failed');
       const url = new URL(typeof request === 'string' ? request : request.url, base);
       if (opts.ignoreSearch) url.search = '';
       return files.has(url.href) ? new Response(files.get(url.href)) : undefined;
     },
-    async put(key) { stored.push(key); },
+    async put(key) {
+      if (faults.put) throw new Error('Quota exceeded');
+      stored.push(key);
+    },
   };
   runInNewContext(source, {
     URL, Response, fetch: network,
@@ -37,7 +41,10 @@ function fixture(network = async () => { throw new Error('offline'); }) {
       addEventListener(name, listener) { listeners.set(name, listener); },
     },
     caches: {
-      async open() { return cache; },
+      async open() {
+        if (faults.open) throw new Error('Cache Storage unavailable');
+        return cache;
+      },
       async keys() { return ['svaga-shell-v30', 'svaga-archive-shell-v29', 'svaga-archive-shell-v31', 'svaga-archive-shell-v32', 'svaga-archive-shell-v33', 'svaga-images-v1', 'svaga-life-shell']; },
       async delete(key) { deleted.push(key); },
     },
@@ -87,4 +94,29 @@ test('does not cache another app or launch parameters', async () => {
   assert.deepEqual(worker.stored, []);
   await worker.fetch('js/app.js', 'cors');
   assert.deepEqual(worker.stored, [base + 'js/app.js']);
+});
+
+test('IGDB images still load if Cache Storage open, read or write fails', async () => {
+  for (const failure of ['open', 'match', 'put']) {
+    let requests = 0;
+    const worker = fixture(async () => {
+      requests++;
+      return new Response('cover');
+    }, { [failure]: true });
+    const response = await worker.fetch('https://images.igdb.com/igdb/image/upload/t_cover_big/example.jpg', 'no-cors');
+    assert.equal(await response.text(), 'cover', failure);
+    assert.equal(requests, 1, failure);
+  }
+});
+
+test('static shell cache write failure preserves a successful network response', async () => {
+  const worker = fixture(async () => new Response('fresh script'), { put: true });
+  assert.equal(await (await worker.fetch('js/app.js', 'cors')).text(), 'fresh script');
+});
+
+test('static shell read failure preserves a server error or a network error', async () => {
+  const unavailable = fixture(async () => new Response('Unavailable', { status: 503 }), { match: true });
+  assert.equal((await unavailable.fetch('./', 'navigate')).status, 503);
+  const offline = fixture(undefined, { match: true });
+  assert.equal((await offline.fetch('max.html', 'navigate')).type, 'error');
 });
