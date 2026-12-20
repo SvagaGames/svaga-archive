@@ -12,11 +12,12 @@ Object.defineProperty(globalThis, 'localStorage', {
     removeItem: (key) => storage.delete(key),
   },
 });
-globalThis.addEventListener = () => {};
+const eventHandlers = new Map();
+globalThis.addEventListener = (name, fn) => { const list = eventHandlers.get(name) || []; list.push(fn); eventHandlers.set(name, list); };
 const originalInterval = globalThis.setInterval;
 globalThis.setInterval = (...args) => originalInterval(...args).unref();
 const { api, session } = await import('../../docs/app/js/api.js');
-const { offlineRepository } = await import('../../docs/app/js/offline.js');
+const { offlineRepository, withAccountSync, offlineChangeKey } = await import('../../docs/app/js/offline.js');
 const { store, update, sync, refreshAll, remember, setEntry, removeEntry, setHoursOffline, resolveLibraryConflict, toast } = await import('../../docs/app/js/core.js');
 globalThis.setInterval = originalInterval;
 
@@ -463,4 +464,84 @@ test('protected removal is never sent unconditionally after a server rollback', 
   assert.deepEqual(server.writes, [{ method: 'DELETE', expected: revisionA }]);
   assert.equal(server.read(), null);
   assert.equal((await offlineRepository.pending('user-a')).length, 0);
+});
+
+
+// Model origin-wide Web Locks with a FIFO exclusive lock per name.
+function mockWebLocks(t) {
+  const original = Object.getOwnPropertyDescriptor(globalThis.navigator, 'locks');
+  const tails = new Map();
+  Object.defineProperty(globalThis.navigator, 'locks', { configurable: true, value: {
+    request(name, options, work) {
+      assert.equal(options.mode, 'exclusive');
+      const run = (tails.get(name) || Promise.resolve()).catch(() => {}).then(work);
+      tails.set(name, run);
+      return run;
+    },
+  } });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis.navigator, 'locks', original);
+    else delete globalThis.navigator.locks;
+  });
+}
+
+test('two tab replays are exclusive per account and reread the durable queue after waiting', async t => {
+  mockWebLocks(t);
+  await seed();
+  await offlineRepository.enqueue('user-a', { kind: 'library', gameId: 1, fields: { rating: 8 } });
+  const started = deferred(), release = deferred();
+  const writes = [];
+  const one = withAccountSync('user-a', () => offlineRepository.flush('user-a', {
+    async updateLibrary(id, fields) { writes.push(fields.rating); started.resolve(); await release.promise; },
+  }));
+  await started.promise;
+  let secondStarted = false;
+  const two = withAccountSync('user-a', async () => {
+    secondStarted = true;
+    return offlineRepository.flush('user-a', { async updateLibrary(id, fields) { writes.push(fields.rating); } });
+  });
+  await withAccountSync('user-b', async () => { assert.equal(secondStarted, false); });
+  assert.equal(secondStarted, false);
+  release.resolve();
+  await Promise.all([one, two]);
+  assert.deepEqual(writes, [8]);
+  assert.equal((await offlineRepository.pending('user-a')).length, 0);
+});
+
+test('a rejected tab job releases the lock for the next tab', async t => {
+  mockWebLocks(t);
+  await assert.rejects(withAccountSync('user-a', async () => { throw Error('crashed'); }), /crashed/);
+  assert.equal(await withAccountSync('user-a', async () => 42), 42);
+});
+
+test('catalog cache writes cannot overwrite a newer library or playtime checkpoint', async () => {
+  await seed();
+  globalThis.fetch = async () => { throw Error('offline'); };
+  await sync();
+  await offlineRepository.saveSnapshot('user-a', { library: [{ gameId: 1, status: 'completed', rating: 9 }], games: [], playtime: [[1, 7200]] });
+  remember([{ id: 2, name: 'New card' }]);
+  await new Promise(resolve => setImmediate(resolve));
+  const saved = (await offlineRepository.load('user-a')).snapshot;
+  assert.equal(saved.library[0].rating, 9);
+  assert.deepEqual(saved.playtime, [[1, 7200]]);
+  assert.ok(saved.games.some(g => g.id === 2));
+});
+
+test('sibling storage notification reloads only the current account and does not send requests', async () => {
+  await seed();
+  let requests = 0;
+  globalThis.fetch = async () => { requests++; throw Error('offline'); };
+  await sync();
+  const before = requests;
+  await offlineRepository.saveSnapshot('user-a', { library: [{ gameId: 1, status: 'completed', rating: 9 }], games: [], playtime: [[1, 7200]] });
+  await offlineRepository.saveSnapshot('user-b', { library: [{ gameId: 2, status: 'playing' }], games: [], playtime: [] });
+  for (const fn of eventHandlers.get('storage') || []) fn({ key: offlineChangeKey('user-b') });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(store.library.get(1).status, 'playing');
+  for (const fn of eventHandlers.get('storage') || []) fn({ key: offlineChangeKey('user-a') });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(store.library.get(1).rating, 9);
+  assert.equal(store.library.has(2), false);
+  assert.equal(store.playtime.get(1), 7200);
+  assert.equal(requests, before);
 });

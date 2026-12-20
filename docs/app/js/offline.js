@@ -3,6 +3,26 @@ const DB_VERSION = 1;
 const STORE = 'users';
 const copy = (value) => value == null ? value : JSON.parse(JSON.stringify(value));
 const emptyRecord = (userId) => ({ userId, snapshot: null, pending: [] });
+
+// Web Locks are scoped to the origin and automatically released when a tab dies.
+// Separate sync and storage locks allow edits to be queued during a network call.
+export function withAccountSync(userId, work) {
+  const locks = globalThis.navigator?.locks;
+  return locks?.request
+    ? locks.request('svaga.archive.sync:' + encodeURIComponent(userId), { mode: 'exclusive' }, work)
+    : Promise.resolve().then(work);
+}
+function withLocalWrite(userId, work) {
+  const locks = globalThis.navigator?.locks;
+  return locks?.request
+    ? locks.request('svaga.archive.storage:' + encodeURIComponent(userId), { mode: 'exclusive' }, work)
+    : Promise.resolve().then(work);
+}
+export const offlineChangeKey = userId => 'svaga.offline.changed.' + encodeURIComponent(userId);
+export function announceOfflineChange(userId) {
+  try { globalThis.localStorage?.setItem(offlineChangeKey(userId), makeId()); }
+  catch { /* Visibility/reconnect still refresh the durable state. */ }
+}
 function openDatabase() {
   if (!globalThis.indexedDB) return Promise.reject(new Error('indexeddb_unavailable'));
   return new Promise((resolve, reject) => {
@@ -51,7 +71,10 @@ async function idbMutate(userId, change) {
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, 'readwrite'), bucket = tx.objectStore(STORE), req = bucket.get(userId);
       let result = emptyRecord(userId);
-      req.onsuccess = () => { result = change(copy(req.result || emptyRecord(userId))); bucket.put(result); };
+      req.onsuccess = () => {
+        try { result = change(copy(req.result || emptyRecord(userId))); bucket.put(result); }
+        catch (error) { try { tx.abort(); } catch {} reject(error); }
+      };
       req.onerror = () => reject(req.error || new Error('indexeddb_read_failed'));
       tx.oncomplete = () => resolve(result);
       tx.onerror = () => reject(tx.error || new Error('indexeddb_transaction_failed'));
@@ -65,7 +88,7 @@ function browserAdapter() {
     async clear(userId) {
       // Clear both storage locations for this account only.
       try { if (globalThis.indexedDB) await idbMutate(userId, () => emptyRecord(userId)); }
-      finally { globalThis.localStorage?.removeItem(localKey(userId)); }
+      finally { await withLocalWrite(userId, () => globalThis.localStorage?.removeItem(localKey(userId))); }
     },
     async read(userId) {
       if (globalThis.indexedDB && !fallback) return copy(await idbRead(userId));
@@ -73,7 +96,7 @@ function browserAdapter() {
     },
     async mutate(userId, change) {
       if (globalThis.indexedDB && !fallback) return copy(await idbMutate(userId, (r) => change(copy(r))));
-      return copy(localMutate(userId, (r) => change(copy(r))));
+      return copy(await withLocalWrite(userId, () => localMutate(userId, (r) => change(copy(r)))));
     },
   };
 }
@@ -96,7 +119,20 @@ export function applyLibraryMutations(library, mutations) {
 export function createOfflineRepository(adapter) {
   async function load(userId) { return userId ? copy(await adapter.read(userId)) : emptyRecord(''); }
   async function saveSnapshot(userId, snapshot) {
-    if (userId) await adapter.mutate(userId, (r) => ({ ...r, userId, snapshot: copy(snapshot) }));
+    if (userId) await adapter.mutate(userId, (r) => {
+      const games = new Map((r.snapshot?.games || []).map(g => [g.id, g]));
+      for (const g of snapshot.games || []) games.set(g.id, g);
+      return { ...r, userId, snapshot: { ...copy(snapshot), games: [...games.values()] } };
+    });
+  }
+  async function rememberGames(userId, games) {
+    if (!userId || !games.length) return;
+    await adapter.mutate(userId, r => {
+      if (!r.snapshot) return r;
+      const merged = new Map((r.snapshot.games || []).map(g => [g.id, g]));
+      for (const g of games) merged.set(g.id, copy(g));
+      return { ...r, snapshot: { ...r.snapshot, games: [...merged.values()] } };
+    });
   }
   async function rememberServerRevisions(userId, items) {
     await adapter.mutate(userId, r => ({ ...r, revisions: items.map(i => [i.gameId, i.revision]) }));
@@ -124,6 +160,7 @@ export function createOfflineRepository(adapter) {
       } else pending.push(m);
       return { ...r, userId, pending };
     });
+    announceOfflineChange(userId);
     return m;
   }
   async function pending(userId) { return userId ? ((await load(userId)).pending || []) : []; }
@@ -212,6 +249,6 @@ export function createOfflineRepository(adapter) {
     if (adapter.clear) await adapter.clear(userId);
     else await adapter.mutate(userId, () => emptyRecord(userId));
   }
-  return { load, saveSnapshot, rememberServerRevisions, enqueue, pending, acknowledge, flush, resolveConflict, clear };
+  return { load, saveSnapshot, rememberGames, rememberServerRevisions, enqueue, pending, acknowledge, flush, resolveConflict, clear };
 }
 export const offlineRepository = createOfflineRepository(browserAdapter());
