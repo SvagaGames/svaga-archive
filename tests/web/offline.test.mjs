@@ -198,3 +198,27 @@ test('corrupted localStorage record is preserved rather than silently overwritte
     else delete globalThis.localStorage;
   }
 });
+
+
+test('confirmed checkpoint commits matching revisions and refuses stale unprotected view', async () => {
+  const repo = memoryRepository();
+  const a = 'a'.repeat(32), b = 'b'.repeat(32);
+  await repo.saveSnapshot('a', { library: [{ gameId: 1, status: 'playing', rating: 8, revision: b }], games: [], playtime: [] }, [[1,b]]);
+  await assert.rejects(repo.enqueue('a', { kind: 'library', gameId: 1, fields: { rating: 9 } }, null), { code: 'offline_revision_refresh_required' });
+  await repo.enqueue('a', { kind: 'library', gameId: 1, fields: { rating: 9 } }, a);
+  assert.equal((await repo.pending('a'))[0].baseRevision, a);
+});
+
+test('confirmed PUT stores server fields with its new revision before the next GET', async () => {
+  const rows = new Map(), repo = memoryRepository(rows);
+  const a = 'a'.repeat(32), b = 'b'.repeat(32);
+  await repo.saveSnapshot('a', { library: [{ gameId: 1, status: 'playing', rating: 3, note: 'old' }], games: [], playtime: [] }, [[1,a]]);
+  await repo.enqueue('a', { kind: 'library', gameId: 1, fields: { rating: 9 } }, a);
+  const result = await repo.flush('a', { async updateLibrary() {
+    return { gameId: 1, status: 'playing', rating: 9, note: 'confirmed remote note', favorite: false, revision: b };
+  } }, true);
+  assert.equal(result.pending.length, 0);
+  const restored = await memoryRepository(rows).load('a');
+  assert.equal(restored.snapshot.library[0].note, 'confirmed remote note');
+  assert.deepEqual(restored.revisions, [[1,b]]);
+});

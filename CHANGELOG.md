@@ -1,4 +1,5 @@
 ## Unreleased
+- Web: bind queued edits to the displayed revision, commit confirmed library/revisions together, preserve checkpoints during capability rollback, and bound CI test execution.
 - Svaga ID: active-session list and confirmed remote sign-out in Web / Telegram / MAX / Android / Windows security settings.
 - Windows Svaga ID: atomic session persistence, session-bound offline replay, guarded refresh/logout and preservation of unreadable offline records.
 - Android: preserve account-scoped queues across sign-out, guard Svaga ID token rotation, and isolate play timer preferences.

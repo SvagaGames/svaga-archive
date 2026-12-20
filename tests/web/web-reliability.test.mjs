@@ -21,7 +21,8 @@ const { offlineRepository, withAccountSync, offlineChangeKey } = await import('.
 const { store, update, sync, refreshAll, remember, setEntry, removeEntry, setHoursOffline, resolveLibraryConflict, toast } = await import('../../docs/app/js/core.js');
 globalThis.setInterval = originalInterval;
 
-const originalFetch = globalThis.fetch;
+const unexpectedFetch = async () => { throw new Error('unmocked test request'); };
+globalThis.fetch = unexpectedFetch;
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
 const deferred = () => {
   let resolve, reject;
@@ -52,7 +53,7 @@ beforeEach(() => {
   login();
 });
 afterEach(() => {
-  globalThis.fetch = originalFetch;
+  globalThis.fetch = unexpectedFetch;
   clearTimeout(toast.timer);
 });
 
@@ -566,8 +567,8 @@ test('independent tab modules serialize rotation of a single-use refresh token',
   const a = api.library(), b = sibling.api.playtime();
   await started.promise;
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(refreshes, 1);
-  release.resolve();
+  try { assert.equal(refreshes, 1); }
+  finally { release.resolve(); }
   assert.deepEqual(await Promise.all([a, b]), [[], []]);
   assert.equal(refreshes, 1);
   assert.equal(session.get().refresh, 'new-refresh');
@@ -673,4 +674,26 @@ test('session revocation validates ID and server acknowledgement without clearin
   globalThis.fetch = async () => json({ error: 'not_found' }, 404);
   await assert.rejects(api.activeSessions(), { http: 404 });
   assert.equal(session.get().userId, 'user-a');
+});
+
+
+test('a sibling checkpoint must not silently rebase a displayed edit', async () => {
+  await seed();
+  const server = conditionalServer();
+  await sync();
+  assert.equal(store.library.get(1).rating, 3);
+  server.change({ gameId: 1, status: 'playing', rating: 8, revision: revisionB });
+  await offlineRepository.saveSnapshot('user-a', {
+    library: [{ gameId: 1, status: 'playing', rating: 8, revision: revisionB }],
+    games: [], playtime: [],
+  }, [[1, revisionB]]);
+  // This tab has not received its storage event yet.
+  assert.equal(store.library.get(1).rating, 3);
+  await setEntry(1, { rating: 9 });
+  assert.deepEqual(server.writes.map(x => x.expected), [revisionA]);
+  assert.equal(server.read().rating, 8);
+  assert.equal(store.libraryConflict.mutation.baseRevision, revisionA);
+  const checkpoint = await offlineRepository.load('user-a');
+  assert.equal(checkpoint.snapshot.library[0].rating, 8);
+  assert.equal(checkpoint.pending[0].fields.rating, 9);
 });

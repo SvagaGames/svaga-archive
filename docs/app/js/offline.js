@@ -118,11 +118,12 @@ export function applyLibraryMutations(library, mutations) {
 }
 export function createOfflineRepository(adapter) {
   async function load(userId) { return userId ? copy(await adapter.read(userId)) : emptyRecord(''); }
-  async function saveSnapshot(userId, snapshot) {
+  async function saveSnapshot(userId, snapshot, revisions) {
     if (userId) await adapter.mutate(userId, (r) => {
       const games = new Map((r.snapshot?.games || []).map(g => [g.id, g]));
       for (const g of snapshot.games || []) games.set(g.id, g);
-      return { ...r, userId, snapshot: { ...copy(snapshot), games: [...games.values()] } };
+      return { ...r, userId, ...(Array.isArray(revisions) ? { revisions: copy(revisions) } : {}),
+        snapshot: { ...copy(snapshot), games: [...games.values()] } };
     });
   }
   async function rememberGames(userId, games) {
@@ -137,15 +138,20 @@ export function createOfflineRepository(adapter) {
   async function rememberServerRevisions(userId, items) {
     await adapter.mutate(userId, r => ({ ...r, revisions: items.map(i => [i.gameId, i.revision]) }));
   }
-  async function enqueue(userId, input) {
+  async function enqueue(userId, input, viewRevision) {
     if (!userId) throw new Error('offline_user_required');
     const m = { ...copy(input), id: makeId(), at: input.at || Date.now() };
     await adapter.mutate(userId, (r) => {
       const pending = [...(r.pending || [])];
       if (m.kind === 'library' || m.kind === 'remove') {
         const prior = pending.find(x => x.gameId === m.gameId && x.kind !== 'hours');
-        const base = prior ? prior.baseRevision : Array.isArray(r.revisions)
-          ? (new Map(r.revisions).get(m.gameId) || 'missing') : undefined;
+        // The revision must belong to the state the user actually saw, not
+        // a newer checkpoint written by a sibling tab or a pending GET.
+        if (!prior && viewRevision === null && Array.isArray(r.revisions))
+          throw Object.assign(new Error('offline_revision_refresh_required'), { code: 'offline_revision_refresh_required' });
+        const base = prior ? prior.baseRevision : viewRevision !== undefined
+          ? (viewRevision === null ? undefined : viewRevision)
+          : Array.isArray(r.revisions) ? (new Map(r.revisions).get(m.gameId) || 'missing') : undefined;
         if (base !== undefined) m.baseRevision = base;
       }
       if (m.kind === 'library') {
@@ -186,12 +192,22 @@ export function createOfflineRepository(adapter) {
         if (mutation.kind === 'remove') revisions.delete(mutation.gameId);
         else if (mutation.kind === 'library') revisions.set(mutation.gameId, response.revision);
       }
+      const confirmed = applyLibraryMutations(library, [mutation]);
+      if (mutation.kind === 'library' && response?.gameId === mutation.gameId) {
+        // A successful partial PUT returns the server's full editable fields.
+        // Keep these and the returned revision together in the checkpoint.
+        const row = { ...(confirmed.get(mutation.gameId) || {}), gameId: mutation.gameId };
+        for (const key of ['status','rating','note','favorite','completedOn','completedOnList','revision','updatedAt'])
+          if (Object.hasOwn(response, key)) row[key] = copy(response[key]);
+        if (row.status || row.rating != null || row.note || row.favorite) confirmed.set(mutation.gameId, row);
+        else confirmed.delete(mutation.gameId);
+      }
       return {
         ...r, userId,
         ...(Array.isArray(r.revisions) ? { revisions: [...revisions] } : {}),
         snapshot: {
           ...snapshot,
-          library: [...applyLibraryMutations(library, [mutation]).values()],
+          library: [...confirmed.values()],
           playtime: [...playtime.entries()],
         },
         pending: pending.filter((x) => x.id !== id),
