@@ -640,3 +640,37 @@ test('logout waits for an in-flight refresh and revokes the latest token', async
   assert.equal(revoked, 'rotated-refresh');
   assert.equal(session.get().access, undefined);
 });
+
+
+test('active sessions accept only validated public fields and reject malformed responses', async () => {
+  const id = '12345678-1234-1234-1234-123456789abc';
+  const row = { id, current: true, legacy: false, startedAt: '2026-12-20T00:00:00Z',
+    refreshedAt: '2026-12-21T00:00:00Z', expiresAt: '2027-06-20T00:00:00Z' };
+  globalThis.fetch = async () => json({ items: [{ ...row, refreshToken: 'never expose' }] });
+  assert.deepEqual(await api.activeSessions(), [row]);
+  for (const body of [{}, { items: [row, row] }, { items: [{ ...row, current: 'false' }] },
+    { items: [{ ...row, expiresAt: 'bad' }] }, { items: [{ ...row, legacy: true }] }]) {
+    globalThis.fetch = async () => json(body);
+    await assert.rejects(api.activeSessions(), { code: 'invalid_response' });
+  }
+});
+
+test('session revocation validates ID and server acknowledgement without clearing local account', async () => {
+  const id = '12345678-1234-1234-1234-123456789abc';
+  let requests = 0;
+  globalThis.fetch = async (url, options) => {
+    requests++;
+    assert.equal(pathOf(url), '/v1/me/sessions/' + id);
+    assert.equal(options.method, 'DELETE');
+    return json({ ok: true });
+  };
+  await assert.rejects(api.revokeSession('../me'), { code: 'invalid_session_id' });
+  assert.equal(requests, 0);
+  assert.deepEqual(await api.revokeSession(id), { ok: true });
+  assert.equal(session.get().userId, 'user-a');
+  globalThis.fetch = async () => json({ ok: false });
+  await assert.rejects(api.revokeSession(id), { code: 'invalid_response' });
+  globalThis.fetch = async () => json({ error: 'not_found' }, 404);
+  await assert.rejects(api.activeSessions(), { http: 404 });
+  assert.equal(session.get().userId, 'user-a');
+});

@@ -1,4 +1,5 @@
 ## Unreleased
+- Svaga ID: active-session list and confirmed remote sign-out in Web / Telegram / MAX / Android / Windows security settings.
 - Windows Svaga ID: atomic session persistence, session-bound offline replay, guarded refresh/logout and preservation of unreadable offline records.
 - Android: preserve account-scoped queues across sign-out, guard Svaga ID token rotation, and isolate play timer preferences.
 - Web / Telegram / MAX: persistent login identity, cross-tab refresh/logout coordination, and private-state reset on session replacement while retaining offline account queues.

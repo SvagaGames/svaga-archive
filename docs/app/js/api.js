@@ -159,6 +159,23 @@ function saveSession(o) {
 
 const q = encodeURIComponent;
 
+const sessionIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function parseActiveSessions(response) {
+  if (!Array.isArray(response?.items)) throw new ApiError('invalid_response', 0);
+  const seen = new Set();
+  let currents = 0;
+  return response.items.map(row => {
+    if (!row || typeof row.id !== 'string' || !sessionIdPattern.test(row.id) || seen.has(row.id.toLowerCase()) ||
+        typeof row.current !== 'boolean' || typeof row.legacy !== 'boolean' ||
+        (row.current && (row.legacy || ++currents > 1)) ||
+        !['startedAt','refreshedAt','expiresAt'].every(k => typeof row[k] === 'string' && Number.isFinite(Date.parse(row[k]))))
+      throw new ApiError('invalid_response', 0);
+    seen.add(row.id.toLowerCase());
+    return { id: row.id, current: row.current, legacy: row.legacy, startedAt: row.startedAt,
+      refreshedAt: row.refreshedAt, expiresAt: row.expiresAt };
+  });
+}
+
 export const api = {
   // ---- sign-in ----
   forgot: (email) => execute('POST', '/v1/auth/forgot', { email: email.trim() }, false),
@@ -222,6 +239,13 @@ export const api = {
   // ---- profile ----
   me: () => call('GET', '/v1/me'),
   accountSecurity: () => call('GET', '/v1/me/account/security'),
+  activeSessions: () => call('GET', '/v1/me/sessions').then(parseActiveSessions),
+  revokeSession: async id => {
+    if (typeof id !== 'string' || !sessionIdPattern.test(id)) throw new ApiError('invalid_session_id', 0);
+    const result = await call('DELETE', '/v1/me/sessions/' + encodeURIComponent(id));
+    if (result?.ok !== true) throw new ApiError('invalid_response', 0);
+    return result;
+  },
   emailLinkSend: (email, currentPassword) => call('POST', '/v1/me/email/link/send-code', { email: email.trim(), currentPassword }),
   emailLinkConfirm: (email, code) => call('POST', '/v1/me/email/link/confirm', { email: email.trim(), code }),
   passwordSet: (password) => call('POST', '/v1/me/password/set', { password }),

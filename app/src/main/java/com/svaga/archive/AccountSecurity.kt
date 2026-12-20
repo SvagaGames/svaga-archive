@@ -13,6 +13,29 @@ import kotlinx.coroutines.launch
 data class AccountSecurityStatus(val email: String?, val emailVerified: Boolean,
     val hasPassword: Boolean, val mailOn: Boolean, val canDelete: Boolean)
 
+data class ActiveIdSession(val id: String, val startedAt: String, val refreshedAt: String,
+    val expiresAt: String, val legacy: Boolean, val current: Boolean)
+internal val activeSessionId = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+internal fun parseActiveIdSessions(response: org.json.JSONObject): List<ActiveIdSession> {
+    val items = response.optJSONArray("items") ?: throw ApiException("invalid_response", 0)
+    val ids = mutableSetOf<String>()
+    var currentCount = 0
+    return (0 until items.length()).map { i ->
+        val row = items.optJSONObject(i) ?: throw ApiException("invalid_response", 0)
+        val id = row.opt("id") as? String ?: throw ApiException("invalid_response", 0)
+        val current = row.opt("current") as? Boolean ?: throw ApiException("invalid_response", 0)
+        val legacy = row.opt("legacy") as? Boolean ?: throw ApiException("invalid_response", 0)
+        if (!activeSessionId.matches(id) || !ids.add(id.lowercase(java.util.Locale.ROOT)) ||
+            (current && (legacy || ++currentCount > 1))) throw ApiException("invalid_response", 0)
+        fun date(key: String): String {
+            val value = row.opt(key) as? String ?: throw ApiException("invalid_response", 0)
+            try { java.time.Instant.parse(value) } catch (_: Exception) { throw ApiException("invalid_response", 0) }
+            return value
+        }
+        ActiveIdSession(id, date("startedAt"), date("refreshedAt"), date("expiresAt"), legacy, current)
+    }
+}
+
 private fun accountText(ru: String, en: String) = if (isRussian()) ru else en
 private fun validAccountPassword(value: String) =
     value.length >= 8 && value.toByteArray(Charsets.UTF_8).size <= 72
@@ -22,6 +45,87 @@ private fun SecurityField(label: String, value: String, set: (String) -> Unit, e
     OutlinedTextField(value = value, onValueChange = set, label = { Text(label) },
         modifier = Modifier.fillMaxWidth(), enabled = enabled, singleLine = true,
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None)
+}
+
+@Composable
+private fun ActiveSessionsCard(vm: AppViewModel) {
+    val identity = vm.api.sessionIdentity()
+    val scope = rememberCoroutineScope()
+    var items by remember(identity) { mutableStateOf<List<ActiveIdSession>?>(null) }
+    var selected by remember(identity) { mutableStateOf<ActiveIdSession?>(null) }
+    var busy by remember(identity) { mutableStateOf(false) }
+    var error by remember(identity) { mutableStateOf("") }
+    var message by remember(identity) { mutableStateOf("") }
+    fun active() = identity != null && vm.api.sessionIdentity() == identity
+    fun run(work: suspend () -> Unit) {
+        if (busy || !active()) return
+        busy = true; error = ""; message = ""
+        scope.launch {
+            try { work() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                if (active()) {
+                    selected = null; items = null
+                    error = if ((e as? ApiException)?.http == 404)
+                        accountText("Список недоступен или сессия уже завершена. Обновите список.", "List unavailable or session already ended. Refresh the list.")
+                    else accountText("Нет подтверждения сервера. Обновите список.", "Server confirmation unavailable. Refresh the list.")
+                }
+            } finally { if (active()) busy = false }
+        }
+    }
+    suspend fun reload() {
+        val rows = vm.api.activeSessions()
+        if (active()) { items = rows; selected = null }
+    }
+    fun date(value: String) = runCatching {
+        val locale = if (accountText("ru", "en") == "ru") java.util.Locale.forLanguageTag("ru-RU") else java.util.Locale.US
+        java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM)
+            .withLocale(locale).withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.parse(value))
+    }.getOrDefault(value)
+    Text(accountText("Активные сессии Svaga ID", "Active Svaga ID sessions"),
+        style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 8.dp))
+    SvCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(accountText("Общие сессии Svaga ID. Завершение входа не удаляет библиотеку и прогресс. Названия устройств пока недоступны.",
+                "Shared Svaga ID sessions. Ending a session does not delete library or progress. Device names are not available yet."))
+            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+            if (message.isNotBlank()) Text(message)
+            OutlinedButton(onClick = { run { reload() } }, enabled = !busy) {
+                Text(if (items == null) accountText("Показать сессии", "Show sessions") else accountText("Обновить список", "Refresh list"))
+            }
+            val rows = items
+            val canRevoke = rows?.any { it.current } == true
+            if (rows?.isEmpty() == true) Text(accountText("Активных сессий нет.", "No active sessions."))
+            if (rows != null && !canRevoke) Text(accountText("Текущий вход не определён. Войдите заново для управления сессиями.", "Current session unknown. Sign in again to manage sessions."))
+            rows.orEmpty().forEach { row ->
+                HorizontalDivider()
+                Text((if (row.current) accountText("Текущая сессия", "Current session") else accountText("Сессия", "Session")) +
+                    " · " + row.id.takeLast(8) + if (row.legacy) accountText(" · старый формат", " · legacy") else "")
+                Text(accountText("Вход: ", "Signed in: ") + date(row.startedAt))
+                Text(accountText("Обновление токена: ", "Token refreshed: ") + date(row.refreshedAt))
+                Text(accountText("Истекает: ", "Expires: ") + date(row.expiresAt))
+                if (!row.current && canRevoke) OutlinedButton(onClick = { selected = row }, enabled = !busy) {
+                    Text(accountText("Завершить сессию", "End session"))
+                }
+            }
+        }
+    }
+    selected?.let { row ->
+        AlertDialog(onDismissRequest = { if (!busy) selected = null },
+            title = { Text(accountText("Завершить сессию?", "End session?")) },
+            text = { Text(accountText("На другом устройстве потребуется повторный вход.", "The other device will need to sign in again.")) },
+            confirmButton = { TextButton(enabled = !busy, onClick = { run {
+                if (active() && items?.any { it.current } == true && items?.any { it.id == row.id && !it.current } == true) {
+                    vm.api.revokeSession(row.id)
+                    if (active()) {
+                        items = null; selected = null
+                        message = accountText("Сессия завершена.", "Session ended.")
+                        reload()
+                    }
+                }
+            } }) { Text(accountText("Подтвердить", "Confirm")) } },
+            dismissButton = { TextButton(enabled = !busy, onClick = { selected = null }) { Text(accountText("Отмена", "Cancel")) } })
+    }
 }
 
 @Composable
@@ -150,4 +254,5 @@ fun AccountSecurityCard(vm: AppViewModel) {
             }
         }
     }
+    ActiveSessionsCard(vm)
 }

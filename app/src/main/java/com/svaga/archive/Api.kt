@@ -1092,6 +1092,17 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
         )
     }
 
+    internal fun sessionIdentity(): String? = store.snapshot().identity
+
+    suspend fun activeSessions(): List<ActiveIdSession> = io {
+        parseActiveIdSessions(call("GET", "/v1/me/sessions"))
+    }
+    suspend fun revokeSession(id: String) = io {
+        if (!activeSessionId.matches(id)) throw ApiException("invalid_session_id", 0)
+        if (!call("DELETE", "/v1/me/sessions/$id").optBoolean("ok", false))
+            throw ApiException("invalid_response", 0)
+    }
+
     suspend fun accountSecurity(): AccountSecurityStatus = io {
         val o = call("GET", "/v1/me/account/security")
         AccountSecurityStatus(o.optString("email").takeIf { !o.isNull("email") && it.isNotBlank() },

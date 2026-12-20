@@ -59,3 +59,16 @@ test('offline feature matrix is kept under version control', async () => {
   assert.match(matrix, /Telegram Mini App/);
   assert.match(matrix, /Офлайн-хранение/);
 });
+
+
+test('all client families expose session management in Svaga ID security', async () => {
+  for (const path of ['docs/app/js/account-security.js',
+    'app/src/main/java/com/svaga/archive/AccountSecurity.kt',
+    'desktop/src/main/kotlin/com/svaga/archive/desktop/AccountSecurity.kt']) {
+    const source = await readFile(path, 'utf8');
+    assert.match(source, /ActiveSessionsCard/);
+    assert.match(source, /activeSessions\(/);
+    assert.match(source, /revokeSession\(/);
+    assert.match(source, /current/);
+  }
+});

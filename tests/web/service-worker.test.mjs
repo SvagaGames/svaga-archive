@@ -45,7 +45,7 @@ function fixture(network = async () => { throw new Error('offline'); }, faults =
         if (faults.open) throw new Error('Cache Storage unavailable');
         return cache;
       },
-      async keys() { return ['svaga-shell-v30', 'svaga-archive-shell-v29', 'svaga-archive-shell-v31', 'svaga-archive-shell-v32', 'svaga-archive-shell-v33', 'svaga-archive-shell-v34', 'svaga-archive-shell-v35', 'svaga-images-v1', 'svaga-life-shell']; },
+      async keys() { return ['svaga-shell-v30', 'svaga-archive-shell-v29', 'svaga-archive-shell-v31', 'svaga-archive-shell-v32', 'svaga-archive-shell-v33', 'svaga-archive-shell-v34', 'svaga-archive-shell-v35', 'svaga-archive-shell-v36', 'svaga-images-v1', 'svaga-life-shell']; },
       async delete(key) { deleted.push(key); },
     },
   });
@@ -69,7 +69,7 @@ test('shell upgrade keeps MAX, Telegram and other apps\' caches separate', async
   assert.ok(worker.added().includes('tg.html'));
   assert.ok(worker.added().includes('js/account-security.js'));
   await worker.event('activate');
-  assert.deepEqual(worker.deleted.sort(), ['svaga-archive-shell-v29', 'svaga-archive-shell-v31', 'svaga-archive-shell-v32', 'svaga-archive-shell-v33', 'svaga-archive-shell-v34', 'svaga-shell-v30']);
+  assert.deepEqual(worker.deleted.sort(), ['svaga-archive-shell-v29', 'svaga-archive-shell-v31', 'svaga-archive-shell-v32', 'svaga-archive-shell-v33', 'svaga-archive-shell-v34', 'svaga-archive-shell-v35', 'svaga-shell-v30']);
 });
 
 test('offline Mini App navigation with query parameters keeps the correct shell', async () => {
