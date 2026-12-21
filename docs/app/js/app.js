@@ -598,6 +598,22 @@ function Controls({ id, lib, sec, platforms = [] }) {
 
 // =============================== profile and achievements ===============================
 
+function InviteCard(){
+  const [open,setOpen]=useState(false);
+  return html`<div class="card"><button class="btn sec" onClick=${()=>setOpen(!open)}>${ru()?'Пригласить друга':'Invite a friend'}</button>${open&&html`<${InviteDetails} />`}</div>`;
+}
+function InviteDetails(){
+  const [d,err,retry]=useLoad(()=>api.invite(),[]);
+  const [code,setCode]=useState(''),[busy,setBusy]=useState(false);
+  const redeem=async()=>{if(busy)return;setBusy(true);try{await api.redeemInvite(code);setCode('');retry();toast(ru()?'Приглашение принято':'Invite accepted');}catch(e){toast(errorText(e));}finally{setBusy(false);}};
+  if(err)return html`<${ErrorBox} text=${err} retry=${retry}/>`;
+  if(!d)return html`<${Spinner}/>`;
+  return html`<div class="col"><h3>${d.code}</h3><input readonly value=${d.link} onClick=${e=>e.target.select()}/>
+  <button class="btn sec" onClick=${async()=>{try{await navigator.clipboard.writeText(d.link);toast(ru()?'Скопировано':'Copied');}catch(e){toast(errorText(e));}}}>${ru()?'Копировать ссылку':'Copy link'}</button>
+  <p>${ru()?'Приглашено: ':'Invited: '}${d.invited}</p>
+  ${d.invitedBy&&html`<p>${ru()?'Пригласил: ':'Invited by: '}${d.invitedBy}</p>`}
+  ${d.canRedeem&&html`<input maxlength="6" value=${code} onInput=${e=>setCode(e.target.value.toUpperCase())}/><button class="btn" disabled=${busy||!/^[A-Z0-9]{6}$/.test(code)} onClick=${redeem}>${ru()?'Принять приглашение':'Redeem invite'}</button>`}</div>`;
+}
 function Profile() {
   const s = useStore();
   const [ach, err, retry] = useLoad(() => api.achievements(), []);
@@ -626,6 +642,7 @@ function Profile() {
     </div>
     ${err && html`<${ErrorBox} text=${err} retry=${retry} />`}
     <a class="btn sec" href="#/achievements">${t('achievements')} →</a>
+    <${InviteCard} />
     <${DayStats} />
     <${PlatformMap} />
     <${MyEvents} />

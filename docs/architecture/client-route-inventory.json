@@ -389,6 +389,8 @@
       "/v1/me/identities",
       "/v1/me/identities/:id",
       "/v1/me/identities/:id/start",
+      "/v1/me/invite",
+      "/v1/me/invite/redeem",
       "/v1/me/password/change",
       "/v1/me/password/set",
       "/v1/me/platform-map",
@@ -410,6 +412,7 @@
       "/v1/messages/read-all",
       "/v1/news",
       "/v1/news-comments/:id",
+      "/v1/news-comments/:id/like",
       "/v1/news-comments/:id/report",
       "/v1/news/:id",
       "/v1/news/:id/comments",
@@ -664,7 +667,7 @@
       "transport": {
         "android": true,
         "windows": false,
-        "web": false
+        "web": true
       }
     },
     {
@@ -700,7 +703,7 @@
       "transport": {
         "android": true,
         "windows": false,
-        "web": false
+        "web": true
       }
     },
     {

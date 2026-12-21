@@ -487,6 +487,26 @@ export const api = {
   news: (f = {}) => call('GET', `/v1/news?offset=${f.offset || 0}${f.q ? `&q=${encodeURIComponent(f.q)}` : ''}${f.category ? `&category=${f.category}` : ''}${f.parts ? `&parts=${encodeURIComponent(f.parts)}` : ''}`).then((o) => o.items || []),
   editNews: (id, fields) => call('PATCH', `/v1/news/${id}`, fields),
   setNewsLike: (id, like) => call(like ? 'POST' : 'DELETE', `/v1/news/${id}/like`),
+  async likeNewsComment(id,on) {
+    if(!Number.isSafeInteger(id)||id<=0||typeof on!=='boolean')throw new ApiError('invalid_comment',0);
+    const o=await call(on?'POST':'DELETE',`/v1/news-comments/${id}/like`);
+    if(o.liked!==on||!Number.isSafeInteger(o.likes)||o.likes<0)throw new ApiError('invalid_response',0);
+    return o;
+  },
+  async invite() {
+    const o=await call('GET','/v1/me/invite');
+    if(!/^[A-Z0-9]{6}$/.test(o.code)||!Number.isSafeInteger(o.invited)||o.invited<0||typeof o.canRedeem!=='boolean')throw new ApiError('invalid_response',0);
+    let link;try{link=new URL(o.link)}catch{throw new ApiError('invalid_response',0)}
+    if(link.protocol!=='https:'||link.pathname!=='/i/'+o.code||link.username||link.password)throw new ApiError('invalid_response',0);
+    return o;
+  },
+  async redeemInvite(code) {
+    code=String(code).trim().toUpperCase();
+    if(!/^[A-Z0-9]{6}$/.test(code))throw new ApiError('invalid_invite',0);
+    const o=await call('POST','/v1/me/invite/redeem',{code});
+    if(o.ok!==true)throw new ApiError('invalid_response',0);
+    return o;
+  },
   newsComments: (id) => call('GET', `/v1/news/${id}/comments?offset=0`).then((o) => o.items || []),
   postNewsComment: (id, body) => call('POST', `/v1/news/${id}/comments`, { body }),
   deleteNewsComment: (id) => call('DELETE', `/v1/news-comments/${id}`),

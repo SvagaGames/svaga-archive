@@ -92,7 +92,7 @@ function Thread({ uid }) {
       <div ref=${end}></div>
     </div>
     ${th.canWrite !== true || th.blockedByMe === true ? html`<p class="muted small">${a('chat_cant_write')}</p>` : html`<form class="row gap send" onSubmit=${send}>
-      <input class="grow" placeholder=${a('chat_hint')} maxlength="2000" value=${text} onInput=${(e) => setText(e.target.value)} />
+      <input class="grow" placeholder=${a('chat_hint')} maxlength="1000" value=${text} onInput=${(e) => setText(e.target.value)} />
       <button class="btn" disabled=${busy || !text.trim()}>${a('chat_send')}</button></form>`}
   </div>`;
 }
@@ -204,11 +204,18 @@ function NewsCard({ n, changed, openParts }) {
 
 function NewsComments({ id, me }) {
   const [n, setN] = useState(0);
-  const [list] = useLoad(() => api.newsComments(id), [id, n]);
+  const [list,err,retry,setList] = useLoad(() => api.newsComments(id), [id, n]);
+  const [busyLike,setBusyLike]=useState(null);
+  const toggleLike=async(c)=>{
+    if(busyLike!==null)return;
+    setBusyLike(c.id);
+    try{const result=await api.likeNewsComment(c.id,!c.liked);setList(list.map(x=>x.id===c.id?{...x,...result}:x));}
+    catch(e){toast(errorText(e));}finally{setBusyLike(null);}
+  };
   const [text, setText] = useState('');
   return html`<div class="col">
     ${list && (list.length ? list.map((c) => html`<div key=${c.id} class="row gap top"><${Avatar} id=${c.userId} v=${c.avatarVersion} name=${c.name} size=${30} />
-      <div class="grow"><b>${c.name}</b> <span class="muted small">${ago(c.createdAt)}</span><p class="pre">${c.body}</p></div>
+      <div class="grow"><b>${c.name}</b> <span class="muted small">${ago(c.createdAt)}</span><p class="pre">${c.body}</p><button class="link small" disabled=${!me||busyLike!==null} aria-pressed=${!!c.liked} onClick=${()=>toggleLike(c)}>${c.liked?'♥':'♡'} ${c.likes??0}</button></div>
       ${me && c.userId !== me && html`<${ReportAction} key=${c.id} action=${() => api.reportComment(c.id, true)} />`}
       ${(c.userId === me || isStaff()) && html`<button class="link red small" onClick=${async () => { try { await api.deleteNewsComment(c.id); setN(n + 1); } catch (e) { toast(errorText(e)); } }}>${t('delete')}</button>`}</div>`)
       : html`<p class="muted small">${a('news_no_comments_hint')}</p>`)}
