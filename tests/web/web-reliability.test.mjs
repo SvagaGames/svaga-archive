@@ -791,3 +791,28 @@ test('list metadata requires confirmation and sends explicit private and cleared
   globalThis.fetch=async()=>json({ok:false});
   await assert.rejects(api.updateList(2,'Title','',false),{code:'invalid_response'});
 });
+
+
+test('profile extras preserve private compatibility and reject foreign private lists', async () => {
+  const id='12345678-1234-1234-1234-123456789abc';
+  globalThis.fetch=async()=>json({hidden:true,percent:99,theyHave:[1]});
+  assert.deepEqual(await api.compatibility(id),{hidden:true});
+  globalThis.fetch=async()=>json({hidden:false,percent:70,shared:5,lovedBoth:[1],theyHave:[2],iHave:[]});
+  assert.equal((await api.compatibility(id)).percent,70);
+  globalThis.fetch=async()=>json({hidden:false,percent:101,shared:5,lovedBoth:[],theyHave:[],iHave:[]});
+  await assert.rejects(api.compatibility(id),{code:'invalid_response'});
+  globalThis.fetch=async()=>json({items:[{id:1,title:'Public',public:true},{id:2,title:'Private',public:false}]});
+  assert.deepEqual((await api.userLists(id)).map(x=>x.id),[1]);
+  await assert.rejects(api.userLists('../me'),{code:'invalid_id'});
+});
+test('profile comments check owner and bounded pagination', async () => {
+  const id='12345678-1234-1234-1234-123456789abc';
+  globalThis.fetch=async(url)=>{
+    assert.match(String(url),/offset=30$/);
+    return json({items:[{id:1,userId:id,body:'Review',gameId:1}]});
+  };
+  assert.equal((await api.userComments(id,30))[0].body,'Review');
+  await assert.rejects(api.userComments(id,2001),{code:'invalid_offset'});
+  globalThis.fetch=async()=>json({items:[{id:1,userId:'other',body:'wrong'}]});
+  await assert.rejects(api.userComments(id),{code:'invalid_response'});
+});

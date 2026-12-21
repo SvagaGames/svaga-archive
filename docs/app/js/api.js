@@ -191,6 +191,10 @@ function discoveryGames(items) {
   return items;
 }
 
+function validateProfileId(id) {
+  if(typeof id!=='string'||!sessionIdPattern.test(id))throw new ApiError('invalid_id',0);
+}
+
 export const api = {
   // ---- sign-in ----
   forgot: (email) => execute('POST', '/v1/auth/forgot', { email: email.trim() }, false),
@@ -349,6 +353,30 @@ export const api = {
   },
   feed: (offset) => call('GET', `/v1/feed/friends?offset=${offset}`).then((o) => o.items || []),
   publicProfile: (id) => call('GET', `/v1/users/${id}/profile`),
+  async userLists(id) {
+    validateProfileId(id);
+    const o = await call('GET', `/v1/users/${id}/lists`);
+    if (!Array.isArray(o.items)||o.items.some(x=>!x||!Number.isSafeInteger(x.id)||x.id<=0||typeof x.title!=='string'||typeof x.public!=='boolean'))
+      throw new ApiError('invalid_response',0);
+    return o.items.filter(x=>x.public||id.toLowerCase()===session.get().userId?.toLowerCase());
+  },
+  async userComments(id,offset=0) {
+    validateProfileId(id);
+    if(!Number.isInteger(offset)||offset<0||offset>2000)throw new ApiError('invalid_offset',0);
+    const o=await call('GET',`/v1/users/${id}/comments?offset=${offset}`);
+    if(!Array.isArray(o.items)||o.items.some(x=>!x||!Number.isSafeInteger(x.id)||x.id<=0||typeof x.body!=='string'||x.userId!==id))
+      throw new ApiError('invalid_response',0);
+    return o.items;
+  },
+  async compatibility(id) {
+    validateProfileId(id);
+    const o=await call('GET',`/v1/users/${id}/compat`);
+    if(o?.hidden===true)return {hidden:true};
+    if(o?.hidden!==false||!Number.isInteger(o.percent)||o.percent<0||o.percent>100||!Number.isInteger(o.shared)||o.shared<0||
+       !['lovedBoth','theyHave','iHave'].every(k=>Array.isArray(o[k])&&o[k].length<=12&&o[k].every(n=>Number.isSafeInteger(n)&&n>0)))
+      throw new ApiError('invalid_response',0);
+    return {hidden:false,percent:o.percent,shared:o.shared,lovedBoth:o.lovedBoth,theyHave:o.theyHave,iHave:o.iHave};
+  },
 
   // ---- events ----
   quests: () => call('GET', '/v1/quests').then((o) => o.items || []),

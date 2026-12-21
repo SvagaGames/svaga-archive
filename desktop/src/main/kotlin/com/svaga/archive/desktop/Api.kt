@@ -753,6 +753,44 @@ class Api : LibraryApi {
         PeoplePage(items, o.optInt("total", items.size), o.optInt("nextOffset", offset + items.size), o.optBoolean("hasMore"))
     }
 
+    suspend fun userLists(id: String): List<GameList> = io {
+        if(!activeSessionId.matches(id))throw ApiException("invalid_id",0)
+        val o=call("GET","/v1/users/$id/lists")
+        val rows=o.optJSONArray("items")?:throw ApiException("invalid_response",0)
+        rows.objects().map { row ->
+            if(row.optLong("id")<=0||row.opt("title") !is String||row.opt("public") !is Boolean)throw ApiException("invalid_response",0)
+            parseList(row)
+        }.filter { it.public || id.equals(Store.userId,ignoreCase=true) }
+    }
+    suspend fun userComments(id: String, offset: Int=0): List<Comment> = io {
+        if(!activeSessionId.matches(id)||offset !in 0..2000)throw ApiException("invalid_id",0)
+        val rows=call("GET","/v1/users/$id/comments?offset=$offset").optJSONArray("items")?:throw ApiException("invalid_response",0)
+        rows.objects().map {
+            if(it.optLong("id")<=0||it.opt("body") !is String||it.optString("userId")!=id)throw ApiException("invalid_response",0)
+            parseComment(it)
+        }
+    }
+    suspend fun compatibility(id:String): ProfileCompatibility = io {
+        if(!activeSessionId.matches(id))throw ApiException("invalid_id",0)
+        val o=call("GET","/v1/users/$id/compat")
+        if(o.opt("hidden")==true)ProfileCompatibility(true)
+        else {
+            val percent=o.optInt("percent",-1)
+            val shared=o.optInt("shared",-1)
+            if(o.opt("hidden")!=false||percent !in 0..100||shared<0)throw ApiException("invalid_response",0)
+            fun ids(key:String):List<Int>{
+                val arr=o.optJSONArray(key)?:throw ApiException("invalid_response",0)
+                if(arr.length()>12)throw ApiException("invalid_response",0)
+                return (0 until arr.length()).map { i ->
+                    val n=arr.opt(i) as? Number?:throw ApiException("invalid_response",0)
+                    val v=n.toInt()
+                    if(v<=0||v.toDouble()!=n.toDouble())throw ApiException("invalid_response",0)
+                    v
+                }
+            }
+            ProfileCompatibility(false,percent,shared,ids("lovedBoth"),ids("theyHave"),ids("iHave"))
+        }
+    }
     suspend fun userFriends(id: String): List<Person> = io { call("GET", "/v1/users/$id/friends").optJSONArray("items").objects().map { parsePerson(it) } }
     suspend fun readAllMessages() = io { call("POST", "/v1/messages/read-all", JSONObject()); Unit }
     suspend fun clearReadNotifications() = io { call("DELETE", "/v1/notifications"); Unit }

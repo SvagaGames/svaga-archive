@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "sourceCommit": "863b47f751be6a7a914579078a2ccd005ae58c90",
-  "scope": "Static /v1 route literal inventory, without HTTP verbs. Not proof of screen or runtime support; shared Web transport serves Web, Telegram, MAX. Updated for stage 7.2 in the same commit. Updated for stage 7.3 in the same commit. Updated for stage 7.4.1 in the same commit.",
+  "sourceCommit": "154e49945827941d54eaccd3fda0eb1ca649070b",
+  "scope": "Static /v1 route literal inventory, without HTTP verbs. Not proof of screen or runtime support; shared Web transport serves Web, Telegram, MAX. Updated for stage 7.2 in the same commit. Updated for stage 7.3 in the same commit. Updated for stage 7.4.1 in the same commit. Updated for stage 7.5.1 in the same commit.",
   "sourcePaths": {
     "android": "app/src/main/java/com/svaga/archive/Api.kt",
     "windows": "desktop/src/main/kotlin/com/svaga/archive/desktop/Api.kt",
@@ -295,7 +295,10 @@
       "/v1/telegram/info",
       "/v1/telegram/link-start",
       "/v1/users",
+      "/v1/users/:id/comments",
+      "/v1/users/:id/compat",
       "/v1/users/:id/friends",
+      "/v1/users/:id/lists",
       "/v1/users/:id/profile"
     ],
     "web": [
@@ -428,7 +431,10 @@
       "/v1/telegram/me",
       "/v1/telegram/notify",
       "/v1/users",
+      "/v1/users/:id/comments",
+      "/v1/users/:id/compat",
       "/v1/users/:id/friends",
+      "/v1/users/:id/lists",
       "/v1/users/:id/profile"
     ]
   },
@@ -645,8 +651,8 @@
       "note": "Права видимости.",
       "transport": {
         "android": true,
-        "windows": false,
-        "web": false
+        "windows": true,
+        "web": true
       }
     },
     {
@@ -669,8 +675,8 @@
       "note": "Сверить приватность.",
       "transport": {
         "android": true,
-        "windows": false,
-        "web": false
+        "windows": true,
+        "web": true
       }
     },
     {
@@ -681,8 +687,8 @@
       "note": "Фильтрация и пагинация.",
       "transport": {
         "android": true,
-        "windows": false,
-        "web": false
+        "windows": true,
+        "web": true
       }
     },
     {
