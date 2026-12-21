@@ -34,7 +34,7 @@ jobs:
           echo "SVAGA_KEYS=$DIR" >> "$GITHUB_ENV"
           keytool -list -v -keystore "$DIR/svaga.jks" -alias "$KEY_ALIAS" -storepass "$STORE_PASSWORD" | grep -E "SHA1|SHA256"
       # GitHub and RuStore get APKs. Both are release builds (R8), one key.
-      - run: gradle assembleGithubRelease assembleRustoreRelease --no-daemon --console=plain
+      - run: gradle testGithubDebugUnitTest assembleGithubRelease assembleRustoreRelease --no-daemon --console=plain
       - name: List RuStore SDK classes (diagnostics on failure)
         if: failure()
         run: |

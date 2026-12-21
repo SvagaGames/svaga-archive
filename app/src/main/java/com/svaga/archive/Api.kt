@@ -735,6 +735,135 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
+
+    // ---- Svaga Storage ----
+
+    suspend fun storageAccess(): Boolean = io {
+        if (store.access == null) false
+        else call("GET", "/v1/storage/access")
+            .optBoolean("enabled", false)
+    }
+
+    suspend fun storageAvailability(
+        gameId: Int,
+        platformId: Int,
+    ): StorageAvailability = io {
+        if (store.access == null) {
+            StorageAvailability()
+        } else {
+            val result = call(
+                "GET",
+                "/v1/storage/availability/$gameId/$platformId",
+            )
+            val array = result.optJSONArray("files") ?: JSONArray()
+            val files = (0 until array.length()).mapNotNull { i ->
+                val f = array.optJSONObject(i) ?: return@mapNotNull null
+                StorageFile(
+                    storageId = f.optString("storageId"),
+                    title = f.optString("title"),
+                    language = f.optString("language"),
+                    region = f.optString("region"),
+                    format = f.optString("format"),
+                    size = f.optLong("size"),
+                    sha256 = f.optString("sha256"),
+                    fileCount = f.optInt("fileCount", 1),
+                    multipart = f.optBoolean("multipart"),
+                    downloadEnabled = f.optBoolean("downloadEnabled"),
+                )
+            }.filter {
+                it.downloadEnabled &&
+                it.storageId.matches(Regex("[a-z0-9-]{1,100}")) &&
+                it.size > 0 &&
+                it.sha256.matches(Regex("[a-fA-F0-9]{64}"))
+            }
+
+            StorageAvailability(
+                available = result.optBoolean("available") &&
+                    files.isNotEmpty(),
+                files = files,
+            )
+        }
+    }
+
+    suspend fun storageDownload(
+        file: StorageFile,
+        target: java.io.File,
+    ): Unit = io {
+        require(file.downloadEnabled)
+        require(!file.multipart && file.fileCount == 1)
+        require(file.format.equals("zip", true))
+        require(file.storageId.matches(Regex("[a-z0-9-]{1,100}")))
+        require(file.size in 1L..StorageDownloadManager.MAX_FILE_SIZE)
+
+        val owner = store.userId
+        val token = store.access
+            ?: throw ApiException("account_required", 401)
+
+        val client = http.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+
+        fun request(access: String): okhttp3.Response {
+            check(store.userId == owner)
+            val req = Request.Builder()
+                .url(BASE_URL + "/v1/storage/games/${file.storageId}/download")
+                .header("Authorization", "Bearer $access")
+                .header("Accept", "application/zip")
+                .get()
+                .build()
+            return client.newCall(req).execute()
+        }
+
+        var response = request(token)
+
+        if (response.code == 401) {
+            response.close()
+            check(store.userId == owner)
+            if (!refreshTokens(token)) {
+                throw ApiException("account_required", 401)
+            }
+            response = request(
+                store.access ?: throw ApiException("account_required", 401)
+            )
+        }
+
+        try {
+            response.use { resp ->
+                if (!resp.isSuccessful) {
+                    throw ApiException("storage_download_failed", resp.code)
+                }
+
+                val body = resp.body ?: error("Empty response")
+                check(body.contentLength() == -1L ||
+                    body.contentLength() == file.size)
+
+                body.byteStream().use { input ->
+                    target.outputStream().use { output ->
+                        val buffer = ByteArray(65536)
+                        var total = 0L
+
+                        while (true) {
+                            check(store.userId == owner)
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            check(total <= file.size)
+                            output.write(buffer, 0, count)
+                        }
+                        check(total == file.size)
+                    }
+                }
+            }
+
+            check(store.userId == owner)
+            check(StorageDownloadManager.verify(target, file))
+        } catch (e: Exception) {
+            target.delete()
+            throw e
+        }
+    }
+
     // ---- auth ----
     suspend fun login(email: String, password: String) = io {
         val body = JSONObject().put("email", email).put("password", password)

@@ -159,6 +159,7 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
                     }
                 }
                 Spacer(Modifier.height(10.dp))
+                StorageDownloadButton(vm, id)
                 PlaytimeRow(vm, id)
                 if (vm.loggedIn && !(game.releaseDate != null && game.releaseDate > java.time.LocalDate.now().toString())) SessionCard(vm, id, game.name)
                 TtbRow(vm, id)
