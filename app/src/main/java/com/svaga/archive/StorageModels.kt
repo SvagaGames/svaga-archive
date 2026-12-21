@@ -11,6 +11,9 @@ data class StorageFile(
     val fileCount: Int,
     val multipart: Boolean,
     val downloadEnabled: Boolean,
+    val catalogGameId: Int = 0,
+    val catalogPlatformId: Int = 0,
+    val platform: String = "",
 )
 
 data class StorageAvailability(

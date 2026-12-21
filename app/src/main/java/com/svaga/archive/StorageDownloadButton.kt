@@ -13,7 +13,7 @@ import java.io.File
 
 @Composable
 fun StorageDownloadButton(vm: AppViewModel, gameId: Int) {
-    if (!vm.loggedIn || gameId != 358) return
+    if (!vm.loggedIn) return
 
     key(vm.userId, gameId) {
         StorageDownloadContent(vm, gameId)
@@ -87,7 +87,7 @@ private fun StorageDownloadContent(vm: AppViewModel, gameId: Int) {
         Text("Svaga Storage", color = Ink)
 
         availability.files.forEach { file ->
-            Text("${file.title} · NES", color = Ink)
+            Text("${file.title} · ${file.platform}", color = Ink)
             Text(
                 "${file.language.uppercase()} · ZIP · ${file.size} B",
                 color = Muted
