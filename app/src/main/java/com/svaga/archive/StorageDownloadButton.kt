@@ -37,7 +37,7 @@ private fun StorageDownloadContent(vm: AppViewModel, gameId: Int) {
     LaunchedEffect(owner, gameId) {
         try {
             if (vm.api.storageAccess()) {
-                availability = vm.api.storageAvailability(gameId, 18)
+                availability = vm.api.storageAvailability(gameId)
             }
         } catch (e: CancellationException) {
             throw e
@@ -89,7 +89,7 @@ private fun StorageDownloadContent(vm: AppViewModel, gameId: Int) {
         availability.files.forEach { file ->
             Text("${file.title} · ${file.platform}", color = Ink)
             Text(
-                "${file.language.uppercase()} · ZIP · ${file.size} B",
+                "${StorageFormat.language(file.language)} · ZIP · ${StorageFormat.size(file.size)}",
                 color = Muted
             )
 

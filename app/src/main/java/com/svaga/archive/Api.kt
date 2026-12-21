@@ -746,14 +746,13 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
 
     suspend fun storageAvailability(
         gameId: Int,
-        platformId: Int,
     ): StorageAvailability = io {
         if (store.access == null) {
             StorageAvailability()
         } else {
             val result = call(
                 "GET",
-                "/v1/storage/availability/$gameId/$platformId",
+                "/v1/storage/availability/$gameId",
             )
             val array = result.optJSONArray("files") ?: JSONArray()
             val files = (0 until array.length()).mapNotNull { i ->
@@ -769,11 +768,20 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
                     fileCount = f.optInt("fileCount", 1),
                     multipart = f.optBoolean("multipart"),
                     downloadEnabled = f.optBoolean("downloadEnabled"),
+                    catalogGameId = f.optInt("catalogGameId"),
+                    catalogPlatformId = f.optInt("catalogPlatformId"),
+                    platform = f.optString("platform"),
                 )
             }.filter {
                 it.downloadEnabled &&
                 it.storageId.matches(Regex("[a-z0-9-]{1,100}")) &&
-                it.size > 0 &&
+                it.size in 1L..StorageDownloadManager.MAX_FILE_SIZE &&
+                it.catalogGameId == gameId &&
+                it.catalogPlatformId > 0 &&
+                it.platform.isNotBlank() &&
+                it.fileCount == 1 &&
+                !it.multipart &&
+                it.format.equals("zip", true) &&
                 it.sha256.matches(Regex("[a-fA-F0-9]{64}"))
             }
 
@@ -800,6 +808,8 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
             ?: throw ApiException("account_required", 401)
 
         val client = http.newBuilder()
+            .callTimeout(120, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(100, java.util.concurrent.TimeUnit.SECONDS)
             .followRedirects(false)
             .followSslRedirects(false)
             .build()
