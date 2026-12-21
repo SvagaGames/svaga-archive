@@ -57,7 +57,7 @@ fun App(vm: AppViewModel = viewModel()) {
                     crash = null
                 }
                 !vm.loggedIn && !vm.guest -> AuthScreen(vm)
-                else -> MainNav(vm)
+                else -> StorageAwareMainNav(vm)
             }
             if (vm.askAccount) AccountNeededDialog(vm)
             vm.inviteFriend?.let { name ->
@@ -482,4 +482,48 @@ private fun LongSessionDialog(vm: AppViewModel, s: PlaySession, secs: Long) {
             }
         },
     )
+}
+
+
+@Composable
+private fun StorageAwareMainNav(vm: AppViewModel) {
+    key(vm.userId, vm.loggedIn) {
+        var storageAllowed by remember { mutableStateOf(false) }
+        var storageOpen by remember { mutableStateOf(false) }
+
+        LaunchedEffect(vm.userId, vm.loggedIn) {
+            storageAllowed = false
+
+            if (vm.loggedIn) {
+                try {
+                    storageAllowed = vm.api.storageAccess()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    storageAllowed = false
+                }
+            }
+        }
+
+        if (storageAllowed && storageOpen) {
+            StorageLibraryScreen(vm) {
+                storageOpen = false
+            }
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                if (storageAllowed) {
+                    androidx.compose.material3.TextButton(
+                        onClick = { storageOpen = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Svaga Storage · NES")
+                    }
+                }
+
+                Box(Modifier.weight(1f)) {
+                    MainNav(vm)
+                }
+            }
+        }
+    }
 }

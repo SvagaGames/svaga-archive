@@ -744,6 +744,55 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
             .optBoolean("enabled", false)
     }
 
+
+    suspend fun storageLibraryStats(): StorageLibraryStats = io {
+        if (store.access == null) {
+            throw ApiException("account_required", 401)
+        }
+
+        StorageLibraryJson.stats(
+            call("GET", "/v1/storage/library/stats")
+        )
+    }
+
+    suspend fun storageLibraryPage(
+        query: String = "",
+        filter: StorageLibraryFilter = StorageLibraryFilter.ALL,
+        offset: Int = 0,
+        limit: Int = 50,
+    ): StorageLibraryPage = io {
+        if (store.access == null) {
+            throw ApiException("account_required", 401)
+        }
+
+        require(offset >= 0)
+        require(limit in 1..100)
+
+        val path = "/v1/storage/library" +
+            "?q=" + enc(query.take(120)) +
+            "&filter=" + enc(filter.key) +
+            "&offset=" + offset +
+            "&limit=" + limit
+
+        StorageLibraryJson.page(
+            call("GET", path)
+        )
+    }
+
+    suspend fun storageLibraryDetails(
+        libraryId: String,
+    ): StorageLibraryDetails = io {
+        if (store.access == null) {
+            throw ApiException("account_required", 401)
+        }
+
+        require(libraryId.matches(Regex("[a-f0-9]{64}")))
+
+        StorageLibraryJson.details(
+            call("GET", "/v1/storage/library/$libraryId")
+        )
+    }
+
     suspend fun storageAvailability(
         gameId: Int,
     ): StorageAvailability = io {

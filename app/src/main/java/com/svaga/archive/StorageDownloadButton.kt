@@ -21,7 +21,11 @@ fun StorageDownloadButton(vm: AppViewModel, gameId: Int) {
 }
 
 @Composable
-private fun StorageDownloadContent(vm: AppViewModel, gameId: Int) {
+private fun StorageDownloadContent(
+    vm: AppViewModel,
+    gameId: Int,
+    suppliedFiles: List<StorageFile>? = null,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val owner = vm.userId
@@ -34,10 +38,19 @@ private fun StorageDownloadContent(vm: AppViewModel, gameId: Int) {
     var pendingFile by remember { mutableStateOf<File?>(null) }
     var pendingInfo by remember { mutableStateOf<StorageFile?>(null) }
 
-    LaunchedEffect(owner, gameId) {
+    LaunchedEffect(owner, gameId, suppliedFiles) {
+        availability = StorageAvailability()
+
         try {
             if (vm.api.storageAccess()) {
-                availability = vm.api.storageAvailability(gameId)
+                availability = if (suppliedFiles != null) {
+                    StorageAvailability(
+                        available = suppliedFiles.isNotEmpty(),
+                        files = suppliedFiles,
+                    )
+                } else {
+                    vm.api.storageAvailability(gameId)
+                }
             }
         } catch (e: CancellationException) {
             throw e
@@ -89,7 +102,7 @@ private fun StorageDownloadContent(vm: AppViewModel, gameId: Int) {
         availability.files.forEach { file ->
             Text("${file.title} · ${file.platform}", color = Ink)
             Text(
-                "${StorageFormat.language(file.language)} · ZIP · ${StorageFormat.size(file.size)}",
+                "${StorageFormat.language(file.language)} · ${file.region} · ZIP · ${StorageFormat.size(file.size)}",
                 color = Muted
             )
 
@@ -138,5 +151,29 @@ private fun StorageDownloadContent(vm: AppViewModel, gameId: Int) {
         if (message.isNotBlank()) {
             Text(message, color = Ink)
         }
+    }
+}
+
+
+@Composable
+internal fun StoragePrivateDownloadButtons(
+    vm: AppViewModel,
+    libraryId: String,
+    versions: List<StorageLibraryVersion>,
+) {
+    if (!vm.loggedIn) return
+
+    val files = remember(versions) {
+        StorageLibraryPresentation.sortedVersions(versions)
+            .filter { it.downloadEnabled && it.verified }
+            .map { it.toDownloadFile() }
+    }
+
+    key(vm.userId, libraryId) {
+        StorageDownloadContent(
+            vm = vm,
+            gameId = 0,
+            suppliedFiles = files,
+        )
     }
 }
