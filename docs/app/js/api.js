@@ -385,16 +385,24 @@ export const api = {
     return moderationAck(await call('PUT', `/v1/lists/${id}`, { title: title.trim(), description: description.trim() || null, public: isPublic }));
   },
   async reorderList(id, before, after) {
+    const identity = session.revision();
+    const active = () => {
+      if (identity === null || session.revision() !== identity) throw new ApiError('session_changed', 0);
+    };
     moderationId(id);
     const valid = a => Array.isArray(a) && a.length <= 200 && a.every(n => Number.isSafeInteger(n) && n > 0) && new Set(a).size === a.length;
     if (!valid(before) || !valid(after) || before.length !== after.length || after.some(n => !before.includes(n)))
       throw new ApiError('invalid_list_order', 0);
+    active();
     const current = await api.gameList(id);
+    active();
     if (current.mine !== true || !Array.isArray(current.items) ||
         JSON.stringify(current.items.map(x => x.gameId)) !== JSON.stringify(before))
       throw new ApiError('list_changed', 409);
     await moderationAck(await call('PUT', `/v1/lists/${id}/order`, { gameIds: after }));
+    active();
     const confirmed = await api.gameList(id);
+    active();
     if (confirmed.mine !== true || !Array.isArray(confirmed.items) ||
         JSON.stringify(confirmed.items.map(x => x.gameId)) !== JSON.stringify(after))
       throw new ApiError('list_changed', 409);
