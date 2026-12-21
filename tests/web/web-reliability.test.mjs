@@ -741,3 +741,26 @@ test('moderation calls match server semantics and require explicit acknowledgeme
   await assert.rejects(api.reportMessage(13), { http: 404 });
   assert.equal(session.get().userId, 'user-a');
 });
+
+
+test('discovery endpoints validate release subscriptions and anniversary envelopes', async () => {
+  const calls=[];
+  globalThis.fetch=async(url,opts)=>{
+    const path=pathOf(url);calls.push([opts.method,path]);
+    if(path==='/v1/me/release-follows')return json({ids:[1,2,1]});
+    if(path==='/v1/me/release-follows/1')return json({following:opts.method==='PUT'});
+    if(path==='/v1/onthisday')return json({items:[{id:1,name:'Game',yearsAgo:20}],platforms:[{name:'Console',year:2006,yearsAgo:20}]});
+    return json({items:[{id:2,name:'Recommendation'}],personal:false});
+  };
+  assert.deepEqual(await api.releaseFollows(),[1,2]);
+  await api.setReleaseFollow(1,true);await api.setReleaseFollow(1,false);
+  assert.equal((await api.onThisDay()).items[0].yearsAgo,20);
+  assert.equal((await api.recommendations()).personal,false);
+  assert.deepEqual(calls,[['GET','/v1/me/release-follows'],['PUT','/v1/me/release-follows/1'],['DELETE','/v1/me/release-follows/1'],['GET','/v1/onthisday'],['GET','/v1/me/recommendations']]);
+  await assert.rejects(api.setReleaseFollow(-1,true),{code:'invalid_id'});
+  globalThis.fetch=async()=>json({following:false});
+  await assert.rejects(api.setReleaseFollow(1,true),{code:'invalid_response'});
+  globalThis.fetch=async()=>json({items:[]});
+  await assert.rejects(api.onThisDay(),{code:'invalid_response'});
+  await assert.rejects(api.releaseFollows(),{code:'invalid_response'});
+});

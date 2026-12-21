@@ -1,5 +1,6 @@
 import { html, render, useState, useEffect, useRef } from './preact.js';
 import { AccountSecurityCard } from './account-security.js';
+import { DiscoveryPanel, ReleaseFollow } from './discovery.js';
 import { api, session, VERSION, sectionOpened } from './api.js';
 import {
   a, t, ru, store, update, useStore, toast, setLang, remember, sync, refreshAll, setEntry, removeEntry, setHoursOffline, resolveLibraryConflict, useRoute, go, back,
@@ -419,6 +420,15 @@ const catState = { section: 'popular', q: '', platform: null, items: [], next: 0
 
 function Catalog() {
   const s = useStore();
+  const [mode,setMode] = useState('catalog');
+  return html`<div>
+    <div class="page chips">${[['catalog',ru()?'Каталог':'Catalog'],['calendar',ru()?'Релизы':'Releases'],['anniversary',ru()?'В этот день':'On this day'],['recommendations',ru()?'Рекомендации':'Recommendations']].map(([id,label])=>html`<${Chip} label=${label} on=${mode===id} onClick=${()=>setMode(id)} />`)}</div>
+    ${mode==='catalog'?html`<${CatalogGrid} />`:html`<div class="page"><${DiscoveryPanel} key=${mode+':'+session.revision()} mode=${mode} /></div>`}
+  </div>`;
+}
+
+function CatalogGrid() {
+  const s = useStore();
   const [, force] = useState(0);
   const [typed, setTyped] = useState(catState.q);
   const [hideAdded, setHideAdded] = useState(() => localStorage.getItem('svaga.hideAdded') === '1');
@@ -524,6 +534,7 @@ function Game({ id }) {
           ${sec > 0 && html`<span class="pill cyan">${fmtHours(sec)} ${ru() ? 'ч' : 'h'}</span>`}
         </div>
         <${Controls} id=${id} lib=${lib} sec=${sec} />
+        <${ReleaseFollow} key=${id+':'+session.revision()} id=${id} />
       </div>
     </div>
     ${text && html`<h3>${t('about')}</h3><p class="pre">${text}</p>`}

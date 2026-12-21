@@ -78,6 +78,8 @@ fun GameScreen(app: AppState, id: Int) {
                     }
                     Spacer(Modifier.height(16.dp))
                     LibraryControls(app, id)
+                    Spacer(Modifier.height(8.dp))
+                    ReleaseFollowButton(app,id)
                 }
             }
             val text = summaryRu ?: g.summary

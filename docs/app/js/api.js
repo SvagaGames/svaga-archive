@@ -185,6 +185,12 @@ function moderationAck(o) {
   return o;
 }
 
+function discoveryGames(items) {
+  if (!Array.isArray(items) || items.some(g => !g || !Number.isSafeInteger(g.id) || g.id <= 0 || typeof g.name !== 'string'))
+    throw new ApiError('invalid_response', 0);
+  return items;
+}
+
 export const api = {
   // ---- sign-in ----
   forgot: (email) => execute('POST', '/v1/auth/forgot', { email: email.trim() }, false),
@@ -268,6 +274,31 @@ export const api = {
   deleteAvatar: () => call('DELETE', '/v1/me/avatar'),
 
   // ---- catalog ----
+  async releaseFollows() {
+    const o = await call('GET', '/v1/me/release-follows');
+    if (!Array.isArray(o.ids) || o.ids.some(id => !Number.isSafeInteger(id) || id <= 0))
+      throw new ApiError('invalid_response', 0);
+    return [...new Set(o.ids)];
+  },
+  async setReleaseFollow(id, on) {
+    if (!Number.isSafeInteger(id) || id <= 0 || typeof on !== 'boolean') throw new ApiError('invalid_id', 0);
+    const o = await call(on ? 'PUT' : 'DELETE', `/v1/me/release-follows/${id}`);
+    if (o.following !== on) throw new ApiError('invalid_response', 0);
+    return o;
+  },
+  async recommendations() {
+    const o = await call('GET', '/v1/me/recommendations');
+    return { items: discoveryGames(o.items), personal: o.personal === true };
+  },
+  async onThisDay() {
+    const o = await call('GET', '/v1/onthisday');
+    const items = discoveryGames(o.items);
+    if (!Array.isArray(o.platforms) || o.platforms.some(p => !p || typeof p.name !== 'string' ||
+        !Number.isInteger(p.yearsAgo) || p.yearsAgo < 0 || !Number.isInteger(p.year)) ||
+        items.some(g => !Number.isInteger(g.yearsAgo) || g.yearsAgo < 0))
+      throw new ApiError('invalid_response', 0);
+    return { items, platforms: o.platforms };
+  },
   browse: (section, platform, offset) => call('GET', `/v1/catalog/browse?section=${section}&offset=${offset}${platform ? `&platform=${platform}` : ''}`),
   search: (text, platform, offset) => call('GET', `/v1/catalog/search?q=${q(text)}&offset=${offset}${platform ? `&platform=${platform}` : ''}`),
   game: (id) => call('GET', `/v1/catalog/games/${id}`),

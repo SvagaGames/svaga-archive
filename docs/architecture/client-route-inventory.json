@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "sourceCommit": "5a5978053004efce25a696826c7b967899681065",
-  "scope": "Static /v1 route literal inventory, without HTTP verbs. Not proof of screen or runtime support; shared Web transport serves Web, Telegram, MAX. Updated for stage 7.2 in the same commit.",
+  "sourceCommit": "f9962b204bac78a31adcb97c802a027847ec6a40",
+  "scope": "Static /v1 route literal inventory, without HTTP verbs. Not proof of screen or runtime support; shared Web transport serves Web, Telegram, MAX. Updated for stage 7.2 in the same commit. Updated for stage 7.3 in the same commit.",
   "sourcePaths": {
     "android": "app/src/main/java/com/svaga/archive/Api.kt",
     "windows": "desktop/src/main/kotlin/com/svaga/archive/desktop/Api.kt",
@@ -262,6 +262,9 @@
       "/v1/me/ra",
       "/v1/me/ra/games/:id",
       "/v1/me/ra/import",
+      "/v1/me/recommendations",
+      "/v1/me/release-follows",
+      "/v1/me/release-follows/:id",
       "/v1/me/sessions",
       "/v1/me/sessions/:id",
       "/v1/me/year",
@@ -280,6 +283,7 @@
       "/v1/notifications",
       "/v1/notifications/count",
       "/v1/notifications/read",
+      "/v1/onthisday",
       "/v1/quests",
       "/v1/quests/:id",
       "/v1/quiz/leaderboard",
@@ -388,6 +392,9 @@
       "/v1/me/ra",
       "/v1/me/ra/games/:id",
       "/v1/me/ra/import",
+      "/v1/me/recommendations",
+      "/v1/me/release-follows",
+      "/v1/me/release-follows/:id",
       "/v1/me/sessions",
       "/v1/me/year",
       "/v1/messages",
@@ -405,6 +412,7 @@
       "/v1/notifications",
       "/v1/notifications/count",
       "/v1/notifications/read",
+      "/v1/onthisday",
       "/v1/quests",
       "/v1/quests/:id",
       "/v1/quiz/leaderboard",
@@ -503,8 +511,8 @@
       "note": "Сначала календарь и подписки Windows/Web.",
       "transport": {
         "android": true,
-        "windows": false,
-        "web": false
+        "windows": true,
+        "web": true
       }
     },
     {
@@ -515,8 +523,8 @@
       "note": "Общая карточка и переход к игре.",
       "transport": {
         "android": true,
-        "windows": false,
-        "web": false
+        "windows": true,
+        "web": true
       }
     },
     {
@@ -527,8 +535,8 @@
       "note": "Пустые результаты, пагинация если API поддерживает.",
       "transport": {
         "android": true,
-        "windows": false,
-        "web": false
+        "windows": true,
+        "web": true
       }
     },
     {

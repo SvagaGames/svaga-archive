@@ -566,6 +566,49 @@ class Api : LibraryApi {
     }
 
     // ---- catalog ----
+    suspend fun releaseFollows(): Set<Int> = io {
+        val ids = call("GET", "/v1/me/release-follows").optJSONArray("ids") ?: throw ApiException("invalid_response", 0)
+        (0 until ids.length()).map { i ->
+            val n = ids.opt(i) as? Number ?: throw ApiException("invalid_response", 0)
+            val id = n.toInt()
+            if (id <= 0 || n.toDouble() != id.toDouble()) throw ApiException("invalid_response", 0)
+            id
+        }.toSet()
+    }
+
+    suspend fun setReleaseFollow(id: Int, on: Boolean) = io {
+        if (id <= 0) throw ApiException("invalid_id", 0)
+        if (call(if (on) "PUT" else "DELETE", "/v1/me/release-follows/$id").opt("following") != on)
+            throw ApiException("invalid_response", 0)
+    }
+    private fun discoveryRows(o: JSONObject): List<JSONObject> {
+        val rows = o.optJSONArray("items") ?: throw ApiException("invalid_response", 0)
+        return (0 until rows.length()).map { i ->
+            val row = rows.optJSONObject(i) ?: throw ApiException("invalid_response", 0)
+            if (row.optInt("id",0) <= 0 || row.opt("name") !is String) throw ApiException("invalid_response", 0)
+            row
+        }
+    }
+    suspend fun recommendations(): DiscoveryRecommendations = io {
+        val o = call("GET", "/v1/me/recommendations")
+        DiscoveryRecommendations(discoveryRows(o).map(::parseGame), o.opt("personal") == true)
+    }
+    suspend fun onThisDay(): DiscoveryAnniversaries = io {
+        val o = call("GET", "/v1/onthisday")
+        val consoles = o.optJSONArray("platforms") ?: throw ApiException("invalid_response", 0)
+        val platforms = (0 until consoles.length()).map { i ->
+            val p = consoles.optJSONObject(i) ?: throw ApiException("invalid_response", 0)
+            if (p.opt("name") !is String || p.optInt("yearsAgo",-1) < 0 || p.optInt("year",0) <= 0)
+                throw ApiException("invalid_response", 0)
+            DiscoveryConsole(p.optString("name"),p.optString("region"),p.optInt("year"),p.optInt("yearsAgo"))
+        }
+        val games = discoveryRows(o).map {
+            if (it.optInt("yearsAgo",-1) < 0) throw ApiException("invalid_response", 0)
+            DiscoveryAnniversary(parseGame(it),it.optInt("yearsAgo"))
+        }
+        DiscoveryAnniversaries(games,platforms)
+    }
+
     suspend fun browse(section: String, platform: Int?, offset: Int): Page = io {
         val q = StringBuilder("/v1/catalog/browse?section=$section&offset=$offset")
         platform?.let { q.append("&platform=").append(it) }

@@ -32,6 +32,19 @@ object CatalogMemory {
 
 @Composable
 fun CatalogScreen(app: AppState) {
+    var mode by remember { mutableStateOf("catalog") }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(horizontal=24.dp,vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            listOf("catalog" to (if(L.ru)"Каталог" else "Catalog"),"calendar" to (if(L.ru)"Релизы" else "Releases"),
+                "anniversary" to (if(L.ru)"В этот день" else "On this day"),"recommendations" to (if(L.ru)"Рекомендации" else "Recommendations"))
+                .forEach { (id,label) -> Chip(label,mode==id,{mode=id}) }
+        }
+        if(mode=="catalog") CatalogGrid(app) else key(mode,app.api.sessionIdentity()){DiscoveryScreen(app,mode)}
+    }
+}
+
+@Composable
+private fun CatalogGrid(app: AppState) {
     var hideAdded by remember { mutableStateOf(Store.hideAdded) }
     var platforms by remember { mutableStateOf<List<Platform>>(emptyList()) }
     LaunchedEffect(Unit) {
