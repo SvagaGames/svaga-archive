@@ -356,7 +356,9 @@ fun NewListDialog(app: AppState, gameId: Int?, onClose: () -> Unit, onCreated: (
 @Composable
 fun ListPage(app: AppState, id: Long) {
     var reload by remember { mutableIntStateOf(0) }
-    val (d, error, retry) = rememberLoad(id, reload) { app.api.gameList(id) }
+    val identity = app.api.sessionIdentity()
+    var editing by remember(id,identity) { mutableStateOf<String?>(null) }
+    val (d, error, retry) = rememberLoad(id, reload, identity) { app.api.gameList(id) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(d) {
         val missing = d?.items?.map { it.first }?.filter { it !in app.games } ?: emptyList()
@@ -391,6 +393,14 @@ fun ListPage(app: AppState, id: Long) {
                             app.toast = L.t("link_copied")
                         }, kind = BtnKind.Secondary, icon = Icons.Filled.Share)
                     }
+                }
+                if (l.mine) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SvButton(if(L.ru)"Настройки" else "Settings",{editing="meta"},kind=BtnKind.Secondary,enabled=editing==null)
+                        SvButton(if(L.ru)"Изменить порядок" else "Reorder",{editing="order"},kind=BtnKind.Secondary,enabled=editing==null&&d.items.size>1)
+                    }
+                    if(editing=="meta") EditListDialog(app,l,{editing=null},{editing=null;reload++})
+                    if(editing=="order") ReorderListDialog(app,d,{editing=null;reload++},{editing=null;reload++})
                 }
                 Spacer(Modifier.height(12.dp))
                 if (d.items.isEmpty()) Empty(L.a("list_no_games"))

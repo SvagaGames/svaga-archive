@@ -764,3 +764,30 @@ test('discovery endpoints validate release subscriptions and anniversary envelop
   await assert.rejects(api.onThisDay(),{code:'invalid_response'});
   await assert.rejects(api.releaseFollows(),{code:'invalid_response'});
 });
+
+
+test('list order checks full membership and verifies server order', async () => {
+  let order=[1,2,3], writes=0;
+  globalThis.fetch=async(url,opts)=>{
+    if(opts.method==='PUT'){writes++;order=JSON.parse(opts.body).gameIds;return json({ok:true});}
+    return json({mine:true,items:order.map(gameId=>({gameId}))});
+  };
+  await assert.rejects(api.reorderList(2,[1,2,3],[2,2,1]),{code:'invalid_list_order'});
+  await assert.rejects(api.reorderList(2,[2,1,3],[3,2,1]),{code:'list_changed'});
+  assert.equal(writes,0);
+  assert.deepEqual((await api.reorderList(2,[1,2,3],[3,1,2])).items.map(x=>x.gameId),[3,1,2]);
+  assert.equal(writes,1);
+  globalThis.fetch=async(url,opts)=>opts.method==='PUT'?json({ok:true}):json({mine:true,items:order.map(gameId=>({gameId}))});
+  await assert.rejects(api.reorderList(2,[3,1,2],[1,2,3]),{code:'list_changed'});
+});
+test('list metadata requires confirmation and sends explicit private and cleared description', async () => {
+  globalThis.fetch=async(url,opts)=>{
+    assert.equal(pathOf(url),'/v1/lists/2');assert.equal(opts.method,'PUT');
+    assert.deepEqual(JSON.parse(opts.body),{title:'New title',description:null,public:false});
+    return json({ok:true});
+  };
+  await api.updateList(2,' New title ',' ',false);
+  await assert.rejects(api.updateList(2,' ','',false),{code:'invalid_list'});
+  globalThis.fetch=async()=>json({ok:false});
+  await assert.rejects(api.updateList(2,'Title','',false),{code:'invalid_response'});
+});

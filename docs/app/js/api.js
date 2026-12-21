@@ -377,6 +377,29 @@ export const api = {
   gameList: (id) => call('GET', `/v1/lists/${id}`),
   createList: (title, description, isPublic, gameId) => call('POST', '/v1/lists', { title, public: isPublic, ...(description ? { description } : {}), ...(gameId ? { gameId } : {}) }),
   deleteList: (id) => call('DELETE', `/v1/lists/${id}`),
+  async updateList(id, title, description, isPublic) {
+    moderationId(id);
+    if (typeof title !== 'string' || !title.trim() || title.trim().length > 80 ||
+        typeof description !== 'string' || description.trim().length > 500 || typeof isPublic !== 'boolean')
+      throw new ApiError('invalid_list', 0);
+    return moderationAck(await call('PUT', `/v1/lists/${id}`, { title: title.trim(), description: description.trim() || null, public: isPublic }));
+  },
+  async reorderList(id, before, after) {
+    moderationId(id);
+    const valid = a => Array.isArray(a) && a.length <= 200 && a.every(n => Number.isSafeInteger(n) && n > 0) && new Set(a).size === a.length;
+    if (!valid(before) || !valid(after) || before.length !== after.length || after.some(n => !before.includes(n)))
+      throw new ApiError('invalid_list_order', 0);
+    const current = await api.gameList(id);
+    if (current.mine !== true || !Array.isArray(current.items) ||
+        JSON.stringify(current.items.map(x => x.gameId)) !== JSON.stringify(before))
+      throw new ApiError('list_changed', 409);
+    await moderationAck(await call('PUT', `/v1/lists/${id}/order`, { gameIds: after }));
+    const confirmed = await api.gameList(id);
+    if (confirmed.mine !== true || !Array.isArray(confirmed.items) ||
+        JSON.stringify(confirmed.items.map(x => x.gameId)) !== JSON.stringify(after))
+      throw new ApiError('list_changed', 409);
+    return confirmed;
+  },
   addToList: (id, gameId) => call('PUT', `/v1/lists/${id}/items/${gameId}`, {}),
   removeFromList: (id, gameId) => call('DELETE', `/v1/lists/${id}/items/${gameId}`),
   likeList: (id) => call('POST', `/v1/lists/${id}/like`),

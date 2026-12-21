@@ -939,6 +939,31 @@ class Api : LibraryApi {
         gameId?.let { b.put("gameId", it) }
         call("POST", "/v1/lists", b).optLong("id")
     }
+    suspend fun updateList(id: Long, title: String, description: String, public: Boolean) = io {
+        if (id <= 0 || title.isBlank() || title.trim().length > 80 || description.trim().length > 500) throw ApiException("invalid_list",0)
+        val fields = JSONObject().put("title",title.trim()).put("description",description.trim().ifBlank { null } ?: JSONObject.NULL).put("public",public)
+        if (call("PUT","/v1/lists/$id",fields).opt("ok") != true) throw ApiException("invalid_response",0)
+    }
+    suspend fun reorderList(id: Long, before: List<Int>, after: List<Int>): ListDetail {
+        val identity = sessionIdentity()
+        fun active() { if (identity == null || sessionIdentity() != identity) throw ApiException("session_changed",0) }
+        if (id <= 0 || before.size > 200 || before.any { it <= 0 } || before.distinct().size != before.size ||
+            after.size != before.size || after.toSet() != before.toSet()) throw ApiException("invalid_list_order",0)
+        active()
+        val current = gameList(id)
+        active()
+        if (!current.list.mine || current.items.map { it.first } != before) throw ApiException("list_changed",409)
+        io {
+            active()
+            if (call("PUT","/v1/lists/$id/order",JSONObject().put("gameIds",JSONArray(after))).opt("ok") != true)
+                throw ApiException("invalid_response",0)
+        }
+        active()
+        val confirmed = gameList(id)
+        active()
+        if (!confirmed.list.mine || confirmed.items.map { it.first } != after) throw ApiException("list_changed",409)
+        return confirmed
+    }
     suspend fun deleteList(id: Long) = io { call("DELETE", "/v1/lists/$id"); Unit }
     suspend fun addToList(id: Long, gameId: Int) = io { call("PUT", "/v1/lists/$id/items/$gameId", JSONObject()); Unit }
     suspend fun removeFromList(id: Long, gameId: Int) = io { call("DELETE", "/v1/lists/$id/items/$gameId"); Unit }

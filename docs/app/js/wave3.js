@@ -1,5 +1,6 @@
 import { html, useState, useEffect } from './preact.js';
-import { api, BASE } from './api.js';
+import { api, BASE, session } from './api.js';
+import { ListEditor, ListOrderEditor } from './list-editor.js';
 import {
   a, t, ru, store, update, useStore, toast, remember, errorText, go, back, statusName, STATUS_COLOR, levelName, achTitle,
   ago, plural,
@@ -265,7 +266,10 @@ async function shareList(d) {
 export function ListPage({ id }) {
   const s = useStore();
   const [n, setN] = useState(0);
-  const [d, err, retry] = useLoad(() => api.gameList(id), [id, n]);
+  const identity = session.revision();
+  const [editing, setEditing] = useState(null);
+  const [d, err, retry, setDetail] = useLoad(() => api.gameList(id), [id, n, identity]);
+  useEffect(() => setEditing(null), [id, identity]);
   const [, force] = useState(0);
   useEffect(() => { if (d) fillGames((d.items || []).map((x) => x.gameId)).then(() => force((x) => x + 1)); }, [d]);
   if (!d) return html`<div class="page"><button class="btn sec small pgback" onClick=${back}>← ${t('back')}</button>${err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`}</div>`;
@@ -275,10 +279,14 @@ export function ListPage({ id }) {
       ${d.mine ? html`<button class="btn danger small" onClick=${async () => { try { await api.deleteList(d.id); back(); } catch (e) { toast(errorText(e)); } }}>${t('delete')}</button>`
         : html`<button class="btn sec small" onClick=${async () => { try { await api.likeList(d.id); setN(n + 1); } catch (e) { toast(errorText(e)); } }}>${d.liked ? '♥' : '♡'} ${d.likes}</button>`}
       ${d.public && html`<button class="btn sec small" onClick=${() => shareList(d)}>↗ ${t('share')}</button>`}</div>
-    ${!(d.items || []).length ? html`<${Empty} text=${a('list_no_games')} />` : html`<div class="grid">${d.items.map((x) => html`<div>
+    ${d.mine && html`<div class="row gap"><button class="btn sec" disabled=${!!editing} onClick=${()=>setEditing('meta')}>${ru()?'Настройки':'Settings'}</button>
+      <button class="btn sec" disabled=${!!editing||(d.items||[]).length<2} onClick=${()=>setEditing('order')}>${ru()?'Изменить порядок':'Reorder'}</button></div>`}
+    ${editing==='meta'&&d.mine&&html`<${ListEditor} key=${id+':'+identity} list=${d} close=${()=>setEditing(null)} saved=${()=>{setEditing(null);setN(x=>x+1);}} />`}
+    ${editing==='order'&&d.mine&&html`<${ListOrderEditor} key=${id+':'+identity} list=${d} gameName=${gid=>s.games.get(gid)?.name||'#'+gid} close=${()=>{setEditing(null);setN(x=>x+1);}} saved=${confirmed=>{setDetail(confirmed);setEditing(null);}} />`}
+    ${!(d.items || []).length ? html`<${Empty} text=${a('list_no_games')} />` : html`<div class="grid">${d.items.map((x) => html`<div key=${x.gameId}>
       <${GameTile} g=${s.games.get(x.gameId) || blank(x.gameId)} lib=${s.library.get(x.gameId)} />
       ${x.note && html`<p class="muted small">${x.note}</p>`}
-      ${d.mine && html`<button class="link red small" onClick=${async () => { try { await api.removeFromList(d.id, x.gameId); setN(n + 1); } catch (e) { toast(errorText(e)); } }}>${t('remove_short')}</button>`}
+      ${d.mine && html`<button class="link red small" disabled=${!!editing} onClick=${async () => { try { await api.removeFromList(d.id, x.gameId); setN(n + 1); } catch (e) { toast(errorText(e)); } }}>${t('remove_short')}</button>`}
     </div>`)}</div>`}
   </div>`;
 }

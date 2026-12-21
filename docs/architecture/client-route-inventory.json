@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "sourceCommit": "f9962b204bac78a31adcb97c802a027847ec6a40",
-  "scope": "Static /v1 route literal inventory, without HTTP verbs. Not proof of screen or runtime support; shared Web transport serves Web, Telegram, MAX. Updated for stage 7.2 in the same commit. Updated for stage 7.3 in the same commit.",
+  "sourceCommit": "863b47f751be6a7a914579078a2ccd005ae58c90",
+  "scope": "Static /v1 route literal inventory, without HTTP verbs. Not proof of screen or runtime support; shared Web transport serves Web, Telegram, MAX. Updated for stage 7.2 in the same commit. Updated for stage 7.3 in the same commit. Updated for stage 7.4.1 in the same commit.",
   "sourcePaths": {
     "android": "app/src/main/java/com/svaga/archive/Api.kt",
     "windows": "desktop/src/main/kotlin/com/svaga/archive/desktop/Api.kt",
@@ -234,6 +234,7 @@
       "/v1/lists/:id",
       "/v1/lists/:id/items/:id",
       "/v1/lists/:id/like",
+      "/v1/lists/:id/order",
       "/v1/lists/popular",
       "/v1/max/info",
       "/v1/me",
@@ -363,6 +364,7 @@
       "/v1/lists/:id",
       "/v1/lists/:id/items/:id",
       "/v1/lists/:id/like",
+      "/v1/lists/:id/order",
       "/v1/lists/popular",
       "/v1/max/info",
       "/v1/max/link",
@@ -631,8 +633,8 @@
       "note": "Добавить reorder, не терять порядок при ошибке.",
       "transport": {
         "android": true,
-        "windows": false,
-        "web": false
+        "windows": true,
+        "web": true
       }
     },
     {

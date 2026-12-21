@@ -1,4 +1,5 @@
 ## Unreleased
+- Windows / Web / Telegram / MAX: edit list metadata and visibility, manually reorder lists with preflight and read-back verification.
 - Windows / Web / Telegram / MAX: catalog release calendar, release subscriptions, game and console anniversaries, and server recommendations.
 - Windows / Web / Telegram / MAX: confirmed chat blocking, reports for received messages and others' comments, and hiding own messages for both participants.
 - Web: bind queued edits to the displayed revision, commit confirmed library/revisions together, preserve checkpoints during capability rollback, and bound CI test execution.
