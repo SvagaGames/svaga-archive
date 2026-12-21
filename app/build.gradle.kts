@@ -27,11 +27,11 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.svaga.archive"
+        applicationId = "com.svaga.archive.storagelab"
         minSdk = 26
         targetSdk = 36
         versionCode = 67
-        versionName = "1.0.5"
+        versionName = "1.0.5-lab.1"
     }
 
     // One code base, two builds: the GitHub APK updates itself, the RuStore build updates through RuStore.
