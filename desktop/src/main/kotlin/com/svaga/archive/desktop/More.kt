@@ -533,6 +533,7 @@ fun CommentRow(app: AppState, c: Comment, showGame: Boolean, onChanged: () -> Un
                     Spacer(Modifier.width(4.dp))
                     Caption("$likes")
                 }
+                if (!mine && app.profile?.id != null) ReportAction(app) { app.api.reportComment(c.id) }
                 if (mine) {
                     Spacer(Modifier.width(12.dp))
                     Caption(L.a("comment_delete"), Modifier.clickable {

@@ -6,6 +6,7 @@ import {
 } from './core.js';
 import { Spinner, ErrorBox, Empty, Chip, Cover, Avatar, GameTile, Progress } from './ui.js';
 import { useLoad } from './wave2.js';
+import { ReportAction } from './moderation.js';
 
 const blank = (id, name) => ({ id, name: name || `#${id}`, platforms: [], genres: [] });
 async function fillGames(ids) {
@@ -301,6 +302,7 @@ function CommentRow({ c, showGame, changed }) {
           try { await api.setLike(c.id, next); } catch (e) { setLiked(!next); setLikes(likes); toast(errorText(e)); }
         }}>${liked ? '♥' : '♡'} ${likes}</button>
         ${mine && html`<button class="link red small" onClick=${async () => { try { await api.deleteComment(c.id); changed(); } catch (e) { toast(errorText(e)); } }}>${a('comment_delete')}</button>`}
+        ${s.signedIn && s.profile?.id && !mine && html`<${ReportAction} action=${() => api.reportComment(c.id)} />`}
       </div>
     </div>
   </div>`;

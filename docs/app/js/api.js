@@ -176,6 +176,15 @@ export function parseActiveSessions(response) {
   });
 }
 
+function moderationId(id) {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new ApiError('invalid_id', 0);
+  return id;
+}
+function moderationAck(o) {
+  if (o?.ok !== true) throw new ApiError('invalid_response', 0);
+  return o;
+}
+
 export const api = {
   // ---- sign-in ----
   forgot: (email) => execute('POST', '/v1/auth/forgot', { email: email.trim() }, false),
@@ -352,6 +361,26 @@ export const api = {
   // ---- wave 4 ----
   conversations: () => call('GET', '/v1/messages').then((o) => o.items || []),
   thread: (uid) => call('GET', `/v1/messages/${uid}`),
+  async setBlocked(uid, on) {
+    if (typeof uid !== 'string' || !sessionIdPattern.test(uid) || typeof on !== 'boolean' ||
+        uid.toLowerCase() === session.get().userId?.toLowerCase()) throw new ApiError('invalid_id', 0);
+    const o = await call(on ? 'PUT' : 'DELETE', `/v1/blocks/${uid}`);
+    if (o.blocked !== on) throw new ApiError('invalid_response', 0);
+    return o;
+  },
+  async hideMessage(id) {
+    moderationId(id);
+    return moderationAck(await call('DELETE', `/v1/messages/item/${id}`));
+  },
+  async reportMessage(id) {
+    moderationId(id);
+    return moderationAck(await call('POST', `/v1/messages/item/${id}/report`, {}));
+  },
+  async reportComment(id, news = false) {
+    if (typeof news !== 'boolean') throw new ApiError('invalid_id', 0);
+    moderationId(id);
+    return moderationAck(await (news ? call('POST', `/v1/news-comments/${id}/report`, {}) : call('POST', `/v1/comments/${id}/report`, {})));
+  },
   sendMessage: (uid, body) => call('POST', `/v1/messages/${uid}`, { body }),
   readThread: (uid) => call('POST', `/v1/messages/${uid}/read`, {}).catch(() => {}),
   news: (f = {}) => call('GET', `/v1/news?offset=${f.offset || 0}${f.q ? `&q=${encodeURIComponent(f.q)}` : ''}${f.category ? `&category=${f.category}` : ''}${f.parts ? `&parts=${encodeURIComponent(f.parts)}` : ''}`).then((o) => o.items || []),

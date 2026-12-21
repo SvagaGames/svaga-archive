@@ -131,7 +131,7 @@ data class Comment(val id: Long, val userId: String, val name: String, val avata
 // ---- wave 4: messages, news, Steam, RetroAchievements, cosmetics, Creator tools ----
 data class ChatMessage(val id: Long, val mine: Boolean, val body: String, val gameId: Int?, val createdAt: String, val read: Boolean)
 data class Conversation(val userId: String, val name: String, val avatarVersion: Int, val unread: Int, val last: ChatMessage)
-data class ChatThread(val userId: String, val name: String, val avatarVersion: Int, val items: List<ChatMessage>, val canWrite: Boolean)
+data class ChatThread(val userId: String, val name: String, val avatarVersion: Int, val items: List<ChatMessage>, val canWrite: Boolean, val blockedByMe: Boolean? = null)
 data class NewsItem(val id: Long, val title: String, val body: String, val imageUrl: String?, val gameId: Int?, val author: String?,
     val createdAt: String, val likes: Int, val liked: Boolean, val comments: Int,
     val issue: Int? = null, val category: String = "news", val partsTitle: String? = null, val part: Int? = null)
@@ -936,7 +936,25 @@ class Api : LibraryApi {
     suspend fun thread(userId: String): ChatThread = io {
         val o = call("GET", "/v1/messages/$userId")
         val u = o.optJSONObject("user") ?: JSONObject()
-        ChatThread(u.optString("id"), u.optString("name"), u.optInt("avatarVersion"), o.optJSONArray("items").objects().map { parseMsg(it) }, o.optBoolean("canWrite", true))
+        ChatThread(u.optString("id"), u.optString("name"), u.optInt("avatarVersion"), o.optJSONArray("items").objects().map { parseMsg(it) }, o.optBoolean("canWrite", false), o.opt("blockedByMe") as? Boolean)
+    }
+    suspend fun setBlocked(userId: String, on: Boolean) = io {
+        if (!activeSessionId.matches(userId) || userId.equals(Store.userId, ignoreCase = true)) throw ApiException("invalid_id", 0)
+        val result = call(if (on) "PUT" else "DELETE", "/v1/blocks/$userId")
+        if (result.opt("blocked") != on) throw ApiException("invalid_response", 0)
+    }
+    suspend fun hideMessage(id: Long) = io {
+        if (id <= 0) throw ApiException("invalid_id", 0)
+        if (call("DELETE", "/v1/messages/item/$id").opt("ok") != true) throw ApiException("invalid_response", 0)
+    }
+    suspend fun reportMessage(id: Long) = io {
+        if (id <= 0) throw ApiException("invalid_id", 0)
+        if (call("POST", "/v1/messages/item/$id/report", JSONObject()).opt("ok") != true) throw ApiException("invalid_response", 0)
+    }
+    suspend fun reportComment(id: Long, news: Boolean = false) = io {
+        if (id <= 0) throw ApiException("invalid_id", 0)
+        if (call("POST", if (news) "/v1/news-comments/$id/report" else "/v1/comments/$id/report", JSONObject()).opt("ok") != true)
+            throw ApiException("invalid_response", 0)
     }
     suspend fun sendMessage(userId: String, body: String): ChatMessage = io { parseMsg(call("POST", "/v1/messages/$userId", JSONObject().put("body", body))) }
     suspend fun readThread(userId: String) = io { runCatching { call("POST", "/v1/messages/$userId/read", JSONObject()) }; Unit }

@@ -1,4 +1,5 @@
 ## Unreleased
+- Windows / Web / Telegram / MAX: confirmed chat blocking, reports for received messages and others' comments, and hiding own messages for both participants.
 - Web: bind queued edits to the displayed revision, commit confirmed library/revisions together, preserve checkpoints during capability rollback, and bound CI test execution.
 - Svaga ID: active-session list and confirmed remote sign-out in Web / Telegram / MAX / Android / Windows security settings.
 - Windows Svaga ID: atomic session persistence, session-bound offline replay, guarded refresh/logout and preservation of unreadable offline records.

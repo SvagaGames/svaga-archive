@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "sourceCommit": "34624d232360de21568a9a15b36fd0f68ffa8407",
-  "scope": "Static /v1 route literal inventory, without HTTP verbs. Not proof of screen or runtime support; shared Web transport serves Web, Telegram, MAX.",
+  "sourceCommit": "5a5978053004efce25a696826c7b967899681065",
+  "scope": "Static /v1 route literal inventory, without HTTP verbs. Not proof of screen or runtime support; shared Web transport serves Web, Telegram, MAX. Updated for stage 7.2 in the same commit.",
   "sourcePaths": {
     "android": "app/src/main/java/com/svaga/archive/Api.kt",
     "windows": "desktop/src/main/kotlin/com/svaga/archive/desktop/Api.kt",
@@ -202,6 +202,7 @@
       "/v1/auth/register",
       "/v1/auth/reset",
       "/v1/bingo",
+      "/v1/blocks/:id",
       "/v1/catalog/browse",
       "/v1/catalog/games",
       "/v1/catalog/games/:id",
@@ -213,6 +214,7 @@
       "/v1/comments",
       "/v1/comments/:id",
       "/v1/comments/:id/like",
+      "/v1/comments/:id/report",
       "/v1/events/:id",
       "/v1/events/:id/predictions/:id",
       "/v1/events/:id/visit",
@@ -266,9 +268,12 @@
       "/v1/messages",
       "/v1/messages/:id",
       "/v1/messages/:id/read",
+      "/v1/messages/item/:id",
+      "/v1/messages/item/:id/report",
       "/v1/messages/read-all",
       "/v1/news",
       "/v1/news-comments/:id",
+      "/v1/news-comments/:id/report",
       "/v1/news/:id",
       "/v1/news/:id/comments",
       "/v1/news/:id/like",
@@ -320,6 +325,7 @@
       "/v1/auth/reset",
       "/v1/auth/telegram",
       "/v1/bingo",
+      "/v1/blocks/:id",
       "/v1/catalog/browse",
       "/v1/catalog/games",
       "/v1/catalog/games/:id",
@@ -331,6 +337,7 @@
       "/v1/comments",
       "/v1/comments/:id",
       "/v1/comments/:id/like",
+      "/v1/comments/:id/report",
       "/v1/events/:id",
       "/v1/events/:id/predictions/:id",
       "/v1/events/:id/results/:id",
@@ -386,9 +393,12 @@
       "/v1/messages",
       "/v1/messages/:id",
       "/v1/messages/:id/read",
+      "/v1/messages/item/:id",
+      "/v1/messages/item/:id/report",
       "/v1/messages/read-all",
       "/v1/news",
       "/v1/news-comments/:id",
+      "/v1/news-comments/:id/report",
       "/v1/news/:id",
       "/v1/news/:id/comments",
       "/v1/news/:id/like",
@@ -433,8 +443,8 @@
       "note": "Добавить безопасный контроль в Windows и Web.",
       "transport": {
         "android": true,
-        "windows": false,
-        "web": false
+        "windows": true,
+        "web": true
       }
     },
     {
@@ -445,8 +455,8 @@
       "note": "Общий сценарий отправки и обратной связи.",
       "transport": {
         "android": true,
-        "windows": false,
-        "web": false
+        "windows": true,
+        "web": true
       }
     },
     {
@@ -454,11 +464,11 @@
       "name": "Скрытие личного сообщения",
       "route": "/v1/messages/item/:id",
       "priority": "P1",
-      "note": "Не путать локальное скрытие с удалением у собеседника.",
+      "note": "Скрытие только своего сообщения для обоих участников; не локальное скрытие.",
       "transport": {
         "android": true,
-        "windows": false,
-        "web": false
+        "windows": true,
+        "web": true
       }
     },
     {
@@ -469,8 +479,8 @@
       "note": "Проверить права и ошибки.",
       "transport": {
         "android": true,
-        "windows": false,
-        "web": false
+        "windows": true,
+        "web": true
       }
     },
     {
@@ -481,8 +491,8 @@
       "note": "Проверить права и ошибки.",
       "transport": {
         "android": true,
-        "windows": false,
-        "web": false
+        "windows": true,
+        "web": true
       }
     },
     {

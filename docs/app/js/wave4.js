@@ -1,5 +1,6 @@
 import { html, useState, useEffect, useRef } from './preact.js';
-import { api, BASE } from './api.js';
+import { api, BASE, session } from './api.js';
+import { ModerationAction, ReportAction } from './moderation.js';
 import { a, t, ru, store, update, useStore, toast, remember, errorText, go, back, sync, ago, mskDate, isCreator, isStaff } from './core.js';
 import { Spinner, ErrorBox, Empty, Chip, Cover, Avatar, Progress } from './ui.js';
 import { useLoad } from './wave2.js';
@@ -41,15 +42,21 @@ function Thread({ uid }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const end = useRef(null);
+  const requestNo = useRef(0);
+  const identity = session.revision();
   const load = async () => {
+    const request = ++requestNo.current;
+    const active = () => request === requestNo.current && identity !== null && identity === session.revision();
     try {
       const o = await api.thread(uid);
+      if (!active()) return;
       await fillGames((o.items || []).map((m) => m.gameId));
+      if (!active()) return;
       setTh(o); setErr(null);
       api.readThread(uid);
-    } catch (e) { if (!th) setErr(errorText(e)); }
+    } catch (e) { if (active()) setErr(errorText(e)); }
   };
-  useEffect(() => { load(); const iv = setInterval(load, 15000); return () => clearInterval(iv); }, [uid]);
+  useEffect(() => { setTh(null); load(); const iv = setInterval(load, 15000); return () => { clearInterval(iv); requestNo.current++; }; }, [uid, identity]);
   const n = th?.items?.length || 0;
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [n]);
   const send = async (e) => {
@@ -64,18 +71,27 @@ function Thread({ uid }) {
   return html`<div class="chat-thread">
     <div class="row gap chat-head"><button class="btn sec small show-narrow pgback" onClick=${() => go('#/messages')}>←</button>
       <a class="row gap" href=${`#/user/${u.id}`}><${Avatar} id=${u.id} v=${u.avatarVersion} name=${u.name} size=${36} /><b>${u.name}</b></a></div>
+    ${err && html`<p role="alert" class="small">${err} <button class="link" onClick=${load}>${ru() ? 'Обновить' : 'Refresh'}</button></p>`}
+    ${typeof th.blockedByMe === 'boolean' && html`<${ModerationAction} key=${'block:' + th.blockedByMe}
+      label=${th.blockedByMe ? (ru() ? 'Разблокировать' : 'Unblock') : (ru() ? 'Заблокировать' : 'Block')}
+      question=${th.blockedByMe ? (ru() ? 'Разрешить общение при наличии дружбы?' : 'Allow messages if you are friends?') : (ru() ? 'Запретить личные сообщения в обе стороны?' : 'Block private messages in both directions?')}
+      action=${async () => { const on = !th.blockedByMe; await api.setBlocked(uid, on); if (identity !== session.revision()) return; requestNo.current++; setTh(old => old && ({ ...old, blockedByMe: on, canWrite: false })); }}
+      changed=${load} />`}
     <div class="msgs">
       ${!msgs.length && html`<p class="muted small">${a('chat_first')}</p>`}
       ${msgs.map((m) => {
         const g = m.gameId && store.games.get(m.gameId);
-        return html`<div class=${`msg${m.mine ? ' mine' : ''}`}>
+        return html`<div key=${m.id} class=${`msg${m.mine ? ' mine' : ''}`}>
           ${m.gameId && html`<a class="row gap" href=${`#/game/${m.gameId}`}><${Cover} src=${g?.cover} name=${g?.name || '?'} cls="mini" /><b>${g?.name || `#${m.gameId}`}</b></a>`}
           ${m.body && html`<p class="pre">${m.body}</p>`}
-          <span class="muted small">${ago(m.createdAt)}${m.mine && m.read ? ` · ${a('chat_read')}` : ''}</span></div>`;
+          <span class="muted small">${ago(m.createdAt)}${m.mine && m.read ? ` · ${a('chat_read')}` : ''}</span>
+          ${m.mine ? html`<${ModerationAction} label=${ru() ? 'Скрыть у обоих' : 'Hide for both'}
+            question=${ru() ? 'Скрыть своё сообщение у обоих участников? Отменить это в интерфейсе нельзя.' : 'Hide your message for both participants? This cannot be undone in the app.'}
+            action=${() => api.hideMessage(m.id)} changed=${load} />` : html`<${ReportAction} action=${() => api.reportMessage(m.id)} />`}</div>`;
       })}
       <div ref=${end}></div>
     </div>
-    ${th.canWrite === false ? html`<p class="muted small">${a('chat_cant_write')}</p>` : html`<form class="row gap send" onSubmit=${send}>
+    ${th.canWrite !== true || th.blockedByMe === true ? html`<p class="muted small">${a('chat_cant_write')}</p>` : html`<form class="row gap send" onSubmit=${send}>
       <input class="grow" placeholder=${a('chat_hint')} maxlength="2000" value=${text} onInput=${(e) => setText(e.target.value)} />
       <button class="btn" disabled=${busy || !text.trim()}>${a('chat_send')}</button></form>`}
   </div>`;
@@ -191,8 +207,9 @@ function NewsComments({ id, me }) {
   const [list] = useLoad(() => api.newsComments(id), [id, n]);
   const [text, setText] = useState('');
   return html`<div class="col">
-    ${list && (list.length ? list.map((c) => html`<div class="row gap top"><${Avatar} id=${c.userId} v=${c.avatarVersion} name=${c.name} size=${30} />
+    ${list && (list.length ? list.map((c) => html`<div key=${c.id} class="row gap top"><${Avatar} id=${c.userId} v=${c.avatarVersion} name=${c.name} size=${30} />
       <div class="grow"><b>${c.name}</b> <span class="muted small">${ago(c.createdAt)}</span><p class="pre">${c.body}</p></div>
+      ${me && c.userId !== me && html`<${ReportAction} key=${c.id} action=${() => api.reportComment(c.id, true)} />`}
       ${(c.userId === me || isStaff()) && html`<button class="link red small" onClick=${async () => { try { await api.deleteNewsComment(c.id); setN(n + 1); } catch (e) { toast(errorText(e)); } }}>${t('delete')}</button>`}</div>`)
       : html`<p class="muted small">${a('news_no_comments_hint')}</p>`)}
     <div class="row gap"><input class="grow" placeholder=${a('news_comment_hint')} maxlength="2000" value=${text} onInput=${(e) => setText(e.target.value)} />

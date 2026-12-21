@@ -710,3 +710,34 @@ after(() => {
   globalThis.fetch = unexpectedFetch;
   console.log('web-reliability active resources:', process.getActiveResourcesInfo());
 });
+
+
+test('moderation calls match server semantics and require explicit acknowledgement', async () => {
+  const peer = '12345678-1234-1234-1234-123456789abc';
+  const calls = [];
+  globalThis.fetch = async (url, opts) => {
+    calls.push([opts.method, pathOf(url)]);
+    if (pathOf(url).startsWith('/v1/blocks/')) return json({ blocked: opts.method === 'PUT' });
+    return json({ ok: true });
+  };
+  await api.setBlocked(peer, true);
+  await api.setBlocked(peer, false);
+  await api.hideMessage(12);
+  await api.reportMessage(13);
+  await api.reportComment(14);
+  await api.reportComment(15, true);
+  assert.deepEqual(calls, [
+    ['PUT', '/v1/blocks/' + peer], ['DELETE', '/v1/blocks/' + peer],
+    ['DELETE', '/v1/messages/item/12'], ['POST', '/v1/messages/item/13/report'],
+    ['POST', '/v1/comments/14/report'], ['POST', '/v1/news-comments/15/report'],
+  ]);
+  await assert.rejects(api.hideMessage(-1), { code: 'invalid_id' });
+  await assert.rejects(api.reportComment('1/2'), { code: 'invalid_id' });
+  await assert.rejects(api.setBlocked('../me', true), { code: 'invalid_id' });
+  assert.equal(calls.length, 6);
+  globalThis.fetch = async () => json({ ok: false });
+  await assert.rejects(api.reportMessage(13), { code: 'invalid_response' });
+  globalThis.fetch = async () => json({ error: 'not_found' }, 404);
+  await assert.rejects(api.reportMessage(13), { http: 404 });
+  assert.equal(session.get().userId, 'user-a');
+});
