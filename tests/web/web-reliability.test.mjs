@@ -15,11 +15,16 @@ Object.defineProperty(globalThis, 'localStorage', {
 const eventHandlers = new Map();
 globalThis.addEventListener = (name, fn) => { const list = eventHandlers.get(name) || []; list.push(fn); eventHandlers.set(name, list); };
 const originalInterval = globalThis.setInterval;
-globalThis.setInterval = (...args) => originalInterval(...args).unref();
+const fixtureIntervals = new Set();
+globalThis.setInterval = (...args) => {
+  const timer = originalInterval(...args);
+  fixtureIntervals.add(timer);
+  return timer.unref();
+};
 const { api, session } = await import('../../docs/app/js/api.js');
 const { offlineRepository, withAccountSync, offlineChangeKey } = await import('../../docs/app/js/offline.js');
 const { store, update, sync, refreshAll, remember, setEntry, removeEntry, setHoursOffline, resolveLibraryConflict, toast } = await import('../../docs/app/js/core.js');
-globalThis.setInterval = originalInterval;
+// Keep tracking intervals for dynamically imported sibling tabs as well.
 
 const unexpectedFetch = async () => { throw new Error('unmocked test request'); };
 globalThis.fetch = unexpectedFetch;
@@ -708,7 +713,9 @@ test('a sibling checkpoint must not silently rebase a displayed edit', async () 
 after(() => {
   clearTimeout(toast.timer);
   globalThis.fetch = unexpectedFetch;
-  console.log('web-reliability active resources:', process.getActiveResourcesInfo());
+  for (const timer of fixtureIntervals) clearInterval(timer);
+  fixtureIntervals.clear();
+  globalThis.setInterval = originalInterval;
 });
 
 
