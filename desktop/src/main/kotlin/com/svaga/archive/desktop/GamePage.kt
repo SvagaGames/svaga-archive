@@ -147,6 +147,24 @@ private fun LibraryControls(app: AppState, id: Int) {
         }
     }
     Spacer(Modifier.height(16.dp))
+    if (item?.status == "completed") {
+        Caption(if(L.ru) "Платформы прохождения" else "Completed on")
+        val options = (app.games[id]?.platforms.orEmpty() + item.completedOn).distinct().filter { it.isNotBlank() && it.length <= 80 }
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            options.forEach { p ->
+                Chip(p,p in item.completedOn,{
+                    if(!busy) {
+                        val next=if(p in item.completedOn)item.completedOn-p else item.completedOn+p
+                        if(next.size<=12)send(JSONObject().put("completedOn",org.json.JSONArray(next)))
+                    }
+                })
+            }
+        }
+        if(item.completedOn.isNotEmpty()) SvButton(if(L.ru)"Очистить платформы" else "Clear platforms",{
+            if(!busy)send(JSONObject().put("completedOn",org.json.JSONArray()))
+        },kind=BtnKind.Secondary,enabled=!busy)
+        Spacer(Modifier.height(8.dp))
+    }
     Caption(L.t("my_rating"))
     Spacer(Modifier.height(6.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {

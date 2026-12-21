@@ -136,3 +136,17 @@ fun corruptOfflineRecordIsPreservedInsteadOfOverwritten() {
     kotlin.test.assertFails { store.enqueueHours(2, 3.0) }
     assertEquals("{broken", file.readText())
 }
+
+
+@Test
+fun completionPlatformsSurviveCheckpointAndResetWhenStatusChanges() {
+    val dir=Files.createTempDirectory("svaga-platforms").toFile()
+    val store=OfflineStore(dir){"a"}
+    val base=LibraryItem(1,"completed",8,null,false,"old",completedOn=listOf("NES","SNES"))
+    store.saveSnapshot(listOf(base),emptyList(),emptyMap())
+    assertEquals(base,OfflineStore(dir){"a"}.load().library[1])
+    val edit=store.enqueueUpdate(1,JSONObject().put("completedOn",org.json.JSONArray(listOf("PC"))))
+    store.acknowledge(edit.id,base.copy(completedOn=listOf("PC")))
+    assertEquals(listOf("PC"),OfflineStore(dir){"a"}.load().library[1]?.completedOn)
+    assertEquals(emptyList<String>(),applyLibraryEdit(base,1,JSONObject().put("status","playing"))?.completedOn)
+}

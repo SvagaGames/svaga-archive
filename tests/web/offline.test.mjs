@@ -222,3 +222,17 @@ test('confirmed PUT stores server fields with its new revision before the next G
   assert.equal(restored.snapshot.library[0].note, 'confirmed remote note');
   assert.deepEqual(restored.revisions, [[1,b]]);
 });
+
+
+test('completion platforms retain canonical array and clear when leaving completed status', async () => {
+  const row={gameId:1,status:'completed',completedOn:'PC, NES',completedOnList:['PC','NES']};
+  const base=new Map([[1,row]]);
+  const edit=(fields,at=1)=>({kind:'library',gameId:1,fields,at});
+  assert.deepEqual(applyLibraryMutations(base,[edit({completedOn:['SNES']})]).get(1).completedOnList,['SNES']);
+  assert.deepEqual(applyLibraryMutations(base,[edit({status:'playing',completedOn:['NES']})]).get(1).completedOnList,[]);
+  const repo=memoryRepository();
+  await repo.enqueue('a',edit({status:'completed',completedOn:['NES']}));
+  await repo.enqueue('a',edit({status:'playing'},2));
+  await repo.enqueue('a',edit({status:'completed'},3));
+  assert.deepEqual((await repo.pending('a'))[0].fields.completedOn,[]);
+});

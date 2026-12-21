@@ -67,7 +67,7 @@ fun LibraryScreen(app: AppState) {
             Caption((if (L.ru) "Конфликт синхронизации: " else "Sync conflict: ") + (app.games[edit.gameId]?.name ?: "#${edit.gameId}"), color = Red)
             if (edit.kind == "remove") Caption(if (L.ru) "Локально: удаление записи" else "Local: remove entry")
             if (remote == null) Caption(if (L.ru) "На сервере записи нет" else "No server entry")
-            val remoteFields = mapOf("status" to remote?.status, "rating" to remote?.rating, "note" to remote?.note, "favorite" to remote?.favorite)
+            val remoteFields = mapOf("status" to remote?.status, "rating" to remote?.rating, "note" to remote?.note, "favorite" to remote?.favorite, "completedOn" to remote?.completedOn)
             val keys = if (edit.kind == "remove") remoteFields.keys.toList() else edit.fields.keys().asSequence().toList()
             keys.forEach { key ->
                 Caption("$key · " + (if (L.ru) "Сервер: " else "Server: ") + show(remoteFields[key]) +

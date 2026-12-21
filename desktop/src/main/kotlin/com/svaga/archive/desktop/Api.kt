@@ -45,6 +45,7 @@ data class LibraryItem(
     val favorite: Boolean,
     val updatedAt: String,
     val revision: String? = null,
+    val completedOn: List<String> = emptyList(),
 )
 
 data class ActivityDay(val day: String, val count: Int, val library: Int, val friends: Int, val comments: Int, val likes: Int, val seconds: Long = 0)
@@ -173,8 +174,18 @@ fun parseGame(o: JSONObject) = Game(
     o.optJSONArray("developers").strings(), o.optJSONArray("platformIds").ints(),
 )
 
+internal fun completedPlatforms(o: JSONObject, field: String = "completedOnList"): List<String> {
+    val raw = o.opt(field)
+    val values = when (raw) {
+        is JSONArray -> (0 until raw.length()).mapNotNull { raw.opt(it) as? String }
+        is String -> raw.split('\n')
+        else -> if (field == "completedOnList" && !o.has(field)) o.str("completedOn")?.split('\n').orEmpty() else emptyList()
+    }
+    return values.map { it.trim().replace('\n',' ') }.filter { it.isNotBlank() }.distinct()
+}
+
 private fun parseLib(o: JSONObject) = LibraryItem(
-    o.getInt("gameId"), o.str("status"), o.intOrNull("rating"), o.str("note"), o.optBoolean("favorite", false), o.str("updatedAt") ?: "", o.str("revision"),
+    o.getInt("gameId"), o.str("status"), o.intOrNull("rating"), o.str("note"), o.optBoolean("favorite", false), o.str("updatedAt") ?: "", o.str("revision"), completedPlatforms(o),
 )
 
 fun avatarUrl(userId: String, version: Int) = "$BASE_URL/v1/users/$userId/avatar?v=$version"
@@ -915,7 +926,13 @@ class Api : LibraryApi {
     }
     suspend fun gameCopies(gameId: Int): List<Copy> = io { call("GET", "/v1/games/$gameId/collection").optJSONArray("items").objects().map { parseCopy(it) } }
     suspend fun saveCopy(c: Copy): Copy = io {
-        parseCopy(if (c.id > 0) call("PUT", "/v1/me/collection/${c.id}", copyJson(c)) else call("POST", "/v1/me/collection", copyJson(c)))
+        if (c.gameId<=0 || c.id<0 || c.price?.let { !it.isFinite()||it<0||it>1e9 }==true ||
+            c.condition?.let { it !in listOf("mint","good","fair","poor") }==true ||
+            c.acquiredOn?.let { runCatching { java.time.LocalDate.parse(it).toString()==it }.getOrDefault(false).not() }==true)
+            throw ApiException("invalid_copy",0)
+        val saved=parseCopy(if (c.id > 0) call("PUT", "/v1/me/collection/${c.id}", copyJson(c)) else call("POST", "/v1/me/collection", copyJson(c)))
+        if(saved.id<=0||saved.gameId!=c.gameId||(c.id>0&&saved.id!=c.id))throw ApiException("invalid_response",0)
+        saved
     }
     suspend fun deleteCopy(id: Long) = io { call("DELETE", "/v1/me/collection/$id"); Unit }
 

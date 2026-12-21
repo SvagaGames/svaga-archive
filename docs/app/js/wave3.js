@@ -164,13 +164,14 @@ export function Year() {
 
 function CopyDialog({ copy, platforms, close, saved }) {
   const [c, setC] = useState(copy);
-  const [price, setPrice] = useState(copy.price != null ? String(Math.round(copy.price)) : '');
+  const [price, setPrice] = useState(copy.price != null ? String(copy.price) : '');
   const [busy, setBusy] = useState(false);
   const set = (p) => setC({ ...c, ...p });
   const save = async () => {
     setBusy(true);
     try {
       const p = price ? Number(price.replace(',', '.')) : null;
+      if(p!=null&&(!Number.isFinite(p)||p<0||p>1e9))throw Error(ru()?'Некорректная цена':'Invalid price');
       await api.saveCopy({ ...c, price: p, currency: p != null ? (c.currency || 'RUB') : null });
       saved();
     } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
@@ -181,7 +182,12 @@ function CopyDialog({ copy, platforms, close, saved }) {
     <div class="chips">${['PAL', 'NTSC-U', 'NTSC-J', 'RU'].map((r) => html`<${Chip} label=${r} on=${c.region === r} color="var(--amber)" onClick=${() => set({ region: c.region === r ? null : r })} />`)}</div>
     <p class="muted small">${a('collection_kit')}</p>
     <div class="row gap wrap">${[['hasCart', '🎮'], ['hasBox', '📦'], ['hasManual', '📖'], ['sealed', '🔒']].map(([k, e]) => html`<label class="check"><input type="checkbox" checked=${c[k]} onChange=${(ev) => set({ [k]: ev.target.checked })} /> ${e}</label>`)}</div>
-    <input placeholder=${a('collection_condition')} maxlength="40" value=${c.condition || ''} onInput=${(e) => set({ condition: e.target.value || null })} />
+    <label>${a('collection_condition')}<select value=${c.condition||''} onChange=${e=>set({condition:e.target.value||null})}>
+      <option value="">—</option>${[['mint',ru()?'Отличное':'Mint'],['good',ru()?'Хорошее':'Good'],['fair',ru()?'Среднее':'Fair'],['poor',ru()?'Плохое':'Poor']].map(([v,l])=>html`<option value=${v}>${l}</option>`)}
+    </select></label>
+    <label>${ru()?'Дата покупки':'Acquired date'}<input type="date" value=${c.acquiredOn||''} onInput=${e=>set({acquiredOn:e.target.value||null})} /></label>
+    <input placeholder=${ru()?'Платформа издания':'Edition platform'} maxlength="60" value=${c.platform||''} onInput=${e=>set({platform:e.target.value||null})} />
+    <input placeholder=${ru()?'Регион издания':'Edition region'} maxlength="20" value=${c.region||''} onInput=${e=>set({region:e.target.value||null})} />
     <div class="row gap"><input class="grow" inputmode="decimal" placeholder=${a('collection_price')} value=${price} onInput=${(e) => setPrice(e.target.value.replace(/[^\d.,]/g, ''))} />
       <input style="width:90px" placeholder="RUB" maxlength="3" value=${c.currency || ''} onInput=${(e) => set({ currency: e.target.value.toUpperCase() || null })} /></div>
     <textarea placeholder=${a('collection_note')} maxlength="500" value=${c.note || ''} onInput=${(e) => set({ note: e.target.value || null })}></textarea>

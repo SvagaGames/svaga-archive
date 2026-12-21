@@ -112,7 +112,7 @@ class LibraryRepository(
         val result = flushPending()
         checkActive()
         val remaining = offline.pending()
-        return DesktopLibraryWrite(optimistic, result.second != null || remaining.any { it.gameId == gameId }, remaining.size)
+        return DesktopLibraryWrite(cached()?.library?.get(gameId), result.second != null || remaining.any { it.gameId == gameId }, remaining.size)
     }
 
     suspend fun remove(

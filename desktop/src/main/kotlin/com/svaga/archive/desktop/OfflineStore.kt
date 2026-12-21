@@ -145,6 +145,7 @@ class OfflineStore(
             val previous = list[previousIndex]
             val body = JSONObject(previous.fields.toString())
             fields.keys().forEach { body.put(it, fields.get(it)) }
+            if (fields.has("status") && fields.optString("status") != "completed") body.put("completedOn",JSONArray())
             PendingLibraryChange(UUID.randomUUID().toString(), "update", gameId, body, at = System.currentTimeMillis(), baseRevision = previous.baseRevision)
                 .also { list[previousIndex] = it }
         } else {
@@ -191,6 +192,17 @@ class OfflineStore(
             else if (validLibraryRevision(server?.revision)) revisions.put(edit.gameId.toString(), server?.revision)
             else revisions.remove(edit.gameId.toString())
         }
+        if (edit.kind != "hours") {
+            val library = root.optJSONArray("library").objects().map(::parseLibrary).associateBy { it.gameId }.toMutableMap()
+            if (edit.kind == "remove") library.remove(edit.gameId)
+            else {
+                val confirmed = server ?: applyLibraryEdit(library[edit.gameId], edit.gameId, edit.fields, edit.at)
+                if (confirmed != null && (confirmed.status != null || confirmed.rating != null || !confirmed.note.isNullOrBlank() || confirmed.favorite))
+                    library[edit.gameId] = confirmed
+                else library.remove(edit.gameId)
+            }
+            root.put("library",JSONArray(library.values.map(::libraryJson)))
+        }
         root.put("pending", JSONArray(pending.filterNot { it.id == id }.map(::pendingJson)))
         write(root)
     }
@@ -218,10 +230,11 @@ class OfflineStore(
         .put("gameId", i.gameId).put("status", i.status ?: JSONObject.NULL)
         .put("rating", i.rating ?: JSONObject.NULL).put("note", i.note ?: JSONObject.NULL)
         .put("favorite", i.favorite).put("updatedAt", i.updatedAt)
+        .put("revision",i.revision ?: JSONObject.NULL).put("completedOnList",JSONArray(i.completedOn))
 
     private fun parseLibrary(o: JSONObject) = LibraryItem(
         o.getInt("gameId"), o.nullString("status"), o.nullInt("rating"), o.nullString("note"),
-        o.optBoolean("favorite"), o.optString("updatedAt"),
+        o.optBoolean("favorite"), o.optString("updatedAt"), o.nullString("revision"), completedPlatforms(o),
     )
 
     private fun gameJson(g: Game) = JSONObject()
@@ -252,7 +265,10 @@ internal fun applyLibraryEdit(base: LibraryItem?, gameId: Int, fields: JSONObjec
     val rating = if (fields.has("rating")) (if (fields.isNull("rating")) null else fields.optInt("rating")) else current.rating
     val note = if (fields.has("note")) (if (fields.isNull("note")) null else fields.optString("note")) else current.note
     val favorite = if (fields.has("favorite")) fields.optBoolean("favorite") else current.favorite
-    val changed = current.copy(status = status, rating = rating, note = note, favorite = favorite, updatedAt = Instant.ofEpochMilli(at).toString())
+    val platforms = if (status != "completed") emptyList()
+        else if (fields.has("completedOn")) completedPlatforms(fields,"completedOn") else current.completedOn
+    val changed = current.copy(status = status, rating = rating, note = note, favorite = favorite,
+        updatedAt = Instant.ofEpochMilli(at).toString(), completedOn = platforms)
     return changed.takeIf { it.status != null || it.rating != null || !it.note.isNullOrBlank() || it.favorite }
 }
 

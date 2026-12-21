@@ -370,7 +370,18 @@ export const api = {
   raGame: (id) => call('GET', `/v1/me/ra/games/${id}`),
   collection: () => call('GET', '/v1/me/collection'),
   gameCopies: (id) => call('GET', `/v1/games/${id}/collection`).then((o) => o.items || []),
-  saveCopy: (c) => (c.id > 0 ? call('PUT', `/v1/me/collection/${c.id}`, c) : call('POST', '/v1/me/collection', c)),
+  async saveCopy(c) {
+    if (!Number.isSafeInteger(c.gameId)||c.gameId<=0||
+        (c.price!=null&&(!Number.isFinite(c.price)||c.price<0||c.price>1e9))||
+        (c.condition!=null&&!['mint','good','fair','poor'].includes(c.condition))) throw new ApiError('invalid_copy',0);
+    if(c.acquiredOn!=null){
+      const day=c.acquiredOn,ms=Date.parse(day+'T00:00:00Z');
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(ms)||new Date(ms).toISOString().slice(0,10)!==day)throw new ApiError('invalid_date',0);
+    }
+    const result=await(c.id>0?call('PUT',`/v1/me/collection/${c.id}`,c):call('POST','/v1/me/collection',c));
+    if(!Number.isSafeInteger(result.id)||result.id<=0||result.gameId!==c.gameId||(c.id>0&&result.id!==c.id))throw new ApiError('invalid_response',0);
+    return result;
+  },
   deleteCopy: (id) => call('DELETE', `/v1/me/collection/${id}`),
   popularLists: () => call('GET', '/v1/lists/popular?offset=0').then((o) => o.items || []),
   myLists: (gameId) => call('GET', `/v1/me/lists${gameId ? `?gameId=${gameId}` : ''}`).then((o) => o.items || []),

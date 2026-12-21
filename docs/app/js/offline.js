@@ -101,6 +101,11 @@ function browserAdapter() {
   };
 }
 const makeId = () => globalThis.crypto?.randomUUID?.() || (Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
+export function completedPlatforms(item) {
+  const value = item?.completedOnList ?? item?.completedOn;
+  const raw = Array.isArray(value) ? value : typeof value === 'string' ? value.split('\n') : [];
+  return [...new Set(raw.filter(x=>typeof x==='string').map(x=>x.trim().replace(/\n/g,' ')).filter(Boolean))];
+}
 export function applyLibraryMutations(library, mutations) {
   const next = new Map(library);
   for (const m of [...mutations].sort((a, b) => a.at - b.at)) {
@@ -109,8 +114,12 @@ export function applyLibraryMutations(library, mutations) {
     const current = next.get(m.gameId) || { gameId: m.gameId, status: null, rating: null, note: null, favorite: false, updatedAt: '' };
     const fields = m.fields || {};
     const item = { ...current, ...fields, gameId: m.gameId, updatedAt: new Date(m.at).toISOString() };
-    if (fields.status !== undefined && fields.status !== 'completed') item.completedOn = [];
-    if (fields.completedOn !== undefined) item.completedOn = fields.completedOn;
+    if (fields.status !== undefined || fields.completedOn !== undefined) {
+      const platforms = item.status !== 'completed' ? [] :
+        fields.completedOn !== undefined ? completedPlatforms({completedOn:fields.completedOn}) : completedPlatforms(current);
+      item.completedOnList = platforms;
+      item.completedOn = platforms.join(', ') || null;
+    }
     if (!item.status && item.rating == null && !item.note && !item.favorite) next.delete(m.gameId);
     else next.set(m.gameId, item);
   }
@@ -157,7 +166,11 @@ export function createOfflineRepository(adapter) {
       if (m.kind === 'library') {
         let last = -1;
         for (let i = 0; i < pending.length; i++) if (pending[i].gameId === m.gameId) last = i;
-        if (last >= 0 && pending[last].kind === 'library') pending[last] = { ...pending[last], fields: { ...pending[last].fields, ...m.fields }, at: m.at, id: m.id };
+        if (last >= 0 && pending[last].kind === 'library') {
+          const fields = {...pending[last].fields,...m.fields};
+          if (Object.hasOwn(m.fields,'status') && m.fields.status !== 'completed') fields.completedOn = [];
+          pending[last] = {...pending[last],fields,at:m.at,id:m.id};
+        }
         else pending.push(m);
       } else if (m.kind === 'remove') {
         return { ...r, userId, pending: [...pending.filter((x) => x.gameId !== m.gameId || x.kind === 'hours'), m] };

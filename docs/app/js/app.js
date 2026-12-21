@@ -1,5 +1,6 @@
 import { html, render, useState, useEffect, useRef } from './preact.js';
 import { AccountSecurityCard } from './account-security.js';
+import { completedPlatforms } from './offline.js';
 import { DiscoveryPanel, ReleaseFollow } from './discovery.js';
 import { api, session, VERSION, sectionOpened } from './api.js';
 import {
@@ -364,7 +365,7 @@ function LibraryConflict({ conflict, busy, game }) {
     <p class="small muted">${ru() ? 'Запись изменилась на другом устройстве. Проверь варианты.' : 'The record changed on another device. Review both versions.'}</p>
     ${mutation.kind === 'remove' && html`<p>${ru() ? 'Локальное действие: удалить запись' : 'Local action: remove entry'}</p>`}
     ${!server && html`<p>${ru() ? 'На сервере записи нет' : 'No server entry'}</p>`}
-    ${fields.map(k => html`<p key=${k} class="small"><strong>${labels[k]}</strong> · ${ru() ? 'Сервер' : 'Server'}: ${show(server?.[k])}
+    ${fields.map(k => html`<p key=${k} class="small"><strong>${labels[k]}</strong> · ${ru() ? 'Сервер' : 'Server'}: ${show(k === 'completedOn' ? completedPlatforms(server) : server?.[k])}
       ${mutation.kind !== 'remove' && html`<br/>${ru() ? 'Локально' : 'Local'}: ${show(mutation.fields[k])}`}</p>`)}
     <div class="row gap wrap">
       <button class="btn sec" disabled=${busy} onClick=${() => resolveLibraryConflict('server', mutation.id)}>${ru() ? 'Оставить серверную' : 'Keep server version'}</button>
@@ -533,7 +534,7 @@ function Game({ id }) {
           ${g.rating != null && html`<span class="pill amber">IGDB ${g.rating}</span>`}
           ${sec > 0 && html`<span class="pill cyan">${fmtHours(sec)} ${ru() ? 'ч' : 'h'}</span>`}
         </div>
-        <${Controls} id=${id} lib=${lib} sec=${sec} />
+        <${Controls} id=${id} lib=${lib} sec=${sec} platforms=${g.platforms||[]} />
         <${ReleaseFollow} key=${id+':'+session.revision()} id=${id} />
       </div>
     </div>
@@ -552,7 +553,7 @@ function Game({ id }) {
   </div>`;
 }
 
-function Controls({ id, lib, sec }) {
+function Controls({ id, lib, sec, platforms = [] }) {
   const [busy, setBusy] = useState(false);
   const [hours, setHours] = useState(sec > 0 ? fmtHours(sec) : '');
   const [note, setNote] = useState(lib?.note || '');
@@ -564,6 +565,12 @@ function Controls({ id, lib, sec }) {
       ${STATUSES.map((st) => html`<${Chip} label=${statusName(st)} on=${lib?.status === st} color=${STATUS_COLOR[st]}
         onClick=${() => !busy && send({ status: lib?.status === st ? null : st })} />`)}
     </div>
+    ${lib?.status === 'completed' && html`<p class="muted small">${ru()?'Платформы прохождения':'Completed on'}</p>
+      <div class="chips">${[...new Set([...platforms,...completedPlatforms(lib)])].filter(p=>typeof p==='string'&&p.trim()&&p.length<=80).map(p=>{
+        const selected=completedPlatforms(lib),on=selected.includes(p);
+        return html`<${Chip} key=${p} label=${p} on=${on} onClick=${()=>{const next=on?selected.filter(x=>x!==p):[...selected,p];if(!busy&&next.length<=12)send({completedOn:next});}} />`;
+      })}
+      ${completedPlatforms(lib).length>0&&html`<button class="btn sec small" disabled=${busy} onClick=${()=>send({completedOn:[]})}>${ru()?'Очистить':'Clear'}</button>`}</div>`}
     <p class="muted small">${t('my_rating')}</p>
     <div class="stars">
       ${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((r) => html`<button class=${`star${(lib?.rating || 0) >= r ? ' on' : ''}`}
