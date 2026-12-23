@@ -1887,6 +1887,11 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
 
     suspend fun keepUserGame(id: Int) = io { call("POST", "/v1/admin/user-games/$id/keep"); Unit }
 
+    suspend fun previewUserGameMerge(id: Int, into: Int): Pair<Boolean, String> = io {
+        val o = call("POST", "/v1/admin/user-games/$id/merge", JSONObject().put("intoId", into).put("preview", true))
+        o.optBoolean("allowed") to o.optString("message")
+    }
+
     suspend fun mergeUserGame(id: Int, into: Int) = io { call("POST", "/v1/admin/user-games/$id/merge", JSONObject().put("intoId", into)); Unit }
 
     suspend fun rejectUserGame(id: Int) = io { call("DELETE", "/v1/admin/games/$id"); Unit }

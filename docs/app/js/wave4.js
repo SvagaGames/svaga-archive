@@ -612,19 +612,36 @@ function ModTab() {
 
 function DupsTab() {
   const [n, setN] = useState(0);
+  const [preview,setPreview]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const check=async(from,into)=>{
+    setBusy(true);
+    try { const info=await api.previewUserGameMerge(from,into);setPreview({from,into,...info}); }
+    catch(e){toast(errorText(e));} finally{setBusy(false);}
+  };
+  const merge=async()=>{
+    setBusy(true);
+    try{await api.mergeUserGame(preview.from,preview.into);setPreview(null);setN(v=>v+1);}
+    catch(e){toast(errorText(e));}finally{setBusy(false);}
+  };
   const [list, err, retry] = useLoad(() => api.userGamesQueue(), [n]);
   const act = async (f) => { try { await f(); setN(n + 1); } catch (e) { toast(errorText(e)); } };
   if (!list) return err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`;
   if (!list.length) return html`<${Empty} text=${t('cr_dups_empty')} />`;
-  return list.map((x) => html`<div class="card col" style=${x.suspect ? 'border-color:var(--amber)' : ''}>
+  return html`<div class="col gap">${list.map((x) => html`<div class="card col" style=${x.suspect ? 'border-color:var(--amber)' : ''}>
     <div class="row gap"><${Cover} src=${x.game.cover} name=${x.game.name} cls="mini" />
       <span class="grow"><b>${x.game.name}</b><br /><span class="muted small">${[x.game.releaseDate?.slice(0, 4), (x.game.platforms || []).join(', '), x.addedBy && `+ ${x.addedBy}`].filter(Boolean).join(' · ')}</span>
         <br /><span class="muted small">${t('cr_in_libs', x.inLibraries)}</span></span></div>
     <div class="row gap"><button class="btn sec small" onClick=${() => act(() => api.keepUserGame(x.game.id))}>${t('cr_keep')}</button>
       <button class="btn danger small" onClick=${() => act(() => api.deleteGame(x.game.id))}>${t('delete')}</button></div>
     ${(x.duplicates || []).map((d) => html`<div class="lrow"><span class="grow small"><b>${d.name}${d.year ? ` (${d.year})` : ''}</b><br /><span class="muted">${[...(d.platforms || []), ...(d.why || [])].join(' · ')}</span></span>
-      <button class="btn small" style="background:var(--amber)" onClick=${() => act(() => api.mergeUserGame(x.game.id, d.id))}>${t('cr_merge')}</button></div>`)}
-  </div>`);
+      <button class="btn small" style="background:var(--amber)" disabled=${busy} onClick=${() => check(x.game.id,d.id)}>${t('cr_merge')}</button></div>`)}
+  </div>`)}
+  ${preview&&html`<div class="lightbox"><div class="card col" style="max-width:560px;width:92vw;max-height:86vh;overflow:auto">
+    <h3>${t('cr_merge')}</h3><p class="pre">${preview.message}</p>
+    <div class="row gap"><button class="btn" disabled=${busy||!preview.allowed} onClick=${merge}>${t('cr_merge')}</button><button class="btn sec" disabled=${busy} onClick=${()=>setPreview(null)}>${t('cancel')}</button></div>
+  </div></div>`}
+  </div>`;
 }
 
 function HiddenTab() {

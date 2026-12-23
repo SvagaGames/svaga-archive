@@ -1214,6 +1214,11 @@ class Api : LibraryApi {
         }
     }
     suspend fun keepUserGame(id: Int) = io { call("POST", "/v1/admin/user-games/$id/keep"); Unit }
+    suspend fun previewUserGameMerge(id: Int, into: Int): Pair<Boolean, String> = io {
+        val o = call("POST", "/v1/admin/user-games/$id/merge", JSONObject().put("intoId", into).put("preview", true))
+        o.optBoolean("allowed") to o.optString("message")
+    }
+
     suspend fun mergeUserGame(id: Int, into: Int) = io { call("POST", "/v1/admin/user-games/$id/merge", JSONObject().put("intoId", into)); Unit }
     suspend fun deleteGame(id: Int, reason: String = "") = io { call("DELETE", "/v1/admin/games/$id" + if (reason.isNotBlank()) "?reason=" + enc(reason.take(200)) else ""); Unit }
     suspend fun hiddenGames(): List<HiddenGame> = io {
