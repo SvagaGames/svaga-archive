@@ -56,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @Composable
 fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
@@ -81,6 +83,9 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
     // after a game is marked completed: how long did it take? (only real hours count in the statistics)
     var askHours by remember { mutableStateOf(false) }
     var share by remember { mutableStateOf(false) }
+    var editor by remember(id) { mutableStateOf<ReportAction?>(null) }
+    var editorBusy by remember(id) { mutableStateOf(false) }
+    val editorScope = rememberCoroutineScope()
     val ctx = LocalContext.current
 
     Box(Modifier.fillMaxSize().background(Bg)) {
@@ -309,6 +314,17 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
                     }
                 }
 
+                if (vm.role == "creator" && game.custom) {
+                    SvButton(stringResource(R.string.catalog_editor_open), {
+                        editorBusy = true
+                        editorScope.launch {
+                            try { editor = vm.api.cardEditor(id) }
+                            catch (e: CancellationException) { throw e }
+                            catch (e: Exception) { vm.handle(e); vm.showNotice(vm.errorRes(e)) }
+                            finally { editorBusy = false }
+                        }
+                    }, Modifier.fillMaxWidth().padding(16.dp), kind = BtnKind.Secondary, icon = Icons.Filled.Edit, enabled = !editorBusy)
+                }
                 if (vm.isStaff) {
                     var confirm by remember { mutableStateOf(false) }
                     SvButton(stringResource(R.string.admin_delete_game), { confirm = true }, Modifier.fillMaxWidth().padding(16.dp), kind = BtnKind.Danger, icon = Icons.Filled.Delete)
@@ -322,6 +338,18 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
         Row(Modifier.fillMaxWidth().padding(12.dp)) {
             IconBtn(Icons.AutoMirrored.Filled.ArrowBack, nav::back)
         }
+    }
+
+    editor?.let { action ->
+        ReportActionDialog(vm, action, { values ->
+            editorBusy = true
+            editorScope.launch {
+                try { vm.api.runReportAction(action, values); editor = null; vm.loadGameDetail(id) }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { vm.handle(e); vm.showNotice(vm.errorRes(e)) }
+                finally { editorBusy = false }
+            }
+        }, { editor = null }, editorBusy)
     }
 
     val shareGame = game

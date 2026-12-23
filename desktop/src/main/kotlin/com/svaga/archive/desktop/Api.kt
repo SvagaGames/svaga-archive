@@ -806,8 +806,13 @@ class Api : LibraryApi {
             x.optJSONArray("fields").objects().map { ReportField(it.optString("name"), it.optString("label"), it.optBoolean("multiline"), it.optString("value")) },
             opt?.optString("name"), opt?.optJSONArray("items").objects().map { it.optString("label") to it.optString("value") }, x.str("confirm"))
     }
-    suspend fun report(id: String): Report = io {
-        val o = call("GET", "/v1/admin/reports/$id")
+    suspend fun cardEditor(id: Int): ReportAction = io {
+        val o = call("GET", "/v1/admin/catalog/cards/$id/editor")
+        actions(org.json.JSONArray().put(o.getJSONObject("action"))).single()
+    }
+    suspend fun report(id: String, query: String = "", offset: Int = 0): Report = io {
+        val suffix = if (id == "catalog-search") "?q=" + enc(query) + "&offset=$offset" else ""
+        val o = call("GET", "/v1/admin/reports/$id" + suffix)
         Report(o.optString("id"), o.optString("title"),
             o.optJSONArray("summary").objects().map { Triple(it.optString("label"), it.optString("value"), it.str("tone")) },
             o.optJSONArray("sections").objects().map { sc ->

@@ -34,7 +34,10 @@ fun ReportsTab(app: AppState) {
     var id by remember { mutableStateOf("server") }
     var reload by remember { mutableIntStateOf(0) }
     val (list, _, _) = rememberLoad(Unit) { app.api.reports() }
-    val (r, error, retry) = rememberLoad(id, reload) { app.api.report(id) }
+    var query by remember { mutableStateOf("") }
+    var submitted by remember { mutableStateOf("") }
+    var offset by remember { mutableIntStateOf(0) }
+    val (r, error, retry) = rememberLoad(id, reload, submitted, offset) { app.api.report(id, submitted, offset) }
     var ask by remember { mutableStateOf<ReportAction?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -59,6 +62,15 @@ fun ReportsTab(app: AppState) {
         Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
             list?.forEach { (k, title, icon) -> Chip("$icon $title", id == k, { id = k }); Spacer(Modifier.width(6.dp)) }
             SvButton(L.t("refresh"), { reload++ }, kind = BtnKind.Secondary)
+        }
+        if (id == "catalog-search") {
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Field(query, { query = it.take(120) }, if (L.ru) "Название или #ID" else "Title or #ID", Modifier.weight(1f))
+                SvButton(if (L.ru) "Поиск" else "Search", { submitted = query.trim(); offset = 0; reload++ }, enabled = !busy)
+                SvButton("←", { offset = (offset - 40).coerceAtLeast(0) }, enabled = !busy && offset > 0 && r != null)
+                Caption("${offset / 40 + 1}")
+                SvButton("→", { offset += 40 }, enabled = !busy && r?.sections?.firstOrNull()?.rows?.size == 40)
+            }
         }
         Spacer(Modifier.height(10.dp))
         when {
@@ -109,9 +121,9 @@ fun ReportsTab(app: AppState) {
 
 /** What a report button needs: a confirmation, text fields or one option from a list. */
 @Composable
-private fun ReportDialog(app: AppState, a: ReportAction, busy: Boolean, onDone: (Map<String, String>) -> Unit, onClose: () -> Unit) {
+internal fun ReportDialog(app: AppState, a: ReportAction, busy: Boolean, onDone: (Map<String, String>) -> Unit, onClose: () -> Unit) {
     val values = remember(a) { mutableStateMapOf<String, String>().apply { a.fields.forEach { put(it.name, it.value) } } }
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).clickable(enabled = !busy, onClick = onClose), contentAlignment = Alignment.Center) {
         Column(
             Modifier.widthIn(max = 620.dp).fillMaxWidth(0.9f).heightIn(max = 640.dp).clip(RoundedCornerShape(18.dp)).background(Panel)
                 .clickable(enabled = false) {}.verticalScroll(rememberScrollState()).padding(20.dp),
@@ -123,7 +135,7 @@ private fun ReportDialog(app: AppState, a: ReportAction, busy: Boolean, onDone: 
                 if (a.path == "/v1/admin/story-orders" && f.name == "games") {
                     StoryOrderPicker(values[f.name].orEmpty(), { values[f.name] = it }, { app.api.search(it, null, 0).items }, { app.api.gamesByIds(it) }, busy)
                 }
-                Field(values[f.name].orEmpty(), { values[f.name] = it }, f.label, singleLine = !f.multiline, minLines = if (f.multiline) 8 else 1)
+                Field(values[f.name].orEmpty(), { if (!busy) values[f.name] = it }, f.label, singleLine = !f.multiline, minLines = if (f.multiline) 8 else 1)
             }
             Spacer(Modifier.height(12.dp))
             if (a.options.isNotEmpty()) {
@@ -131,11 +143,11 @@ private fun ReportDialog(app: AppState, a: ReportAction, busy: Boolean, onDone: 
                     Body(label, Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = !busy) { onDone(mapOf((a.optionsName ?: "value") to value)) }
                         .pointerHoverIcon(PointerIcon.Hand).padding(10.dp))
                 }
-                SvButton(L.t("rep_cancel"), onClose, kind = BtnKind.Secondary)
+                SvButton(L.t("rep_cancel"), onClose, kind = BtnKind.Secondary, enabled = !busy)
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SvButton(L.t("done_btn"), { onDone(values.toMap()) }, busy = busy)
-                    SvButton(L.t("rep_cancel"), onClose, kind = BtnKind.Secondary)
+                    SvButton(L.t("rep_cancel"), onClose, kind = BtnKind.Secondary, enabled = !busy)
                 }
             }
         }

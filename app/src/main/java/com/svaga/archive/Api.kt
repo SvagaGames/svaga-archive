@@ -1507,8 +1507,14 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
         )
     }
 
-    suspend fun report(id: String): Report = io {
-        val o = call("GET", "/v1/admin/reports/$id")
+    suspend fun cardEditor(id: Int): ReportAction = io {
+        val o = call("GET", "/v1/admin/catalog/cards/$id/editor")
+        parseActions(JSONArray().put(o.getJSONObject("action"))).single()
+    }
+
+    suspend fun report(id: String, query: String = "", offset: Int = 0): Report = io {
+        val suffix = if (id == "catalog-search") "?q=" + enc(query) + "&offset=$offset" else ""
+        val o = call("GET", "/v1/admin/reports/$id" + suffix)
         Report(
             o.optString("id"), o.optString("title"),
             (o.optJSONArray("summary") ?: JSONArray()).objects().map { ReportLine(it.optString("label"), it.optString("value"), it.str("tone")) },

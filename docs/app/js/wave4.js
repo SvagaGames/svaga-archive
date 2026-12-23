@@ -446,7 +446,10 @@ function ReportsTab() {
   const [id, setId] = useState('server');
   const [n, setN] = useState(0);
   const [list] = useLoad(() => api.reports(), []);
-  const [r, err, retry] = useLoad(() => api.report(id), [id, n]);
+  const [query, setQuery] = useState('');
+  const [submitted, setSubmitted] = useState('');
+  const [offset, setOffset] = useState(0);
+  const [r, err, retry] = useLoad(() => api.report(id, submitted, offset), [id, n, submitted, offset]);
   const [ask, setAsk] = useState(null);
   const [busy, setBusy] = useState(false);
   const run = async (act, values = {}) => {
@@ -460,6 +463,9 @@ function ReportsTab() {
   const btns = (acts, cls = 'sec') => (acts || []).map((x) => html`<button class=${`btn ${cls} small`} disabled=${busy} onClick=${() => start(x)}>${x.label}</button>`);
   return html`<div class="chips">${(list || []).map((x) => html`<${Chip} label=${`${x.icon} ${x.title}`} on=${id === x.id} onClick=${() => setId(x.id)} />`)}
       <button class="btn sec small" onClick=${() => setN(n + 1)}>${t('refresh')}</button></div>
+    ${id === 'catalog-search' && html`<div class="card col gap"><div class="row gap"><input class="grow" maxlength="120" placeholder=${ru()?'Название или #ID':'Title or #ID'} value=${query} onInput=${e=>setQuery(e.target.value)} />
+      <button class="btn sec" disabled=${busy} onClick=${()=>{setSubmitted(query.trim());setOffset(0);setN(v=>v+1);}}>${ru()?'Поиск':'Search'}</button></div>
+      <div class="row gap"><button class="btn sec small" disabled=${busy||!r||offset===0} onClick=${()=>setOffset(v=>Math.max(0,v-40))}>←</button><span>${offset/40+1}</span><button class="btn sec small" disabled=${busy||r?.sections?.[0]?.rows?.length!==40} onClick=${()=>setOffset(v=>v+40)}>→</button></div></div>`}
     ${!r ? (err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`) : html`
       <div class="card col">${(r.summary || []).map((l) => html`<div class="row gap"><span class="grow muted">${l.label}</span><b class=${TONE[l.tone] || ''}>${l.value}</b></div>`)}</div>
       ${(r.actions || []).length > 0 && html`<div class="row gap wrap">${btns(r.actions, '')}</div>`}
@@ -624,6 +630,44 @@ function UsersTab() {
         ${u.banned ? html`<button class="btn sec small" onClick=${() => act(() => api.unban(u.id))}>${a('admin_unban')}</button>`
           : html`<button class="btn danger small" onClick=${() => act(() => api.ban(u.id))}>${a('admin_ban')}</button>`}`}
     </div>`)}</div>`}`;
+}
+
+/** Creator-only editor loaded from the server; form stays open on errors. */
+export function CatalogCardEdit({ game, changed }) {
+  useStore();
+  const [act,setAct] = useState(null);
+  const [values,setValues] = useState({});
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+  const open = async () => {
+    setBusy(true); setError('');
+    try {
+      const action = await api.cardEditor(game.id);
+      setValues(Object.fromEntries((action.fields || []).map(f=>[f.name,f.value || ''])));
+      setAct(action);
+    } catch(e) { setError(errorText(e)); } finally { setBusy(false); }
+  };
+  const save = async () => {
+    setBusy(true);setError('');
+    try { await api.reportAction(act,values); setAct(null); changed(); toast(t('saved')); }
+    catch(e) { setError(errorText(e)); } finally { setBusy(false); }
+  };
+  if (!isCreator() || !game.custom) return null;
+  const change = (name,value)=>setValues(old=>({...old,[name]:value}));
+  return html`<div class="card col">
+    <button class="btn sec" disabled=${busy} onClick=${open}>${ru()?'Редактировать карточку':'Edit catalog card'}</button>
+    ${!act && error && html`<p class="red small">${error}</p>`}
+    ${act && html`<div class="lightbox" onClick=${e=>{if(!busy&&e.target===e.currentTarget)setAct(null);}}>
+      <div class="card col" style="max-width:560px;width:92vw;max-height:86vh;overflow:auto">
+        <h3>${act.label}</h3>${act.confirm && html`<p>${act.confirm}</p>`}
+        ${act.fields.map(f=>html`<label class="small muted">${f.label}</label>${f.multiline
+          ? html`<textarea rows="4" class="wide" disabled=${busy} value=${values[f.name]} onInput=${e=>change(f.name,e.target.value)}></textarea>`
+          : html`<input class="wide" disabled=${busy} value=${values[f.name]} onInput=${e=>change(f.name,e.target.value)} />`}`)}
+        ${error && html`<p class="red small">${error}</p>`}
+        <div class="row gap"><button class="btn" disabled=${busy} onClick=${save}>${t('save')}</button>
+          <button class="btn sec" disabled=${busy} onClick=${()=>{setAct(null);setError('');}}>${t('cancel')}</button></div>
+      </div></div>`}
+  </div>`;
 }
 
 /** Game page: the Creator or a moderator removes the game (it can be restored from "Hidden games"). */

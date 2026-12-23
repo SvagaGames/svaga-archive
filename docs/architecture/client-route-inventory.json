@@ -9,6 +9,7 @@
   },
   "routeLiterals": {
     "android": [
+      "/v1/admin/catalog/cards/:id/editor",
       "/v1/admin/challenges",
       "/v1/admin/challenges/:id",
       "/v1/admin/comments/:id",
@@ -178,6 +179,7 @@
       "/v1/users/:id/ra"
     ],
     "windows": [
+      "/v1/admin/catalog/cards/:id/editor",
       "/v1/admin/games/:id",
       "/v1/admin/hidden-games",
       "/v1/admin/hidden-games/:id",
@@ -302,6 +304,7 @@
       "/v1/users/:id/profile"
     ],
     "web": [
+      "/v1/admin/catalog/cards/:id/editor",
       "/v1/admin/feedback/:id",
       "/v1/admin/feedback/:id/log",
       "/v1/admin/games/:id",

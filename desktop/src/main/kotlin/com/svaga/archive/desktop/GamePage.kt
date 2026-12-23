@@ -26,6 +26,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -53,6 +54,10 @@ fun GameScreen(app: AppState, id: Int) {
         similar = app.api.similar(id).also { app.remember(it) }
     }
     val scroll = rememberScrollState()
+    var editor by remember(id) { mutableStateOf<ReportAction?>(null) }
+    var editorBusy by remember(id) { mutableStateOf(false) }
+    val editorScope = rememberCoroutineScope()
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             SvButton(L.t("back"), { app.back() }, kind = BtnKind.Secondary, icon = Icons.AutoMirrored.Filled.ArrowBack)
@@ -111,8 +116,29 @@ fun GameScreen(app: AppState, id: Int) {
                 }
             }
             GameComments(app, id)
+            if (app.isCreator && g.id >= 900000000) {
+                SvButton(if (L.ru) "Редактировать карточку" else "Edit catalog card", {
+                    editorBusy = true
+                    editorScope.launch {
+                        try { editor = app.api.cardEditor(id) }
+                        catch (e: CancellationException) { throw e }
+                        catch (e: Exception) { app.toast = errorText(e) }
+                        finally { editorBusy = false }
+                    }
+                }, kind = BtnKind.Secondary, enabled = !editorBusy)
+            }
             DeleteGameButton(app, id)
         }
+    }
+    editor?.let { action -> ReportDialog(app, action, editorBusy, { values ->
+        editorBusy = true
+        editorScope.launch {
+            try { app.api.runReportAction(action, values); editor = null; summaryRu = null; reload++ }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { app.toast = errorText(e) }
+            finally { editorBusy = false }
+        }
+    }, { editor = null }) }
     }
 }
 

@@ -344,7 +344,8 @@ export const api = {
   readAllMessages: () => call('POST', '/v1/messages/read-all', {}),
   clearReadNotifications: () => call('DELETE', '/v1/notifications'),
   reports: () => call('GET', '/v1/admin/reports').then((o) => o.items || []),
-  report: (id) => call('GET', `/v1/admin/reports/${id}`),
+  cardEditor: (id) => call('GET', `/v1/admin/catalog/cards/${id}/editor`).then(o=>o.action),
+  report: (id, query = '', offset = 0) => call('GET', `/v1/admin/reports/${id}` + (id === 'catalog-search' ? `?q=${q(query)}&offset=${offset}` : '')),
   reportAction: (a, values) => call(a.method || 'POST', a.path, { ...(a.body || {}), ...values }),
   friendAction(id, action) {
     if (action === 'add') return call('POST', `/v1/friends/${id}`);

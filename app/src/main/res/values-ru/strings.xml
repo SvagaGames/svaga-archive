@@ -1599,4 +1599,7 @@
     <string name="library_conflict_note">Заметка</string>
     <string name="library_conflict_favorite">Избранное</string>
     <string name="library_conflict_platforms">Платформы прохождения</string>
+    <string name="catalog_editor_open">Редактировать карточку</string>
+    <string name="catalog_editor_search_hint">Название или #ID</string>
+    <string name="catalog_editor_search">Поиск</string>
 </resources>

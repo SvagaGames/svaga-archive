@@ -1591,4 +1591,7 @@
     <string name="library_conflict_note">Note</string>
     <string name="library_conflict_favorite">Favorite</string>
     <string name="library_conflict_platforms">Completed on</string>
+    <string name="catalog_editor_open">Edit catalog card</string>
+    <string name="catalog_editor_search_hint">Title or #ID</string>
+    <string name="catalog_editor_search">Search</string>
 </resources>

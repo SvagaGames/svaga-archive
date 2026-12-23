@@ -10,7 +10,7 @@ import {
 import { Spinner, ErrorBox, Empty, Chip, Cover, Avatar, GameTile, Progress } from './ui.js';
 import { Season, Bingo, Events, Quest, Predict, Friends, User } from './wave2.js';
 import { Quiz, Wheel, Year, Collection, Lists, ListPage, AllComments, GameComments, GameExtras, Notifications, pollUnread } from './wave3.js';
-import { Messages, News, Flair, Integrations, Creator, DeleteGame, Diary, Holiday, Festive, festiveSeason } from './wave4.js';
+import { Messages, News, Flair, Integrations, Creator, DeleteGame, CatalogCardEdit, Diary, Holiday, Festive, festiveSeason } from './wave4.js';
 import { isStaff, isCreator, errLog } from './core.js';
 import { SeriesBlock, SeriesPage, PlatformMap } from './series.js';
 import { inTg, initData, tgUser, pending, setupTelegram, syncBackButton, haptic as tgHaptic, askWriteAccess, confirmTg } from './tg.js';
@@ -549,6 +549,7 @@ function Game({ id }) {
     <${GameExtras} g=${g} />
     ${similar.length > 0 && html`<h3>${t('similar')}</h3><div class="hscroll">${similar.slice(0, 16).map((x) => html`<div class="hs-tile"><${GameTile} g=${x} lib=${s.library.get(x.id)} /></div>`)}</div>`}
     <${GameComments} id=${id} />
+    <${CatalogCardEdit} key=${id} game=${g} changed=${()=>setN(v=>v+1)} />
     <${DeleteGame} id=${id} />
   </div>`;
 }

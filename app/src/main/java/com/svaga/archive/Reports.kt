@@ -70,18 +70,26 @@ fun ReportScreen(vm: AppViewModel, nav: Nav, id: String) {
     var err by remember { mutableStateOf<Int?>(null) }
     var busy by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<ReportAction?>(null) }
+    var query by remember(id) { mutableStateOf("") }
+    var submitted by remember(id) { mutableStateOf("") }
+    var offset by remember(id) { mutableIntStateOf(0) }
+    var loadJob by remember(id) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val scope = rememberCoroutineScope()
     val load: () -> Unit = {
-        vm.viewModelScope.launch {
-            try { report = vm.api.report(id); err = null } catch (e: CancellationException) { throw e } catch (e: Exception) { err = vm.errorRes(e) }
+        loadJob?.cancel()
+        report = null; err = null
+        loadJob = scope.launch {
+            try { report = vm.api.report(id, submitted, offset) } catch (e: CancellationException) { throw e } catch (e: Exception) { err = vm.errorRes(e) }
         }
     }
-    LaunchedEffect(id) { load() }
+    LaunchedEffect(id, submitted, offset) { load() }
     val run: (ReportAction, Map<String, String>) -> Unit = { a, values ->
         busy = true
         vm.viewModelScope.launch {
             try {
                 vm.api.runReportAction(a, values)
-                report = vm.api.report(id)
+                pending = null
+                load()
             } catch (e: CancellationException) { throw e } catch (e: Exception) { vm.handle(e); vm.showNotice(vm.errorRes(e)) } finally { busy = false }
         }
     }
@@ -90,7 +98,18 @@ fun ReportScreen(vm: AppViewModel, nav: Nav, id: String) {
     }
     Column(Modifier.fillMaxSize().background(Bg)) {
         TopBar(report?.title ?: stringResource(R.string.reports_title), nav::back) {
-            TextButton(load) { Text(stringResource(R.string.reports_refresh), color = Cyan, fontSize = 14.sp) }
+            TextButton(load, enabled = !busy) { Text(stringResource(R.string.reports_refresh), color = Cyan, fontSize = 14.sp) }
+        }
+        if (id == "catalog-search") {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                SvField(query, { query = it.take(120) }, stringResource(R.string.catalog_editor_search_hint))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton({ if (submitted == query.trim() && offset == 0) load() else { submitted = query.trim(); offset = 0 } }, enabled = !busy) { Text(stringResource(R.string.catalog_editor_search)) }
+                    TextButton({ offset = (offset - 40).coerceAtLeast(0) }, enabled = !busy && offset > 0 && report != null) { Text("←") }
+                    Text("${offset / 40 + 1}", color = Ink)
+                    TextButton({ offset += 40 }, enabled = !busy && report?.sections?.firstOrNull()?.rows?.size == 40) { Text("→") }
+                }
+            }
         }
         val r = report
         if (r == null) {
@@ -146,32 +165,32 @@ fun ReportScreen(vm: AppViewModel, nav: Nav, id: String) {
             }
         }
     }
-    pending?.let { a -> ReportActionDialog(vm, a, { values -> pending = null; run(a, values) }, { pending = null }) }
+    pending?.let { a -> ReportActionDialog(vm, a, { values -> run(a, values) }, { pending = null }, busy) }
 }
 
 /** Asks what a button needs: a confirmation, text fields or one option from a list. */
 @Composable
-private fun ReportActionDialog(vm: AppViewModel, a: ReportAction, onDone: (Map<String, String>) -> Unit, onDismiss: () -> Unit) {
+internal fun ReportActionDialog(vm: AppViewModel, a: ReportAction, onDone: (Map<String, String>) -> Unit, onDismiss: () -> Unit, busy: Boolean = false) {
     val values = remember(a) { mutableStateMapOf<String, String>().apply { a.fields.forEach { put(it.name, it.value) } } }
     if (a.options.isNotEmpty()) {
         AlertDialog(
-            onDismissRequest = onDismiss, containerColor = Panel,
+            onDismissRequest = { if (!busy) onDismiss() }, containerColor = Panel,
             title = { Text(a.label, color = Ink) },
             text = {
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                     a.options.forEach { o ->
                         Text(o.label, color = Ink, fontSize = 15.sp,
-                            modifier = Modifier.fillMaxWidth().clickable { onDone(mapOf((a.optionsName ?: "value") to o.value)) }.padding(vertical = 10.dp))
+                            modifier = Modifier.fillMaxWidth().clickable(enabled = !busy) { onDone(mapOf((a.optionsName ?: "value") to o.value)) }.padding(vertical = 10.dp))
                     }
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel), color = Muted) } },
+            dismissButton = { TextButton(onDismiss, enabled = !busy) { Text(stringResource(R.string.cancel), color = Muted) } },
         )
         return
     }
     AlertDialog(
-        onDismissRequest = onDismiss, containerColor = Panel,
+        onDismissRequest = { if (!busy) onDismiss() }, containerColor = Panel,
         title = { Text(a.label, color = Ink) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -181,12 +200,12 @@ private fun ReportActionDialog(vm: AppViewModel, a: ReportAction, onDone: (Map<S
                     if (a.path == "/v1/admin/story-orders" && f.name == "games") {
                         StoryOrderPicker(values[f.name].orEmpty(), { values[f.name] = it }, { vm.api.search(it) }, { vm.api.gamesByIds(it) })
                     }
-                    SvField(values[f.name].orEmpty(), { values[f.name] = it }, f.label, singleLine = !f.multiline, minLines = if (f.multiline) 6 else 1)
+                    SvField(values[f.name].orEmpty(), { if (!busy) values[f.name] = it }, f.label, singleLine = !f.multiline, minLines = if (f.multiline) 6 else 1)
                 }
             }
         },
-        confirmButton = { TextButton({ onDone(values.toMap()) }) { Text(stringResource(R.string.reports_go), color = Cyan) } },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel), color = Muted) } },
+        confirmButton = { TextButton({ onDone(values.toMap()) }, enabled = !busy) { Text(stringResource(R.string.reports_go), color = Cyan) } },
+        dismissButton = { TextButton(onDismiss, enabled = !busy) { Text(stringResource(R.string.cancel), color = Muted) } },
     )
 }
 
