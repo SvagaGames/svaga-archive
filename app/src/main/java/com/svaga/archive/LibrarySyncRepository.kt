@@ -154,6 +154,12 @@ internal class LibrarySyncRepository(
                         } catch (e: CancellationException) { throw e }
                         catch (_: Exception) { /* Keep the queue until the current server row can be reviewed. */ }
                     }
+                    error.http == 404 && entry.fields.has("plannedOn") -> {
+                        // A client may be updated before the platform-plan route exists.
+                        // Retain the queued data for a later retry rather than discarding it.
+                        blockedByError = error
+                        stopReplay = true
+                    }
                     entry.baseRevision != null -> {
                         blockedByError = error
                         stopReplay = true
