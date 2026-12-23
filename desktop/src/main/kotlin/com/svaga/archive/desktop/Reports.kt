@@ -135,7 +135,11 @@ internal fun ReportDialog(app: AppState, a: ReportAction, busy: Boolean, onDone:
                 if (a.path == "/v1/admin/story-orders" && f.name == "games") {
                     StoryOrderPicker(values[f.name].orEmpty(), { values[f.name] = it }, { app.api.search(it, null, 0).items }, { app.api.gamesByIds(it) }, busy)
                 }
-                Field(values[f.name].orEmpty(), { if (!busy) values[f.name] = it }, f.label, singleLine = !f.multiline, minLines = if (f.multiline) 8 else 1)
+                if (f.name == "platformIds" && a.path.endsWith("/edit")) {
+                    CatalogPlatformPicker(values[f.name].orEmpty(), { values[f.name] = it }, { app.api.platforms() }, busy)
+                } else {
+                    Field(values[f.name].orEmpty(), { if (!busy) values[f.name] = it }, f.label, singleLine = !f.multiline, minLines = if (f.multiline) 8 else 1)
+                }
             }
             Spacer(Modifier.height(12.dp))
             if (a.options.isNotEmpty()) {
@@ -150,6 +154,36 @@ internal fun ReportDialog(app: AppState, a: ReportAction, busy: Boolean, onDone:
                     SvButton(L.t("rep_cancel"), onClose, kind = BtnKind.Secondary, enabled = !busy)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CatalogPlatformPicker(value: String, change: (String) -> Unit, load: suspend () -> List<Platform>, busy: Boolean) {
+    var query by remember { mutableStateOf("") }
+    var all by remember { mutableStateOf<List<Platform>>(emptyList()) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
+    var failed by remember { mutableStateOf(false) }
+    val ids = value.lines().mapNotNull { it.trim().toIntOrNull() }.distinct()
+    LaunchedEffect(attempt) {
+        loading = true; failed = false
+        try { all = load() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { failed = true } finally { loading = false }
+    }
+    Caption((if (L.ru) "Платформы выхода" else "Release platforms") + " · ${ids.size}/12")
+    ids.forEach { id ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Body(all.find { it.id == id }?.name ?: "#$id", Modifier.weight(1f), size = 14.sp)
+            SvButton("×", { change(ids.filter { it != id }.joinToString("\n")) }, kind = BtnKind.Secondary, enabled = !busy && ids.size > 1)
+        }
+    }
+    Field(query, { query = it }, if (L.ru) "Поиск платформы" else "Find platform")
+    if (loading) Caption(if (L.ru) "Загрузка…" else "Loading…")
+    if (failed) SvButton(if (L.ru) "Повторить" else "Retry", { attempt++ }, enabled = !busy)
+    all.filter { it.id !in ids && (it.name.contains(query, true) || it.short.contains(query, true) || it.id.toString() == query) }.take(12).forEach { p ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Body(p.name, Modifier.weight(1f), size = 14.sp)
+            SvButton("+", { change((ids + p.id).joinToString("\n")) }, kind = BtnKind.Secondary, enabled = !busy && ids.size < 12)
         }
     }
 }

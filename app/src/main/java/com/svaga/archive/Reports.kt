@@ -200,13 +200,47 @@ internal fun ReportActionDialog(vm: AppViewModel, a: ReportAction, onDone: (Map<
                     if (a.path == "/v1/admin/story-orders" && f.name == "games") {
                         StoryOrderPicker(values[f.name].orEmpty(), { values[f.name] = it }, { vm.api.search(it) }, { vm.api.gamesByIds(it) })
                     }
-                    SvField(values[f.name].orEmpty(), { if (!busy) values[f.name] = it }, f.label, singleLine = !f.multiline, minLines = if (f.multiline) 6 else 1)
+                    if (f.name == "platformIds" && a.path.endsWith("/edit")) {
+                        CatalogPlatformPicker(values[f.name].orEmpty(), { values[f.name] = it }, { vm.api.platforms().items }, busy)
+                    } else {
+                        SvField(values[f.name].orEmpty(), { if (!busy) values[f.name] = it }, f.label, singleLine = !f.multiline, minLines = if (f.multiline) 6 else 1)
+                    }
                 }
             }
         },
         confirmButton = { TextButton({ onDone(values.toMap()) }, enabled = !busy) { Text(stringResource(R.string.reports_go), color = Cyan) } },
         dismissButton = { TextButton(onDismiss, enabled = !busy) { Text(stringResource(R.string.cancel), color = Muted) } },
     )
+}
+
+@Composable
+private fun CatalogPlatformPicker(value: String, change: (String) -> Unit, load: suspend () -> List<Platform>, busy: Boolean) {
+    var query by remember { mutableStateOf("") }
+    var all by remember { mutableStateOf<List<Platform>>(emptyList()) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
+    var failed by remember { mutableStateOf(false) }
+    val ids = value.lines().mapNotNull { it.trim().toIntOrNull() }.distinct()
+    LaunchedEffect(attempt) {
+        loading = true; failed = false
+        try { all = load() } catch (e: CancellationException) { throw e } catch (e: Exception) { failed = true } finally { loading = false }
+    }
+    Caption("Платформы выхода · ${ids.size}/12")
+    ids.forEach { id ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Body(all.find { it.id == id }?.name ?: "#$id", Modifier.weight(1f), size = 14.sp)
+            TextButton({ change(ids.filter { it != id }.joinToString("\n")) }, enabled = !busy && ids.size > 1) { Text("×", color = Red) }
+        }
+    }
+    SvField(query, { query = it }, "Поиск платформы")
+    if (loading) Body("Загрузка…", color = Muted)
+    if (failed) TextButton({ attempt++ }, enabled = !busy) { Text("Повторить загрузку", color = Cyan) }
+    all.filter { it.id !in ids && (it.name.contains(query, true) || it.short.contains(query, true) || it.id.toString() == query) }.take(12).forEach { p ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Body(p.name, Modifier.weight(1f), size = 14.sp)
+            TextButton({ change((ids + p.id).joinToString("\n")) }, enabled = !busy && ids.size < 12) { Text("+", color = Cyan) }
+        }
+    }
 }
 
 @Composable

@@ -396,6 +396,29 @@ export function Creator() {
 
 // ---------- the Creator's reports: the server sends one format, drawn here and in the apps the same way ----------
 const TONE = { red: 'red', amber: 'amber', green: 'green' };
+function CatalogPlatformPicker({value,onChange,busy}) {
+  const [all,setAll]=useState([]);
+  const [query,setQuery]=useState('');
+  const [attempt,setAttempt]=useState(0);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState('');
+  const ids=[...new Set(String(value||'').split('\n').map(s=>Number(s.trim())).filter(n=>Number.isInteger(n)&&n>0))];
+  useEffect(()=>{
+    let live=true;setLoading(true);setError('');
+    api.platforms().then(items=>{if(live)setAll(items);}).catch(e=>{if(live)setError(errorText(e));}).finally(()=>{if(live)setLoading(false);});
+    return ()=>{live=false;};
+  },[attempt]);
+  const change=next=>onChange(next.join('\n'));
+  const q=query.trim().toLowerCase();
+  return html`<div class="col gap">
+    <p class="muted small">${ru()?'Платформы выхода':'Release platforms'} · ${ids.length}/12</p>
+    ${ids.map(id=>html`<div class="row gap" key=${id}><span class="grow">${all.find(p=>p.id===id)?.name||'#'+id}</span><button class="btn sec small" disabled=${busy||ids.length<=1} onClick=${()=>change(ids.filter(x=>x!==id))}>×</button></div>`)}
+    <input class="wide" placeholder=${ru()?'Поиск платформы':'Find platform'} value=${query} disabled=${busy} onInput=${e=>setQuery(e.target.value)} />
+    ${loading&&html`<${Spinner}/>`}${error&&html`<p class="red small">${error}</p><button class="btn sec small" disabled=${busy} onClick=${()=>setAttempt(v=>v+1)}>${t('refresh')}</button>`}
+    ${all.filter(p=>!ids.includes(p.id)&&(String(p.name||'').toLowerCase().includes(q)||String(p.short||'').toLowerCase().includes(q)||String(p.id)===q)).slice(0,12).map(p=>html`<div class="row gap" key=${p.id}><span class="grow">${p.name}</span><button class="btn sec small" disabled=${busy||ids.length>=12} onClick=${()=>change([...ids,p.id])}>+</button></div>`)}
+  </div>`;
+}
+
 function StoryPicker({ value, onChange, busy }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState([]);
@@ -479,7 +502,7 @@ function ReportsTab() {
       <div class="card col" style="max-width:560px;width:92vw;max-height:86vh;overflow:auto">
         <h3>${ask.act.label}</h3>${ask.act.confirm && html`<p>${ask.act.confirm}</p>`}
         ${(ask.act.fields || []).map((f) => html`<label class="small muted">${f.label}</label>${f.multiline
-          ? (ask.act.path === '/v1/admin/story-orders' && f.name === 'games' ? html`<${StoryPicker} value=${ask.values[f.name]} busy=${busy} onChange=${v=>setAsk(old=>({...old,values:{...old.values,[f.name]:v}}))} />` : html`<textarea rows="10" class="wide" value=${ask.values[f.name]} onInput=${(e) => setAsk({ ...ask, values: { ...ask.values, [f.name]: e.target.value } })}></textarea>`)
+          ? (f.name === 'platformIds' && ask.act.path.endsWith('/edit') ? html`<${CatalogPlatformPicker} value=${ask.values[f.name]} busy=${busy} onChange=${v=>setAsk(old=>({...old,values:{...old.values,[f.name]:v}}))} />` : ask.act.path === '/v1/admin/story-orders' && f.name === 'games' ? html`<${StoryPicker} value=${ask.values[f.name]} busy=${busy} onChange=${v=>setAsk(old=>({...old,values:{...old.values,[f.name]:v}}))} />` : html`<textarea rows="10" class="wide" value=${ask.values[f.name]} onInput=${(e) => setAsk({ ...ask, values: { ...ask.values, [f.name]: e.target.value } })}></textarea>`)
           : html`<input class="wide" value=${ask.values[f.name]} onInput=${(e) => setAsk({ ...ask, values: { ...ask.values, [f.name]: e.target.value } })} />`}`)}
         ${ask.act.options ? html`<div class="col gap">${ask.act.options.items.map((o) => html`<button class="btn sec" style="justify-content:flex-start;text-align:left" disabled=${busy} onClick=${() => run(ask.act, { [ask.act.options.name]: o.value })}>${o.label}</button>`)}
             <button class="btn sec small" onClick=${() => setAsk(null)}>${t('cancel')}</button></div>`
@@ -660,7 +683,7 @@ export function CatalogCardEdit({ game, changed }) {
     ${act && html`<div class="lightbox" onClick=${e=>{if(!busy&&e.target===e.currentTarget)setAct(null);}}>
       <div class="card col" style="max-width:560px;width:92vw;max-height:86vh;overflow:auto">
         <h3>${act.label}</h3>${act.confirm && html`<p>${act.confirm}</p>`}
-        ${act.fields.map(f=>html`<label class="small muted">${f.label}</label>${f.multiline
+        ${act.fields.map(f=>html`<label class="small muted">${f.label}</label>${f.name==='platformIds' ? html`<${CatalogPlatformPicker} value=${values[f.name]} busy=${busy} onChange=${v=>change(f.name,v)} />` : f.multiline
           ? html`<textarea rows="4" class="wide" disabled=${busy} value=${values[f.name]} onInput=${e=>change(f.name,e.target.value)}></textarea>`
           : html`<input class="wide" disabled=${busy} value=${values[f.name]} onInput=${e=>change(f.name,e.target.value)} />`}`)}
         ${error && html`<p class="red small">${error}</p>`}
