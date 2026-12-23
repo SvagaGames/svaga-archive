@@ -396,6 +396,52 @@ export function Creator() {
 
 // ---------- the Creator's reports: the server sends one format, drawn here and in the apps the same way ----------
 const TONE = { red: 'red', amber: 'amber', green: 'green' };
+function StoryPicker({ value, onChange, busy }) {
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState([]);
+  const [cards, setCards] = useState({});
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const serial = useRef(0);
+  const lines = String(value || '').split('\n').map(x => x.trim()).filter(Boolean);
+  const ids = lines.filter(x => /^#[1-9]\d*$/.test(x)).map(x => Number(x.slice(1)));
+  const legacy = lines.some(x => !/^#[1-9]\d*$/.test(x));
+  useEffect(() => {
+    let live = true;
+    if (ids.length) Promise.all(Array.from({length: Math.ceil(ids.length / 50)}, (_, i) => api.gamesByIds(ids.slice(i*50,i*50+50))))
+      .then(groups => { if (live) setCards(old => ({...old, ...Object.fromEntries(groups.flat().map(g => [g.id,g]))})); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [value]);
+  useEffect(() => () => { serial.current++; }, []);
+  const search = async () => {
+    if (q.trim().length < 2) return;
+    const n = ++serial.current;
+    setLoading(true); setError(''); setResults([]);
+    try {
+      const data = await api.search(q.trim(), null, 0);
+      if (serial.current === n) setResults(data.items || []);
+    } catch (e) { if (serial.current === n) setError(errorText(e)); }
+    finally { if (serial.current === n) setLoading(false); }
+  };
+  const change = xs => onChange(xs.join('\n'));
+  const move = (i,d) => { const xs = [...lines]; [xs[i],xs[i+d]] = [xs[i+d],xs[i]]; change(xs); };
+  return html`<div class="col gap">
+    <p class="muted small">Добавляйте карточки из каталога и задавайте порядок. Минимум две игры, максимум 80. Старые текстовые порядки сохранены.</p>
+    ${legacy ? html`<p class="amber small">Старый формат: для перехода на ID замените текст вручную или очистите список. Смешивать форматы нельзя.</p>` : html`
+      <div class="row gap"><input class="grow" placeholder="Название игры" value=${q} disabled=${busy} onInput=${e=>{serial.current++;setQ(e.target.value);setResults([]);setLoading(false);}} />
+      <button class="btn sec" disabled=${busy || loading || q.trim().length<2} onClick=${search}>Поиск</button></div>
+      ${loading && html`<${Spinner} />`}${error && html`<p class="red small">${error}</p>`}
+      ${results.map(g=>html`<div class="row gap" key=${g.id}><${Cover} src=${g.cover} name=${g.name} cls="mini"/><span class="grow">${g.name} · ${g.year || ''} #${g.id}</span>
+        <button class="btn sec small" disabled=${busy || ids.includes(g.id) || lines.length>=80} onClick=${()=>{setCards(old=>({...old,[g.id]:g}));change([...lines,'#'+g.id]);}}>Добавить</button></div>`)}
+      ${lines.map((line,i)=>html`<div class="row gap" key=${line}><span class="grow">${i+1}. ${cards[Number(line.slice(1))]?.name || line}</span>
+        <button class="btn sec small" disabled=${busy || i===0} onClick=${()=>move(i,-1)}>↑</button>
+        <button class="btn sec small" disabled=${busy || i===lines.length-1} onClick=${()=>move(i,1)}>↓</button>
+        <button class="btn sec small" disabled=${busy} onClick=${()=>change(lines.filter((_,j)=>j!==i))}>×</button></div>`)}
+    `}
+    <textarea rows="5" class="wide" disabled=${busy} value=${value} onInput=${e=>onChange(e.target.value)}></textarea>
+  </div>`;
+}
 function ReportsTab() {
   const [id, setId] = useState('server');
   const [n, setN] = useState(0);
@@ -427,7 +473,7 @@ function ReportsTab() {
       <div class="card col" style="max-width:560px;width:92vw;max-height:86vh;overflow:auto">
         <h3>${ask.act.label}</h3>${ask.act.confirm && html`<p>${ask.act.confirm}</p>`}
         ${(ask.act.fields || []).map((f) => html`<label class="small muted">${f.label}</label>${f.multiline
-          ? html`<textarea rows="10" class="wide" value=${ask.values[f.name]} onInput=${(e) => setAsk({ ...ask, values: { ...ask.values, [f.name]: e.target.value } })}></textarea>`
+          ? (ask.act.path === '/v1/admin/story-orders' && f.name === 'games' ? html`<${StoryPicker} value=${ask.values[f.name]} busy=${busy} onChange=${v=>setAsk(old=>({...old,values:{...old.values,[f.name]:v}}))} />` : html`<textarea rows="10" class="wide" value=${ask.values[f.name]} onInput=${(e) => setAsk({ ...ask, values: { ...ask.values, [f.name]: e.target.value } })}></textarea>`)
           : html`<input class="wide" value=${ask.values[f.name]} onInput=${(e) => setAsk({ ...ask, values: { ...ask.values, [f.name]: e.target.value } })} />`}`)}
         ${ask.act.options ? html`<div class="col gap">${ask.act.options.items.map((o) => html`<button class="btn sec" style="justify-content:flex-start;text-align:left" disabled=${busy} onClick=${() => run(ask.act, { [ask.act.options.name]: o.value })}>${o.label}</button>`)}
             <button class="btn sec small" onClick=${() => setAsk(null)}>${t('cancel')}</button></div>`
