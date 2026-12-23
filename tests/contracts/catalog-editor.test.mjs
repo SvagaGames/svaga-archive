@@ -25,3 +25,16 @@ test('all clients transport the versioned editor and search report',async()=>{
     assert.ok(s.includes('40'));
   }
 });
+
+test('merge previews never call the destructive merge endpoint on older servers',async()=>{
+  for(const path of [a+'Api.kt',d+'Api.kt',w+'api.js']){
+    const src=await read(path);
+    const start=src.indexOf('previewUserGameMerge');
+    const end=src.indexOf('mergeUserGame',start);
+    assert.ok(start>=0 && end>start,path);
+    const preview=src.slice(start,end);
+    assert.match(preview,/\/merge-preview\b/,path);
+    assert.doesNotMatch(preview,/\/merge["`]/,path);
+    assert.match(src.slice(end,end+280),/\/merge["`]/,path);
+  }
+});

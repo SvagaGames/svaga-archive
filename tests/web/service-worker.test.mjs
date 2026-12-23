@@ -4,6 +4,11 @@ import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 
 const source = await readFile(new URL('../../docs/app/sw.js', import.meta.url), 'utf8');
+const currentShell = source.match(/const SHELL = '(svaga-archive-shell-v(\d+))';/)?.[1];
+assert.ok(currentShell, 'versioned Archive shell');
+const previousShell = 'svaga-archive-shell-v' + (Number(currentShell.split('-v').pop())-1);
+const oldShells = [...new Set(['svaga-shell-v30','svaga-archive-shell-v29','svaga-archive-shell-v31',previousShell])].filter(k=>k!==currentShell);
+const otherCaches = ['svaga-images-v1','svaga-life-shell','another-app-cache'];
 const origin = 'https://example.test';
 const base = origin + '/archive/app/';
 function fixture(network = async () => { throw new Error('offline'); }, faults = {}) {
@@ -45,7 +50,7 @@ function fixture(network = async () => { throw new Error('offline'); }, faults =
         if (faults.open) throw new Error('Cache Storage unavailable');
         return cache;
       },
-      async keys() { return ['svaga-shell-v30', 'svaga-archive-shell-v29', 'svaga-archive-shell-v31', 'svaga-archive-shell-v32', 'svaga-archive-shell-v33', 'svaga-archive-shell-v34', 'svaga-archive-shell-v35', 'svaga-archive-shell-v36', 'svaga-archive-shell-v37', 'svaga-archive-shell-v38', 'svaga-archive-shell-v39', 'svaga-archive-shell-v40', 'svaga-archive-shell-v41', 'svaga-archive-shell-v42', 'svaga-archive-shell-v43', 'svaga-archive-shell-v44', 'svaga-images-v1', 'svaga-life-shell']; },
+      async keys() { return [...oldShells,currentShell,...otherCaches]; },
       async delete(key) { deleted.push(key); },
     },
   });
@@ -73,7 +78,7 @@ test('shell upgrade keeps MAX, Telegram and other apps\' caches separate', async
   assert.ok(worker.added().includes('js/list-editor.js'));
   assert.ok(worker.added().includes('js/profile-extras.js'));
   await worker.event('activate');
-  assert.deepEqual(worker.deleted.sort(), ['svaga-archive-shell-v29', 'svaga-archive-shell-v31', 'svaga-archive-shell-v32', 'svaga-archive-shell-v33', 'svaga-archive-shell-v34', 'svaga-archive-shell-v35', 'svaga-archive-shell-v36', 'svaga-archive-shell-v37', 'svaga-archive-shell-v38', 'svaga-archive-shell-v39', 'svaga-archive-shell-v40', 'svaga-archive-shell-v41', 'svaga-archive-shell-v42', 'svaga-archive-shell-v43', 'svaga-shell-v30']);
+  assert.deepEqual(worker.deleted.sort(), [...oldShells].sort());
 });
 
 test('offline Mini App navigation with query parameters keeps the correct shell', async () => {
