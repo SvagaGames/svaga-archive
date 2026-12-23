@@ -1,14 +1,16 @@
 import { html, render, useState, useEffect, useRef } from './preact.js';
 import { AccountSecurityCard } from './account-security.js';
-import { api, VERSION, sectionOpened } from './api.js';
+import { completedPlatforms, plannedPlatforms } from './offline.js';
+import { DiscoveryPanel, ReleaseFollow } from './discovery.js';
+import { api, session, VERSION, sectionOpened } from './api.js';
 import {
-  a, t, ru, store, update, useStore, toast, setLang, remember, sync, refreshAll, setEntry, removeEntry, setHoursOffline, useRoute, go, back,
+  a, t, ru, store, update, useStore, toast, setLang, remember, sync, refreshAll, setEntry, removeEntry, setHoursOffline, resolveLibraryConflict, useRoute, go, back,
   STATUSES, statusName, STATUS_COLOR, levelName, achTitle, achDesc, achLook, errorText,
 } from './core.js';
 import { Spinner, ErrorBox, Empty, Chip, Cover, Avatar, GameTile, Progress } from './ui.js';
 import { Season, Bingo, Events, Quest, Predict, Friends, User } from './wave2.js';
 import { Quiz, Wheel, Year, Collection, Lists, ListPage, AllComments, GameComments, GameExtras, Notifications, pollUnread } from './wave3.js';
-import { Messages, News, Flair, Integrations, Creator, DeleteGame, Diary, Holiday, Festive, festiveSeason } from './wave4.js';
+import { Messages, News, Flair, Integrations, Creator, DeleteGame, CatalogCardEdit, Diary, Holiday, Festive, festiveSeason } from './wave4.js';
 import { isStaff, isCreator, errLog } from './core.js';
 import { SeriesBlock, SeriesPage, PlatformMap } from './series.js';
 import { inTg, initData, tgUser, pending, setupTelegram, syncBackButton, haptic as tgHaptic, askWriteAccess, confirmTg } from './tg.js';
@@ -350,12 +352,34 @@ function Forgot({ start, back: onBack }) {
 const TABS = ['all', ...STATUSES, 'fav'];
 const libState = { tab: 'all', sort: 'recent', q: '' };
 
+function LibraryConflict({ conflict, busy, game }) {
+  const { mutation, server } = conflict;
+  const labels = { status: ru() ? 'Статус' : 'Status', rating: ru() ? 'Оценка' : 'Rating',
+    note: ru() ? 'Заметка' : 'Note', favorite: ru() ? 'Избранное' : 'Favorite',
+    completedOn: ru() ? 'Платформы прохождения' : 'Completed on', plannedOn: ru() ? 'Буду играть на' : 'Plan to play on' };
+  const show = value => Array.isArray(value) ? value.join(', ') || '—'
+    : value == null || value === '' ? '—' : typeof value === 'boolean' ? (value ? '✓' : '✗') : String(value);
+  const fields = mutation.kind === 'remove' ? Object.keys(labels) : Object.keys(labels).filter(k => Object.hasOwn(mutation.fields || {}, k));
+  return html`<div class="card">
+    <h3>${ru() ? 'Конфликт синхронизации' : 'Sync conflict'} · ${game?.name || '#' + mutation.gameId}</h3>
+    <p class="small muted">${ru() ? 'Запись изменилась на другом устройстве. Проверь варианты.' : 'The record changed on another device. Review both versions.'}</p>
+    ${mutation.kind === 'remove' && html`<p>${ru() ? 'Локальное действие: удалить запись' : 'Local action: remove entry'}</p>`}
+    ${!server && html`<p>${ru() ? 'На сервере записи нет' : 'No server entry'}</p>`}
+    ${fields.map(k => html`<p key=${k} class="small"><strong>${labels[k]}</strong> · ${ru() ? 'Сервер' : 'Server'}: ${show(k === 'completedOn' ? completedPlatforms(server) : server?.[k])}
+      ${mutation.kind !== 'remove' && html`<br/>${ru() ? 'Локально' : 'Local'}: ${show(mutation.fields[k])}`}</p>`)}
+    <div class="row gap wrap">
+      <button class="btn sec" disabled=${busy} onClick=${() => resolveLibraryConflict('server', mutation.id)}>${ru() ? 'Оставить серверную' : 'Keep server version'}</button>
+      <button class="btn" disabled=${busy} onClick=${() => resolveLibraryConflict('local', mutation.id)}>${ru() ? 'Применить моё изменение' : 'Apply my change'}</button>
+    </div>
+  </div>`;
+}
+
 function Library() {
   const s = useStore();
   const [, force] = useState(0);
   const setL = (p) => { Object.assign(libState, p); force((x) => x + 1); };
   const all = [...s.library.values()];
-  const inTab = (i, tb) => (tb === 'all' ? i.status || i.favorite : tb === 'fav' ? i.favorite : i.status === tb);
+  const inTab = (i, tb) => (tb === 'all' ? i.status || i.favorite : tb === 'fav' ? i.favorite : i.status === tb || (tb === 'backlog' && plannedPlatforms(i).length > 0));
   const q = libState.q.trim().toLowerCase();
   let shown = all.filter((i) => inTab(i, libState.tab)).filter((i) => !q || (s.games.get(i.gameId)?.name || '').toLowerCase().includes(q));
   const name = (i) => (s.games.get(i.gameId)?.name || '~').toLowerCase();
@@ -374,6 +398,7 @@ function Library() {
     </div>
     <p class=${`small ${s.syncError ? 'red' : 'muted'}`}>${s.syncError || (s.syncedAt ? t('synced', s.syncedAt) : '')}</p>
     ${s.pendingSync > 0 && html`<p class="small muted">${a('offline_pending', s.pendingSync)}</p>`}
+    ${s.libraryConflict && html`<${LibraryConflict} conflict=${s.libraryConflict} busy=${s.syncing} game=${s.games.get(s.libraryConflict.mutation.gameId)} />`}
     <div class="chips">
       ${TABS.map((tb) => html`<${Chip} label=${`${tb === 'all' ? t('all') : tb === 'fav' ? t('fav') : statusName(tb)} ${all.filter((i) => inTab(i, tb)).length}`}
         on=${libState.tab === tb} color=${STATUS_COLOR[tb]} onClick=${() => setL({ tab: tb })} />`)}
@@ -385,7 +410,7 @@ function Library() {
     ${!s.libraryLoaded && s.syncError ? html`<${ErrorBox} text=${s.syncError} retry=${sync} />`
       : !s.libraryLoaded ? html`<${Spinner} />`
       : !shown.length ? html`<${Empty} text=${q ? t('nothing') : t('lib_empty')} />`
-      : html`<div class="grid">${shown.map((i) => html`<${GameTile} key=${i.gameId} g=${s.games.get(i.gameId) || blank(i.gameId)} lib=${i} />`)}</div>`}
+      : html`<div class="grid">${shown.map((i) => html`<${GameTile} key=${i.gameId} g=${s.games.get(i.gameId) || blank(i.gameId)} lib=${libState.tab==='backlog' && plannedPlatforms(i).length ? {...i,status:'backlog'} : i} />`)}</div>`}
   </div>`;
 }
 
@@ -395,6 +420,15 @@ const SECTIONS = ['popular', 'svaga', 'top', 'new', 'upcoming', 'retro'];
 const catState = { section: 'popular', q: '', platform: null, items: [], next: 0, more: true, key: '', scroll: 0 };
 
 function Catalog() {
+  const s = useStore();
+  const [mode,setMode] = useState('catalog');
+  return html`<div>
+    <div class="page chips">${[['catalog',ru()?'Каталог':'Catalog'],['calendar',ru()?'Релизы':'Releases'],['anniversary',ru()?'В этот день':'On this day'],['recommendations',ru()?'Рекомендации':'Recommendations']].map(([id,label])=>html`<${Chip} label=${label} on=${mode===id} onClick=${()=>setMode(id)} />`)}</div>
+    ${mode==='catalog'?html`<${CatalogGrid} />`:html`<div class="page"><${DiscoveryPanel} key=${mode+':'+session.revision()} mode=${mode} /></div>`}
+  </div>`;
+}
+
+function CatalogGrid() {
   const s = useStore();
   const [, force] = useState(0);
   const [typed, setTyped] = useState(catState.q);
@@ -500,7 +534,8 @@ function Game({ id }) {
           ${g.rating != null && html`<span class="pill amber">IGDB ${g.rating}</span>`}
           ${sec > 0 && html`<span class="pill cyan">${fmtHours(sec)} ${ru() ? 'ч' : 'h'}</span>`}
         </div>
-        <${Controls} id=${id} lib=${lib} sec=${sec} />
+        <${Controls} id=${id} lib=${lib} sec=${sec} platforms=${g.platforms||[]} />
+        <${ReleaseFollow} key=${id+':'+session.revision()} id=${id} />
       </div>
     </div>
     ${text && html`<h3>${t('about')}</h3><p class="pre">${text}</p>`}
@@ -514,14 +549,17 @@ function Game({ id }) {
     <${GameExtras} g=${g} />
     ${similar.length > 0 && html`<h3>${t('similar')}</h3><div class="hscroll">${similar.slice(0, 16).map((x) => html`<div class="hs-tile"><${GameTile} g=${x} lib=${s.library.get(x.id)} /></div>`)}</div>`}
     <${GameComments} id=${id} />
+    <${CatalogCardEdit} key=${id} game=${g} changed=${()=>setN(v=>v+1)} />
     <${DeleteGame} id=${id} />
   </div>`;
 }
 
-function Controls({ id, lib, sec }) {
+function Controls({ id, lib, sec, platforms = [] }) {
   const [busy, setBusy] = useState(false);
   const [hours, setHours] = useState(sec > 0 ? fmtHours(sec) : '');
   const [note, setNote] = useState(lib?.note || '');
+  const [showPlans,setShowPlans] = useState(false);
+  useEffect(()=>setShowPlans(false),[id]);
   useEffect(() => setHours(sec > 0 ? fmtHours(sec) : ''), [sec, id]);
   useEffect(() => setNote(lib?.note || ''), [lib?.note, id]);
   const send = async (f) => { setBusy(true); await setEntry(id, f); setBusy(false); };
@@ -530,6 +568,26 @@ function Controls({ id, lib, sec }) {
       ${STATUSES.map((st) => html`<${Chip} label=${statusName(st)} on=${lib?.status === st} color=${STATUS_COLOR[st]}
         onClick=${() => !busy && send({ status: lib?.status === st ? null : st })} />`)}
     </div>
+    ${lib?.status === 'completed' && html`<p class="muted small">${ru()?'Платформы прохождения':'Completed on'}</p>
+      <div class="chips">${[...new Set([...platforms,...completedPlatforms(lib)])].filter(p=>typeof p==='string'&&p.trim()&&p.length<=80).map(p=>{
+        const selected=completedPlatforms(lib),on=selected.includes(p);
+        return html`<${Chip} key=${p} label=${p} on=${on} onClick=${()=>{const next=on?selected.filter(x=>x!==p):[...selected,p];if(!busy&&next.length<=12)send({completedOn:next});}} />`;
+      })}
+      ${completedPlatforms(lib).length>0&&html`<button class="btn sec small" disabled=${busy} onClick=${()=>send({completedOn:[]})}>${ru()?'Очистить':'Clear'}</button>`}</div>`}
+    ${lib?.status === 'completed' && completedPlatforms(lib).length > 0 && html`<div>
+      <p class="muted small">${ru()?'Будете проходить игру снова или на других платформах?':'Play again or on another platform?'}</p>
+      <div class="chips">
+        <${Chip} label=${ru()?'Да':'Yes'} on=${showPlans||plannedPlatforms(lib).length>0} onClick=${()=>setShowPlans(true)} />
+        <${Chip} label=${ru()?'Нет':'No'} on=${!showPlans&&!plannedPlatforms(lib).length} onClick=${()=>{if(!busy){setShowPlans(false);if(plannedPlatforms(lib).length)send({plannedOn:[]});}}} />
+      </div>
+      ${(showPlans||plannedPlatforms(lib).length>0)&&html`<p class="muted small">${ru()?'Буду играть':'Plan to play'}</p>
+        <div class="chips">${[...new Set([...platforms,...plannedPlatforms(lib),...completedPlatforms(lib)])].filter(p=>typeof p==='string'&&p.trim()&&p.length<=80).map(p=>{
+          const plans=plannedPlatforms(lib),on=plans.includes(p);
+          return html`<${Chip} key=${p} label=${p+(completedPlatforms(lib).includes(p)?(ru()?' · повторно':' · replay'):'')} on=${on} onClick=${()=>{const next=on?plans.filter(x=>x!==p):[...plans,p];if(!busy&&next.length<=12)send({plannedOn:next});}} />`;
+        })}</div>
+        ${plannedPlatforms(lib).map(p=>html`<div class="row gap" key=${p}><span class="grow small">${p}</span><button class="btn sec small" disabled=${busy||(!completedPlatforms(lib).includes(p)&&completedPlatforms(lib).length>=12)} onClick=${()=>send({completedOn:[...new Set([...completedPlatforms(lib),p])],plannedOn:plannedPlatforms(lib).filter(x=>x!==p)})}>${ru()?'Пройдено':'Completed'}</button></div>`)}
+      `}
+    </div>`}
     <p class="muted small">${t('my_rating')}</p>
     <div class="stars">
       ${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((r) => html`<button class=${`star${(lib?.rating || 0) >= r ? ' on' : ''}`}
@@ -557,6 +615,22 @@ function Controls({ id, lib, sec }) {
 
 // =============================== profile and achievements ===============================
 
+function InviteCard(){
+  const [open,setOpen]=useState(false);
+  return html`<div class="card"><button class="btn sec" onClick=${()=>setOpen(!open)}>${ru()?'Пригласить друга':'Invite a friend'}</button>${open&&html`<${InviteDetails} />`}</div>`;
+}
+function InviteDetails(){
+  const [d,err,retry]=useLoad(()=>api.invite(),[]);
+  const [code,setCode]=useState(''),[busy,setBusy]=useState(false);
+  const redeem=async()=>{if(busy)return;setBusy(true);try{await api.redeemInvite(code);setCode('');retry();toast(ru()?'Приглашение принято':'Invite accepted');}catch(e){toast(errorText(e));}finally{setBusy(false);}};
+  if(err)return html`<${ErrorBox} text=${err} retry=${retry}/>`;
+  if(!d)return html`<${Spinner}/>`;
+  return html`<div class="col"><h3>${d.code}</h3><input readonly value=${d.link} onClick=${e=>e.target.select()}/>
+  <button class="btn sec" onClick=${async()=>{try{await navigator.clipboard.writeText(d.link);toast(ru()?'Скопировано':'Copied');}catch(e){toast(errorText(e));}}}>${ru()?'Копировать ссылку':'Copy link'}</button>
+  <p>${ru()?'Приглашено: ':'Invited: '}${d.invited}</p>
+  ${d.invitedBy&&html`<p>${ru()?'Пригласил: ':'Invited by: '}${d.invitedBy}</p>`}
+  ${d.canRedeem&&html`<input maxlength="6" value=${code} onInput=${e=>setCode(e.target.value.toUpperCase())}/><button class="btn" disabled=${busy||!/^[A-Z0-9]{6}$/.test(code)} onClick=${redeem}>${ru()?'Принять приглашение':'Redeem invite'}</button>`}</div>`;
+}
 function Profile() {
   const s = useStore();
   const [ach, err, retry] = useLoad(() => api.achievements(), []);
@@ -585,6 +659,7 @@ function Profile() {
     </div>
     ${err && html`<${ErrorBox} text=${err} retry=${retry} />`}
     <a class="btn sec" href="#/achievements">${t('achievements')} →</a>
+    <${InviteCard} />
     <${DayStats} />
     <${PlatformMap} />
     <${MyEvents} />
@@ -758,7 +833,7 @@ function Settings() {
         if (inMax) localStorage.setItem(MAX_MANUAL_LOGOUT, '1');
         if (inTg) localStorage.setItem(TG_MANUAL_LOGOUT, '1');
         await api.logout();
-        update({ signedIn: false, profile: null, library: new Map(), libraryLoaded: false });
+        if (!session.get().access) update({ signedIn: false, profile: null, library: new Map(), libraryLoaded: false });
       }}>${t('logout')}</button>
     </div>
     <${SvagaIdSection} />

@@ -93,4 +93,88 @@ class OfflineStoreTest {
             .put("favorite", false))
         assertFalse(cleared.status != null || cleared.rating != null || cleared.note != null || cleared.favorite)
     }
+
+    @org.junit.Test
+    fun accountQueuesSurviveDetachAndCannotLeakToAnotherAccount() {
+        val context = RuntimeEnvironment.getApplication()
+        val scoped = OfflineStore(context, initialAccount = "")
+        scoped.bindAccount("test-a")
+        scoped.clear()
+        scoped.enqueue(42, JSONObject().put("note", "private A"), 10)
+        scoped.setPendingHours(mapOf(42 to 2.5))
+        scoped.bindAccount("")
+        assertTrue(scoped.pending().isEmpty())
+        scoped.bindAccount("test-b")
+        scoped.clear()
+        assertTrue(scoped.pending().isEmpty())
+        scoped.enqueue(99, JSONObject().put("rating", 8), 20)
+        val restored = OfflineStore(context, initialAccount = "")
+        restored.bindAccount("test-a")
+        assertEquals("private A", restored.pending().single().fields.optString("note"))
+        assertEquals(2.5, restored.pendingHours().getValue(42), 0.0001)
+        restored.clear()
+        restored.bindAccount("test-b")
+        assertEquals(99, restored.pending().single().gameId)
+    }
+
+    @org.junit.Test
+    fun upgradeMigratesKnownOwnerButNotUnknownLegacyQueueAtNewLogin() {
+        val context = RuntimeEnvironment.getApplication()
+        val legacy = store()
+        legacy.enqueue(7, JSONObject().put("rating", 9), 10)
+        val detached = OfflineStore(context, initialAccount = "")
+        detached.bindAccount("newly-signed-in")
+        detached.clear()
+        assertTrue(detached.pending().isEmpty())
+        assertEquals(7, legacy.pending().single().gameId)
+        assertTrue(OfflineStore(context, initialAccount = "newly-signed-in").pending().isEmpty())
+        assertEquals(7, legacy.pending().single().gameId)
+        // Independent scenario: upgrade launches while the original account is signed in.
+        legacy.clear()
+        legacy.enqueue(7, JSONObject().put("rating", 9), 10)
+        val owner = OfflineStore(context, initialAccount = "known-upgrade-owner")
+        assertEquals(7, owner.pending().single().gameId)
+        assertTrue(legacy.pending().isEmpty())
+        assertTrue(OfflineStore(context, initialAccount = "different-owner").pending().isEmpty())
+    }
+
+    @org.junit.Test
+    fun lateRotationAndClearCannotReplaceANewerLogin() {
+        val context = RuntimeEnvironment.getApplication()
+        val tokenStore = TokenStore(context)
+        tokenStore.clear()
+        fun response(id: String, token: String) = JSONObject().put("accessToken", token)
+            .put("refreshToken", "refresh-$token").put("user", JSONObject().put("id", id))
+        tokenStore.replaceSession(response("a", "first"), tokenStore.snapshot())
+        val old = tokenStore.snapshot()
+        val sibling = TokenStore(context)
+        sibling.rotate(old, JSONObject().put("accessToken", "rotated").put("refreshToken", "rotated-refresh"))
+        assertTrue(tokenStore.sameSession(old))
+        sibling.replaceSession(response("a", "second"), sibling.snapshot())
+        assertFalse(tokenStore.sameSession(old))
+        assertFalse(tokenStore.clearIfCurrent(old))
+        assertThrows(ApiException::class.java) {
+            tokenStore.rotate(old, JSONObject().put("accessToken", "late").put("refreshToken", "late-refresh"))
+        }
+        assertEquals("second", tokenStore.access)
+        tokenStore.clear()
+    }
+
+    @org.junit.Test
+    fun platformPlansSurviveRecreationAndResetWithMainStatus() {
+        val store = store()
+        val base = LibraryItem(42, "completed", 8, "one note", false, "old",
+            completedOn = listOf("PC"), plannedOn = listOf("PS3", "PC"))
+        store.saveLibrary(listOf(base))
+        val restored = OfflineStore(RuntimeEnvironment.getApplication()).loadLibrary().single()
+        assertEquals(base, restored)
+        val updated = restored.withEdit(JSONObject().put("rating", 9))
+        assertEquals(base.plannedOn, updated.plannedOn)
+        assertEquals(base.completedOn, updated.completedOn)
+        assertTrue(updated.withEdit(JSONObject().put("status", "playing")).plannedOn.isEmpty())
+        store.enqueue(42, JSONObject().put("plannedOn", org.json.JSONArray(listOf("PS3"))), 1)
+        store.enqueue(42, JSONObject().put("status", "playing"), 2)
+        store.enqueue(42, JSONObject().put("status", "completed"), 3)
+        assertEquals(0, store.pending().single().fields.getJSONArray("plannedOn").length())
+    }
 }

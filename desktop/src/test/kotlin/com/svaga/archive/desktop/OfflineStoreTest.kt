@@ -105,3 +105,65 @@ class OfflineStoreTest {
             store.saveSnapshot(emptyList(), emptyList(), emptyMap())
         }
     }
+
+
+@Test
+fun desktopSessionRotationIsAtomicAndOldLoginCannotClearNewLogin() {
+    val file = Files.createTempDirectory("svaga-session").resolve("session.json").toFile()
+    val store = DesktopSessionFile(file)
+    fun response(token: String) = JSONObject().put("accessToken", token).put("refreshToken", "r-$token")
+        .put("user", JSONObject().put("id", "same-user"))
+    store.change { it.put("lang", "en") }
+    store.replace(store.snapshot(), response("first"))
+    val old = store.snapshot()
+    store.rotate(old, JSONObject().put("accessToken", "rotated").put("refreshToken", "r-rotated"))
+    assertTrue(store.same(old))
+    assertEquals("r-rotated", DesktopSessionFile(file).snapshot().refresh)
+    store.replace(store.snapshot(), response("second"))
+    assertFalse(store.clear(old))
+    kotlin.test.assertFailsWith<ApiException> { store.rotate(old, response("late")) }
+    assertEquals("second", DesktopSessionFile(file).snapshot().access)
+    assertEquals("en", store.string("lang", "ru"))
+}
+
+@Test
+fun corruptOfflineRecordIsPreservedInsteadOfOverwritten() {
+    val dir = Files.createTempDirectory("svaga-corrupt").toFile()
+    val store = OfflineStore(dir) { "user-a" }
+    store.enqueueHours(1, 2.0)
+    val file = dir.listFiles()!!.single()
+    file.writeText("{broken")
+    kotlin.test.assertFails { store.enqueueHours(2, 3.0) }
+    assertEquals("{broken", file.readText())
+}
+
+
+@Test
+fun completionPlatformsSurviveCheckpointAndResetWhenStatusChanges() {
+    val dir=Files.createTempDirectory("svaga-platforms").toFile()
+    val store=OfflineStore(dir){"a"}
+    val base=LibraryItem(1,"completed",8,null,false,"old",completedOn=listOf("NES","SNES"))
+    store.saveSnapshot(listOf(base),emptyList(),emptyMap())
+    assertEquals(base,OfflineStore(dir){"a"}.load().library[1])
+    val edit=store.enqueueUpdate(1,JSONObject().put("completedOn",org.json.JSONArray(listOf("PC"))))
+    store.acknowledge(edit.id,base.copy(completedOn=listOf("PC")))
+    assertEquals(listOf("PC"),OfflineStore(dir){"a"}.load().library[1]?.completedOn)
+    assertEquals(emptyList<String>(),applyLibraryEdit(base,1,JSONObject().put("status","playing"))?.completedOn)
+}
+
+@Test
+fun platformPlansSurviveCheckpointAndResetWithMainStatus() {
+    val dir=Files.createTempDirectory("svaga-plans").toFile()
+    val store=OfflineStore(dir){"a"}
+    val base=LibraryItem(1,"completed",8,"one note",false,"old",completedOn=listOf("PC"),plannedOn=listOf("PS3","PC"))
+    store.saveSnapshot(listOf(base),emptyList(),emptyMap())
+    val restored=OfflineStore(dir){"a"}.load().library[1]
+    assertEquals(base,restored)
+    val changed=applyLibraryEdit(restored,1,JSONObject().put("rating",9))
+    assertEquals(base.plannedOn,changed?.plannedOn)
+    assertEquals(base.completedOn,changed?.completedOn)
+    assertEquals(emptyList<String>(),applyLibraryEdit(base,1,JSONObject().put("status","playing"))?.plannedOn)
+    val edit=store.enqueueUpdate(1,JSONObject().put("plannedOn",org.json.JSONArray(listOf("PS3"))))
+    store.acknowledge(edit.id,base.copy(plannedOn=listOf("PS3")))
+    assertEquals(listOf("PS3"),OfflineStore(dir){"a"}.load().library[1]?.plannedOn)
+}

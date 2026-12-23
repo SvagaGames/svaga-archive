@@ -56,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @Composable
 fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
@@ -78,9 +80,13 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
     var statusSheet by remember { mutableStateOf(false) }
     var pickPlatform by remember { mutableStateOf(false) }
     var completedSheet by remember { mutableStateOf(false) }
+    var showPlans by remember(id) { mutableStateOf(false) }
     // after a game is marked completed: how long did it take? (only real hours count in the statistics)
     var askHours by remember { mutableStateOf(false) }
     var share by remember { mutableStateOf(false) }
+    var editor by remember(id) { mutableStateOf<ReportAction?>(null) }
+    var editorBusy by remember(id) { mutableStateOf(false) }
+    val editorScope = rememberCoroutineScope()
     val ctx = LocalContext.current
 
     Box(Modifier.fillMaxSize().background(Bg)) {
@@ -156,6 +162,38 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
                             Modifier.weight(1f), size = 14.sp, color = if (entry.completedOn.isNotEmpty()) Ink else Muted,
                         )
                         Icon(Icons.Filled.Edit, null, tint = Muted, modifier = Modifier.size(16.dp))
+                    }
+                }
+                if (entry?.status == "completed" && entry.completedOn.isNotEmpty()) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        Caption(stringResource(R.string.platform_plan_question), maxLines = Int.MAX_VALUE)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SvChip(stringResource(R.string.platform_plan_yes), showPlans || entry.plannedOn.isNotEmpty(), { showPlans = true })
+                            SvChip(stringResource(R.string.platform_plan_no), !showPlans && entry.plannedOn.isEmpty(), {
+                                showPlans = false
+                                if (entry.plannedOn.isNotEmpty()) vm.setPlatformPlans(id, emptyList())
+                            })
+                        }
+                        if (showPlans || entry.plannedOn.isNotEmpty()) {
+                            Caption(stringResource(R.string.status_backlog))
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                (game.platforms + entry.completedOn + entry.plannedOn).distinct().filter { it.isNotBlank() && it.length <= 80 }.forEach { p ->
+                                    val next = if (p in entry.plannedOn) entry.plannedOn - p else entry.plannedOn + p
+                                    SvChip(if (p in entry.completedOn) stringResource(R.string.platform_plan_replay, p) else p, p in entry.plannedOn, {
+                                        if (next.size <= 12) vm.setPlatformPlans(id, next)
+                                    })
+                                }
+                            }
+                            entry.plannedOn.forEach { p ->
+                                val completed = (entry.completedOn + p).distinct()
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Body(p, Modifier.weight(1f), size = 14.sp)
+                                    SvButton(stringResource(R.string.platform_plan_finish), {
+                                        if (completed.size <= 12) vm.setPlatformPlans(id, entry.plannedOn - p, completed)
+                                    }, kind = BtnKind.Secondary, enabled = completed.size <= 12)
+                                }
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -309,6 +347,17 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
                     }
                 }
 
+                if (vm.role == "creator" && game.custom) {
+                    SvButton(stringResource(R.string.catalog_editor_open), {
+                        editorBusy = true
+                        editorScope.launch {
+                            try { editor = vm.api.cardEditor(id) }
+                            catch (e: CancellationException) { throw e }
+                            catch (e: Exception) { vm.handle(e); vm.showNotice(vm.errorRes(e)) }
+                            finally { editorBusy = false }
+                        }
+                    }, Modifier.fillMaxWidth().padding(16.dp), kind = BtnKind.Secondary, icon = Icons.Filled.Edit, enabled = !editorBusy)
+                }
                 if (vm.isStaff) {
                     var confirm by remember { mutableStateOf(false) }
                     SvButton(stringResource(R.string.admin_delete_game), { confirm = true }, Modifier.fillMaxWidth().padding(16.dp), kind = BtnKind.Danger, icon = Icons.Filled.Delete)
@@ -322,6 +371,18 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
         Row(Modifier.fillMaxWidth().padding(12.dp)) {
             IconBtn(Icons.AutoMirrored.Filled.ArrowBack, nav::back)
         }
+    }
+
+    editor?.let { action ->
+        ReportActionDialog(vm, action, { values ->
+            editorBusy = true
+            editorScope.launch {
+                try { vm.api.runReportAction(action, values); editor = null; vm.loadGameDetail(id) }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { vm.handle(e); vm.showNotice(vm.errorRes(e)) }
+                finally { editorBusy = false }
+            }
+        }, { editor = null }, editorBusy)
     }
 
     val shareGame = game

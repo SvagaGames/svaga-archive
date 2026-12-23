@@ -1579,4 +1579,24 @@
     <string name="ny_decor_hint">A garland and snow in the app — until 14 January</string>
     <string name="ny_snow">❄️ Snow</string>
     <string name="section_media">TRAILERS AND SCREENSHOTS</string>
+    <string name="library_conflict_title">Library sync conflict</string>
+    <string name="library_conflict_unavailable">Protected sync is unavailable. Changes are saved locally.</string>
+    <string name="library_conflict_missing">No server entry</string>
+    <string name="library_conflict_server_value">Server: %1$s</string>
+    <string name="library_conflict_local_value">Local: %1$s</string>
+    <string name="library_conflict_keep_local">Apply my change</string>
+    <string name="library_conflict_keep_server">Keep server version</string>
+    <string name="library_conflict_status">Status</string>
+    <string name="library_conflict_rating">Rating</string>
+    <string name="library_conflict_note">Note</string>
+    <string name="library_conflict_favorite">Favorite</string>
+    <string name="library_conflict_platforms">Completed on</string>
+    <string name="catalog_editor_open">Edit catalog card</string>
+    <string name="catalog_editor_search_hint">Title or #ID</string>
+    <string name="catalog_editor_search">Search</string>
+    <string name="platform_plan_question">Play again or on another platform?</string>
+    <string name="platform_plan_yes">Yes</string>
+    <string name="platform_plan_no">No</string>
+    <string name="platform_plan_replay">%1$s · replay</string>
+    <string name="platform_plan_finish">Completed</string>
 </resources>

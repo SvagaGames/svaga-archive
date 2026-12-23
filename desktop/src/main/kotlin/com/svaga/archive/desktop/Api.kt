@@ -44,6 +44,9 @@ data class LibraryItem(
     val note: String?,
     val favorite: Boolean,
     val updatedAt: String,
+    val revision: String? = null,
+    val completedOn: List<String> = emptyList(),
+    val plannedOn: List<String> = emptyList(),
 )
 
 data class ActivityDay(val day: String, val count: Int, val library: Int, val friends: Int, val comments: Int, val likes: Int, val seconds: Long = 0)
@@ -130,7 +133,7 @@ data class Comment(val id: Long, val userId: String, val name: String, val avata
 // ---- wave 4: messages, news, Steam, RetroAchievements, cosmetics, Creator tools ----
 data class ChatMessage(val id: Long, val mine: Boolean, val body: String, val gameId: Int?, val createdAt: String, val read: Boolean)
 data class Conversation(val userId: String, val name: String, val avatarVersion: Int, val unread: Int, val last: ChatMessage)
-data class ChatThread(val userId: String, val name: String, val avatarVersion: Int, val items: List<ChatMessage>, val canWrite: Boolean)
+data class ChatThread(val userId: String, val name: String, val avatarVersion: Int, val items: List<ChatMessage>, val canWrite: Boolean, val blockedByMe: Boolean? = null)
 data class NewsItem(val id: Long, val title: String, val body: String, val imageUrl: String?, val gameId: Int?, val author: String?,
     val createdAt: String, val likes: Int, val liked: Boolean, val comments: Int,
     val issue: Int? = null, val category: String = "news", val partsTitle: String? = null, val part: Int? = null)
@@ -172,8 +175,18 @@ fun parseGame(o: JSONObject) = Game(
     o.optJSONArray("developers").strings(), o.optJSONArray("platformIds").ints(),
 )
 
+internal fun completedPlatforms(o: JSONObject, field: String = "completedOnList"): List<String> {
+    val raw = o.opt(field)
+    val values = when (raw) {
+        is JSONArray -> (0 until raw.length()).mapNotNull { raw.opt(it) as? String }
+        is String -> raw.split('\n')
+        else -> if (field == "completedOnList" && !o.has(field)) o.str("completedOn")?.split('\n').orEmpty() else emptyList()
+    }
+    return values.map { it.trim().replace('\n',' ') }.filter { it.isNotBlank() }.distinct()
+}
+
 private fun parseLib(o: JSONObject) = LibraryItem(
-    o.getInt("gameId"), o.str("status"), o.intOrNull("rating"), o.str("note"), o.optBoolean("favorite", false), o.str("updatedAt") ?: "",
+    o.getInt("gameId"), o.str("status"), o.intOrNull("rating"), o.str("note"), o.optBoolean("favorite", false), o.str("updatedAt") ?: "", o.str("revision"), completedPlatforms(o), completedPlatforms(o,"plannedOn"),
 )
 
 fun avatarUrl(userId: String, version: Int) = "$BASE_URL/v1/users/$userId/avatar?v=$version"
@@ -207,53 +220,114 @@ object AppDirs {
 }
 
 /** Tokens and settings, saved to a small JSON file. */
-object Store {
-    private val file get() = File(AppDirs.root, "session.json")
-    private var data: JSONObject = runCatching { JSONObject(file.readText()) }.getOrDefault(JSONObject())
+internal data class DesktopSession(val identity: String?, val userId: String, val access: String?, val refresh: String?)
+
+/** Copy-on-write session file: settings and a complete token pair are committed together. */
+internal class DesktopSessionFile(private val file: File) {
+    private var data: JSONObject = if (file.exists()) JSONObject(file.readText(Charsets.UTF_8)) else JSONObject()
 
     @Synchronized
-    private fun save() = runCatching { file.writeText(data.toString()) }
-
-    var access: String?
-        get() = data.str("access")
-        set(v) { data.put("access", v ?: JSONObject.NULL); save() }
-    var refresh: String?
-        get() = data.str("refresh")
-        set(v) { data.put("refresh", v ?: JSONObject.NULL); save() }
-    var userId: String
-        get() = data.optString("userId")
-        set(v) { data.put("userId", v); save() }
-    var lang: String
-        get() = data.optString("lang", "ru")
-        set(v) { data.put("lang", v); save() }
-    var nyDecor: Boolean
-        get() = data.optBoolean("nyDecor", true)
-        set(v) { data.put("nyDecor", v); save() }
-    var nySnow: Boolean
-        get() = data.optBoolean("nySnow", true)
-        set(v) { data.put("nySnow", v); save() }
-    var hideAdded: Boolean
-        get() = data.optBoolean("hideAdded", false)
-        set(v) { data.put("hideAdded", v); save() }
-
-    fun clearSession() {
-        listOf("access", "refresh", "userId").forEach { data.remove(it) }
-        save()
+    fun snapshot(): DesktopSession {
+        val access = data.str("access")
+        val id = data.optString("userId")
+        return DesktopSession(if (access == null) null else data.str("sessionIdentity") ?: "legacy:$id", id, access, data.str("refresh"))
     }
+
+    @Synchronized
+    fun same(expected: DesktopSession): Boolean = snapshot().let {
+        it.identity == expected.identity && it.userId == expected.userId
+    }
+
+    @Synchronized
+    fun change(work: (JSONObject) -> Unit) {
+        val next = JSONObject(data.toString())
+        work(next)
+        val parent = file.absoluteFile.parentFile
+        if (!parent.exists() && !parent.mkdirs()) throw java.io.IOException("Cannot create session directory")
+        val tmp = java.nio.file.Files.createTempFile(parent.toPath(), "session-", ".tmp")
+        try {
+            java.nio.file.Files.writeString(tmp, next.toString(), Charsets.UTF_8)
+            try {
+                java.nio.file.Files.move(tmp, file.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                java.nio.file.Files.move(tmp, file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+            data = next
+        } finally { java.nio.file.Files.deleteIfExists(tmp) }
+    }
+
+    @Synchronized
+    fun string(key: String, default: String) = data.optString(key, default)
+    @Synchronized
+    fun bool(key: String, default: Boolean) = data.optBoolean(key, default)
+
+    @Synchronized
+    fun replace(expected: DesktopSession, response: JSONObject) {
+        if (!same(expected)) throw ApiException("session_changed", 0)
+        val id = response.optJSONObject("user")?.str("id").orEmpty()
+        val access = response.str("accessToken").orEmpty()
+        val refresh = response.str("refreshToken").orEmpty()
+        if (id.isBlank() || access.isBlank() || refresh.isBlank()) throw ApiException("invalid_response", 0)
+        change { it.put("access", access).put("refresh", refresh).put("userId", id)
+            .put("sessionIdentity", java.util.UUID.randomUUID().toString()) }
+    }
+
+    @Synchronized
+    fun rotate(expected: DesktopSession, response: JSONObject) {
+        if (!same(expected) || snapshot().refresh != expected.refresh) throw ApiException("session_changed", 0)
+        val access = response.str("accessToken").orEmpty()
+        val refresh = response.str("refreshToken").orEmpty()
+        if (access.isBlank() || refresh.isBlank()) throw ApiException("invalid_response", 0)
+        change { it.put("access", access).put("refresh", refresh) }
+    }
+
+    @Synchronized
+    fun clear(expected: DesktopSession): Boolean {
+        if (!same(expected)) return false
+        change { o -> listOf("access", "refresh", "userId", "sessionIdentity").forEach { o.remove(it) } }
+        return true
+    }
+}
+
+object Store {
+    private val state by lazy { DesktopSessionFile(File(AppDirs.root, "session.json")) }
+    internal val refreshLock = Any()
+    internal fun snapshot() = state.snapshot()
+    internal fun same(expected: DesktopSession) = state.same(expected)
+    internal fun replace(expected: DesktopSession, response: JSONObject) = state.replace(expected, response)
+    internal fun rotate(expected: DesktopSession, response: JSONObject) = state.rotate(expected, response)
+    internal fun clearIfCurrent(expected: DesktopSession) = state.clear(expected)
+    val access: String? get() = snapshot().access
+    val refresh: String? get() = snapshot().refresh
+    val userId: String get() = snapshot().userId
+    var lang: String
+        get() = state.string("lang", "ru")
+        set(v) { state.change { it.put("lang", v) } }
+    var nyDecor: Boolean
+        get() = state.bool("nyDecor", true)
+        set(v) { state.change { it.put("nyDecor", v) } }
+    var nySnow: Boolean
+        get() = state.bool("nySnow", true)
+        set(v) { state.change { it.put("nySnow", v) } }
+    var hideAdded: Boolean
+        get() = state.bool("hideAdded", false)
+        set(v) { state.change { it.put("hideAdded", v) } }
+    fun clearSession() { state.clear(snapshot()) }
 }
 
 class Api : LibraryApi {
     private val http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).followRedirects(HttpClient.Redirect.NORMAL).build()
-    private val refreshLock = Any()
+    private val refreshLock = Store.refreshLock
+    private val requestSession = ThreadLocal<DesktopSession>()
 
     /** Called when the server definitively rejected the session (sign-in needed again). */
     var onSignedOut: () -> Unit = {}
 
-    private fun execute(method: String, path: String, body: JSONObject?, auth: Boolean, raw: ByteArray? = null): JSONObject {
+    private fun execute(method: String, path: String, body: JSONObject?, auth: Boolean, raw: ByteArray? = null, accessToken: String? = null): JSONObject {
         val b = HttpRequest.newBuilder(URI.create(BASE_URL + path)).timeout(Duration.ofSeconds(30))
             .header("Accept", "application/json").header("X-Client", "svaga-archive-desktop/$APP_VERSION")
             .header("Accept-Language", Store.lang)
-        if (auth) Store.access?.let { b.header("Authorization", "Bearer $it") }
+        if (auth) accessToken?.let { b.header("Authorization", "Bearer $it") }
         val pub = when {
             raw != null -> HttpRequest.BodyPublishers.ofByteArray(raw)
             body != null -> HttpRequest.BodyPublishers.ofString(body.toString())
@@ -267,50 +341,86 @@ class Api : LibraryApi {
             throw ApiException("network", 0)
         }
         val text = resp.body().orEmpty()
-        val obj = runCatching { JSONObject(text.ifBlank { "{}" }) }.getOrDefault(JSONObject())
-        if (resp.statusCode() !in 200..299) throw ApiException(obj.optString("error", "http_${resp.statusCode()}"), resp.statusCode())
+        val ok = resp.statusCode() in 200..299
+        val obj = try {
+            if (text.isBlank() && ok && resp.statusCode() !in listOf(204, 205)) throw ApiException("invalid_response", 0)
+            JSONObject(text.ifBlank { "{}" })
+        } catch (_: Exception) {
+            if (ok) throw ApiException("invalid_response", 0)
+            JSONObject()
+        }
+        if (!ok) throw ApiException(obj.optString("error", "http_${resp.statusCode()}"), resp.statusCode())
         return obj
     }
 
-    private fun refreshTokens(used: String?): Boolean = synchronized(refreshLock) {
-        val cur = Store.access
-        if (cur != null && cur != used) return true
-        val rt = Store.refresh ?: return false
+    private fun assertSession(expected: DesktopSession) {
+        if (!Store.same(expected)) throw ApiException("session_changed", 0)
+    }
+
+    private fun endSession(expected: DesktopSession) {
+        if (Store.clearIfCurrent(expected)) onSignedOut()
+    }
+
+    private fun refreshTokens(used: DesktopSession): Boolean = synchronized(refreshLock) {
+        assertSession(used)
+        val current = Store.snapshot()
+        if (current.identity != used.identity || current.userId != used.userId) throw ApiException("session_changed", 0)
+        if (current.access != null && current.access != used.access) return@synchronized true
+        val rt = current.refresh
+        if (rt == null) {
+            endSession(current)
+            return@synchronized false
+        }
         try {
             val o = execute("POST", "/v1/auth/refresh", JSONObject().put("refreshToken", rt), false)
-            Store.access = o.getString("accessToken")
-            Store.refresh = o.getString("refreshToken")
+            Store.rotate(current, o)
             true
         } catch (e: ApiException) {
-            if (e.http == 401 || e.http == 403) false else throw e
+            assertSession(used)
+            if (e.http == 401 || e.http == 403) {
+                endSession(current)
+                false
+            } else throw e
         }
     }
 
     private fun call(method: String, path: String, body: JSONObject? = null, raw: ByteArray? = null): JSONObject {
-        val used = Store.access
+        val used = requestSession.get() ?: Store.snapshot()
+        assertSession(used)
         try {
-            return execute(method, path, body, true, raw)
+            val result = execute(method, path, body, true, raw, used.access)
+            assertSession(used)
+            return result
         } catch (e: ApiException) {
-            if (e.http == 401) {
-                if (refreshTokens(used)) return execute(method, path, body, true, raw)
-                Store.clearSession()
-                onSignedOut()
+            assertSession(used)
+            if (e.http == 401 && used.access != null) {
+                if (refreshTokens(used)) {
+                    val retry = Store.snapshot()
+                    if (retry.identity != used.identity || retry.userId != used.userId) throw ApiException("session_changed", 0)
+                    val result = execute(method, path, body, true, raw, retry.access)
+                    assertSession(used)
+                    return result
+                }
             } else if (e.http == 403 && e.code == "banned") {
-                Store.clearSession()
-                onSignedOut()
+                endSession(used)
             }
             throw e
         }
     }
 
-    private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+    private suspend fun <T> io(block: () -> T): T {
+        val expected = Store.snapshot()
+        return withContext(Dispatchers.IO) {
+            requestSession.set(expected)
+            try {
+                assertSession(expected)
+                block()
+            } finally { requestSession.remove() }
+        }
+    }
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    private fun saveSession(o: JSONObject) {
-        Store.access = o.getString("accessToken")
-        Store.refresh = o.getString("refreshToken")
-        Store.userId = o.getJSONObject("user").optString("id")
-    }
+    private fun saveSession(o: JSONObject) = Store.replace(requestSession.get() ?: Store.snapshot(), o)
 
     // ---- sign-in ----
     suspend fun login(email: String, password: String) = io {
@@ -334,7 +444,7 @@ class Api : LibraryApi {
         val b = JSONObject().put("kind", kind).put("text", text).put("version", APP_VERSION)
             .put("device", "${System.getProperty("os.name")} ${System.getProperty("os.version")}".take(80))
         if (!log.isNullOrBlank()) b.put("log", log)
-        execute("POST", "/v1/feedback", b, Store.access != null)
+        execute("POST", "/v1/feedback", b, requestSession.get()?.access != null, accessToken = requestSession.get()?.access)
     }
 
     suspend fun telegramBot(): String? = io {
@@ -391,8 +501,15 @@ class Api : LibraryApi {
     }
 
     suspend fun logout() = io {
-        runCatching { Store.refresh?.let { execute("POST", "/v1/auth/logout", JSONObject().put("refreshToken", it), false) } }
-        Store.clearSession()
+        val expected = requestSession.get() ?: Store.snapshot()
+        synchronized(refreshLock) {
+            if (Store.same(expected)) {
+                val current = Store.snapshot()
+                runCatching { current.refresh?.let { execute("POST", "/v1/auth/logout", JSONObject().put("refreshToken", it), false) } }
+                Store.clearIfCurrent(expected)
+            }
+        }
+        Unit
     }
 
     // ---- profile ----
@@ -405,6 +522,17 @@ class Api : LibraryApi {
     suspend fun forgot(email: String) = io { execute("POST", "/v1/auth/forgot", JSONObject().put("email", email), false) }
     suspend fun reset(email: String, code: String, password: String) =
         io { execute("POST", "/v1/auth/reset", JSONObject().put("email", email).put("code", code).put("password", password), false) }
+
+    internal fun sessionIdentity(): String? = Store.snapshot().identity
+
+    suspend fun activeSessions(): List<ActiveIdSession> = io {
+        parseActiveIdSessions(call("GET", "/v1/me/sessions"))
+    }
+    suspend fun revokeSession(id: String) = io {
+        if (!activeSessionId.matches(id)) throw ApiException("invalid_session_id", 0)
+        if (!call("DELETE", "/v1/me/sessions/$id").optBoolean("ok", false))
+            throw ApiException("invalid_response", 0)
+    }
 
     suspend fun accountSecurity(): AccountSecurityStatus = io {
         val o = call("GET", "/v1/me/account/security")
@@ -450,6 +578,49 @@ class Api : LibraryApi {
     }
 
     // ---- catalog ----
+    suspend fun releaseFollows(): Set<Int> = io {
+        val ids = call("GET", "/v1/me/release-follows").optJSONArray("ids") ?: throw ApiException("invalid_response", 0)
+        (0 until ids.length()).map { i ->
+            val n = ids.opt(i) as? Number ?: throw ApiException("invalid_response", 0)
+            val id = n.toInt()
+            if (id <= 0 || n.toDouble() != id.toDouble()) throw ApiException("invalid_response", 0)
+            id
+        }.toSet()
+    }
+
+    suspend fun setReleaseFollow(id: Int, on: Boolean) = io {
+        if (id <= 0) throw ApiException("invalid_id", 0)
+        if (call(if (on) "PUT" else "DELETE", "/v1/me/release-follows/$id").opt("following") != on)
+            throw ApiException("invalid_response", 0)
+    }
+    private fun discoveryRows(o: JSONObject): List<JSONObject> {
+        val rows = o.optJSONArray("items") ?: throw ApiException("invalid_response", 0)
+        return (0 until rows.length()).map { i ->
+            val row = rows.optJSONObject(i) ?: throw ApiException("invalid_response", 0)
+            if (row.optInt("id",0) <= 0 || row.opt("name") !is String) throw ApiException("invalid_response", 0)
+            row
+        }
+    }
+    suspend fun recommendations(): DiscoveryRecommendations = io {
+        val o = call("GET", "/v1/me/recommendations")
+        DiscoveryRecommendations(discoveryRows(o).map(::parseGame), o.opt("personal") == true)
+    }
+    suspend fun onThisDay(): DiscoveryAnniversaries = io {
+        val o = call("GET", "/v1/onthisday")
+        val consoles = o.optJSONArray("platforms") ?: throw ApiException("invalid_response", 0)
+        val platforms = (0 until consoles.length()).map { i ->
+            val p = consoles.optJSONObject(i) ?: throw ApiException("invalid_response", 0)
+            if (p.opt("name") !is String || p.optInt("yearsAgo",-1) < 0 || p.optInt("year",0) <= 0)
+                throw ApiException("invalid_response", 0)
+            DiscoveryConsole(p.optString("name"),p.optString("region"),p.optInt("year"),p.optInt("yearsAgo"))
+        }
+        val games = discoveryRows(o).map {
+            if (it.optInt("yearsAgo",-1) < 0) throw ApiException("invalid_response", 0)
+            DiscoveryAnniversary(parseGame(it),it.optInt("yearsAgo"))
+        }
+        DiscoveryAnniversaries(games,platforms)
+    }
+
     suspend fun browse(section: String, platform: Int?, offset: Int): Page = io {
         val q = StringBuilder("/v1/catalog/browse?section=$section&offset=$offset")
         platform?.let { q.append("&platform=").append(it) }
@@ -491,14 +662,34 @@ class Api : LibraryApi {
     }
 
     // ---- library ----
-    override suspend fun library(): List<LibraryItem> = io { call("GET", "/v1/library").optJSONArray("items").objects().map { parseLib(it) } }
+    override suspend fun library(): List<LibraryItem> = libraryState().items
 
-    override suspend fun updateLibrary(gameId: Int, fields: JSONObject): LibraryItem = io {
-        val o = call("PUT", "/v1/library/$gameId", fields)
-        LibraryItem(gameId, o.str("status"), o.intOrNull("rating"), o.str("note"), o.optBoolean("favorite"), java.time.Instant.now().toString())
+    override suspend fun libraryState(): DesktopLibraryEnvelope = io {
+        val o = call("GET", "/v1/library")
+        val arr = o.optJSONArray("items") ?: throw ApiException("invalid_response", 0)
+        val items = arr.objects().map { parseLib(it) }
+        val supported = o.optBoolean("conditionalWrites", false)
+        if (supported && items.any { !validLibraryRevision(it.revision) }) throw ApiException("invalid_response", 0)
+        DesktopLibraryEnvelope(items, supported)
     }
 
-    override suspend fun removeFromLibrary(gameId: Int) = io { call("DELETE", "/v1/library/$gameId"); Unit }
+    override suspend fun updateLibrary(gameId: Int, fields: JSONObject): LibraryItem =
+        updateLibraryConditional(gameId, fields, null)
+
+    override suspend fun updateLibraryConditional(gameId: Int, fields: JSONObject, revision: String?): LibraryItem = io {
+        val path = if (fields.has("plannedOn")) "/v1/library/$gameId/platform-plan" else "/v1/library/$gameId"
+        val o = call("PUT", path + (revision?.let { "?ifRevision=$it" } ?: ""), fields)
+        if (fields.has("plannedOn") && o.optJSONArray("plannedOn") == null) throw ApiException("invalid_response", 0)
+        val item = LibraryItem(gameId, o.str("status"), o.intOrNull("rating"), o.str("note"), o.optBoolean("favorite"), java.time.Instant.now().toString(), o.str("revision"), completedPlatforms(o), completedPlatforms(o,"plannedOn"))
+        if (revision != null && !validLibraryRevision(item.revision)) throw ApiException("invalid_response", 0)
+        item
+    }
+
+    override suspend fun removeFromLibrary(gameId: Int) = removeLibraryConditional(gameId, null)
+
+    override suspend fun removeLibraryConditional(gameId: Int, revision: String?) = io {
+        call("DELETE", "/v1/library/$gameId" + (revision?.let { "?ifRevision=$it" } ?: "")); Unit
+    }
 
     override suspend fun playtime(): Map<Int, Long> = io {
         call("GET", "/v1/me/playtime").optJSONArray("items").objects().associate { it.optInt("gameId") to it.optLong("seconds") }
@@ -565,6 +756,44 @@ class Api : LibraryApi {
         PeoplePage(items, o.optInt("total", items.size), o.optInt("nextOffset", offset + items.size), o.optBoolean("hasMore"))
     }
 
+    suspend fun userLists(id: String): List<GameList> = io {
+        if(!activeSessionId.matches(id))throw ApiException("invalid_id",0)
+        val o=call("GET","/v1/users/$id/lists")
+        val rows=o.optJSONArray("items")?:throw ApiException("invalid_response",0)
+        rows.objects().map { row ->
+            if(row.optLong("id")<=0||row.opt("title") !is String||row.opt("public") !is Boolean)throw ApiException("invalid_response",0)
+            parseList(row)
+        }.filter { it.public || id.equals(Store.userId,ignoreCase=true) }
+    }
+    suspend fun userComments(id: String, offset: Int=0): List<Comment> = io {
+        if(!activeSessionId.matches(id)||offset !in 0..2000)throw ApiException("invalid_id",0)
+        val rows=call("GET","/v1/users/$id/comments?offset=$offset").optJSONArray("items")?:throw ApiException("invalid_response",0)
+        rows.objects().map {
+            if(it.optLong("id")<=0||it.opt("body") !is String||it.optString("userId")!=id)throw ApiException("invalid_response",0)
+            parseComment(it)
+        }
+    }
+    suspend fun compatibility(id:String): ProfileCompatibility = io {
+        if(!activeSessionId.matches(id))throw ApiException("invalid_id",0)
+        val o=call("GET","/v1/users/$id/compat")
+        if(o.opt("hidden")==true)ProfileCompatibility(true)
+        else {
+            val percent=o.optInt("percent",-1)
+            val shared=o.optInt("shared",-1)
+            if(o.opt("hidden")!=false||percent !in 0..100||shared<0)throw ApiException("invalid_response",0)
+            fun ids(key:String):List<Int>{
+                val arr=o.optJSONArray(key)?:throw ApiException("invalid_response",0)
+                if(arr.length()>12)throw ApiException("invalid_response",0)
+                return (0 until arr.length()).map { i ->
+                    val n=arr.opt(i) as? Number?:throw ApiException("invalid_response",0)
+                    val v=n.toInt()
+                    if(v<=0||v.toDouble()!=n.toDouble())throw ApiException("invalid_response",0)
+                    v
+                }
+            }
+            ProfileCompatibility(false,percent,shared,ids("lovedBoth"),ids("theyHave"),ids("iHave"))
+        }
+    }
     suspend fun userFriends(id: String): List<Person> = io { call("GET", "/v1/users/$id/friends").optJSONArray("items").objects().map { parsePerson(it) } }
     suspend fun readAllMessages() = io { call("POST", "/v1/messages/read-all", JSONObject()); Unit }
     suspend fun clearReadNotifications() = io { call("DELETE", "/v1/notifications"); Unit }
@@ -580,8 +809,13 @@ class Api : LibraryApi {
             x.optJSONArray("fields").objects().map { ReportField(it.optString("name"), it.optString("label"), it.optBoolean("multiline"), it.optString("value")) },
             opt?.optString("name"), opt?.optJSONArray("items").objects().map { it.optString("label") to it.optString("value") }, x.str("confirm"))
     }
-    suspend fun report(id: String): Report = io {
-        val o = call("GET", "/v1/admin/reports/$id")
+    suspend fun cardEditor(id: Int): ReportAction = io {
+        val o = call("GET", "/v1/admin/catalog/cards/$id/editor")
+        actions(org.json.JSONArray().put(o.getJSONObject("action"))).single()
+    }
+    suspend fun report(id: String, query: String = "", offset: Int = 0): Report = io {
+        val suffix = if (id == "catalog-search") "?q=" + enc(query) + "&offset=$offset" else ""
+        val o = call("GET", "/v1/admin/reports/$id" + suffix)
         Report(o.optString("id"), o.optString("title"),
             o.optJSONArray("summary").objects().map { Triple(it.optString("label"), it.optString("value"), it.str("tone")) },
             o.optJSONArray("sections").objects().map { sc ->
@@ -738,7 +972,13 @@ class Api : LibraryApi {
     }
     suspend fun gameCopies(gameId: Int): List<Copy> = io { call("GET", "/v1/games/$gameId/collection").optJSONArray("items").objects().map { parseCopy(it) } }
     suspend fun saveCopy(c: Copy): Copy = io {
-        parseCopy(if (c.id > 0) call("PUT", "/v1/me/collection/${c.id}", copyJson(c)) else call("POST", "/v1/me/collection", copyJson(c)))
+        if (c.gameId<=0 || c.id<0 || c.price?.let { !it.isFinite()||it<0||it>1e9 }==true ||
+            c.condition?.let { it !in listOf("mint","good","fair","poor") }==true ||
+            c.acquiredOn?.let { runCatching { java.time.LocalDate.parse(it).toString()==it }.getOrDefault(false).not() }==true)
+            throw ApiException("invalid_copy",0)
+        val saved=parseCopy(if (c.id > 0) call("PUT", "/v1/me/collection/${c.id}", copyJson(c)) else call("POST", "/v1/me/collection", copyJson(c)))
+        if(saved.id<=0||saved.gameId!=c.gameId||(c.id>0&&saved.id!=c.id))throw ApiException("invalid_response",0)
+        saved
     }
     suspend fun deleteCopy(id: Long) = io { call("DELETE", "/v1/me/collection/$id"); Unit }
 
@@ -761,6 +1001,31 @@ class Api : LibraryApi {
         description?.let { b.put("description", it) }
         gameId?.let { b.put("gameId", it) }
         call("POST", "/v1/lists", b).optLong("id")
+    }
+    suspend fun updateList(id: Long, title: String, description: String, public: Boolean) = io {
+        if (id <= 0 || title.isBlank() || title.trim().length > 80 || description.trim().length > 500) throw ApiException("invalid_list",0)
+        val fields = JSONObject().put("title",title.trim()).put("description",description.trim().ifBlank { null } ?: JSONObject.NULL).put("public",public)
+        if (call("PUT","/v1/lists/$id",fields).opt("ok") != true) throw ApiException("invalid_response",0)
+    }
+    suspend fun reorderList(id: Long, before: List<Int>, after: List<Int>): ListDetail {
+        val identity = sessionIdentity()
+        fun active() { if (identity == null || sessionIdentity() != identity) throw ApiException("session_changed",0) }
+        if (id <= 0 || before.size > 200 || before.any { it <= 0 } || before.distinct().size != before.size ||
+            after.size != before.size || after.toSet() != before.toSet()) throw ApiException("invalid_list_order",0)
+        active()
+        val current = gameList(id)
+        active()
+        if (!current.list.mine || current.items.map { it.first } != before) throw ApiException("list_changed",409)
+        io {
+            active()
+            if (call("PUT","/v1/lists/$id/order",JSONObject().put("gameIds",JSONArray(after))).opt("ok") != true)
+                throw ApiException("invalid_response",0)
+        }
+        active()
+        val confirmed = gameList(id)
+        active()
+        if (!confirmed.list.mine || confirmed.items.map { it.first } != after) throw ApiException("list_changed",409)
+        return confirmed
     }
     suspend fun deleteList(id: Long) = io { call("DELETE", "/v1/lists/$id"); Unit }
     suspend fun addToList(id: Long, gameId: Int) = io { call("PUT", "/v1/lists/$id/items/$gameId", JSONObject()); Unit }
@@ -802,7 +1067,25 @@ class Api : LibraryApi {
     suspend fun thread(userId: String): ChatThread = io {
         val o = call("GET", "/v1/messages/$userId")
         val u = o.optJSONObject("user") ?: JSONObject()
-        ChatThread(u.optString("id"), u.optString("name"), u.optInt("avatarVersion"), o.optJSONArray("items").objects().map { parseMsg(it) }, o.optBoolean("canWrite", true))
+        ChatThread(u.optString("id"), u.optString("name"), u.optInt("avatarVersion"), o.optJSONArray("items").objects().map { parseMsg(it) }, o.optBoolean("canWrite", false), o.opt("blockedByMe") as? Boolean)
+    }
+    suspend fun setBlocked(userId: String, on: Boolean) = io {
+        if (!activeSessionId.matches(userId) || userId.equals(Store.userId, ignoreCase = true)) throw ApiException("invalid_id", 0)
+        val result = call(if (on) "PUT" else "DELETE", "/v1/blocks/$userId")
+        if (result.opt("blocked") != on) throw ApiException("invalid_response", 0)
+    }
+    suspend fun hideMessage(id: Long) = io {
+        if (id <= 0) throw ApiException("invalid_id", 0)
+        if (call("DELETE", "/v1/messages/item/$id").opt("ok") != true) throw ApiException("invalid_response", 0)
+    }
+    suspend fun reportMessage(id: Long) = io {
+        if (id <= 0) throw ApiException("invalid_id", 0)
+        if (call("POST", "/v1/messages/item/$id/report", JSONObject()).opt("ok") != true) throw ApiException("invalid_response", 0)
+    }
+    suspend fun reportComment(id: Long, news: Boolean = false) = io {
+        if (id <= 0) throw ApiException("invalid_id", 0)
+        if (call("POST", if (news) "/v1/news-comments/$id/report" else "/v1/comments/$id/report", JSONObject()).opt("ok") != true)
+            throw ApiException("invalid_response", 0)
     }
     suspend fun sendMessage(userId: String, body: String): ChatMessage = io { parseMsg(call("POST", "/v1/messages/$userId", JSONObject().put("body", body))) }
     suspend fun readThread(userId: String) = io { runCatching { call("POST", "/v1/messages/$userId/read", JSONObject()) }; Unit }
@@ -934,6 +1217,11 @@ class Api : LibraryApi {
         }
     }
     suspend fun keepUserGame(id: Int) = io { call("POST", "/v1/admin/user-games/$id/keep"); Unit }
+    suspend fun previewUserGameMerge(id: Int, into: Int): Pair<Boolean, String> = io {
+        val o = call("POST", "/v1/admin/user-games/$id/merge-preview", JSONObject().put("intoId", into))
+        o.optBoolean("allowed") to o.optString("message")
+    }
+
     suspend fun mergeUserGame(id: Int, into: Int) = io { call("POST", "/v1/admin/user-games/$id/merge", JSONObject().put("intoId", into)); Unit }
     suspend fun deleteGame(id: Int, reason: String = "") = io { call("DELETE", "/v1/admin/games/$id" + if (reason.isNotBlank()) "?reason=" + enc(reason.take(200)) else ""); Unit }
     suspend fun hiddenGames(): List<HiddenGame> = io {

@@ -41,7 +41,19 @@ object SessionTimer {
     /** Longer than this is surely a forgotten timer: the player is asked to check the time. */
     const val MAX_SECONDS = 12 * 3600L
 
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences("svaga_session", Context.MODE_PRIVATE)
+    private fun prefs(ctx: Context): android.content.SharedPreferences {
+        val store = TokenStore(ctx)
+        val id = store.userId.takeIf { store.access != null }.orEmpty()
+        val p = ctx.getSharedPreferences("svaga_play_timer_" + accountCacheSuffix(id), Context.MODE_PRIVATE)
+        val legacy = ctx.getSharedPreferences("svaga_session", Context.MODE_PRIVATE)
+        if (id.isNotBlank() && legacy.getInt("game", 0) > 0 && legacy.getLong("at", 0) > 0) {
+            if (!p.contains("game") && !p.edit().putInt("game", legacy.getInt("game", 0))
+                    .putLong("at", legacy.getLong("at", 0)).putString("name", legacy.getString("name", "")).commit()) return p
+            legacy.edit().remove("game").remove("at").remove("name").apply()
+        }
+        return p
+    }
+    fun hide(ctx: Context) { NotificationManagerCompat.from(ctx).cancel(NOTIF_ID) }
 
     fun current(ctx: Context): PlaySession? {
         val p = prefs(ctx)
