@@ -1,6 +1,6 @@
 import { html, render, useState, useEffect, useRef } from './preact.js';
 import { AccountSecurityCard } from './account-security.js';
-import { completedPlatforms } from './offline.js';
+import { completedPlatforms, plannedPlatforms } from './offline.js';
 import { DiscoveryPanel, ReleaseFollow } from './discovery.js';
 import { api, session, VERSION, sectionOpened } from './api.js';
 import {
@@ -356,7 +356,7 @@ function LibraryConflict({ conflict, busy, game }) {
   const { mutation, server } = conflict;
   const labels = { status: ru() ? 'Статус' : 'Status', rating: ru() ? 'Оценка' : 'Rating',
     note: ru() ? 'Заметка' : 'Note', favorite: ru() ? 'Избранное' : 'Favorite',
-    completedOn: ru() ? 'Платформы прохождения' : 'Completed on' };
+    completedOn: ru() ? 'Платформы прохождения' : 'Completed on', plannedOn: ru() ? 'Буду играть на' : 'Plan to play on' };
   const show = value => Array.isArray(value) ? value.join(', ') || '—'
     : value == null || value === '' ? '—' : typeof value === 'boolean' ? (value ? '✓' : '✗') : String(value);
   const fields = mutation.kind === 'remove' ? Object.keys(labels) : Object.keys(labels).filter(k => Object.hasOwn(mutation.fields || {}, k));
@@ -379,7 +379,7 @@ function Library() {
   const [, force] = useState(0);
   const setL = (p) => { Object.assign(libState, p); force((x) => x + 1); };
   const all = [...s.library.values()];
-  const inTab = (i, tb) => (tb === 'all' ? i.status || i.favorite : tb === 'fav' ? i.favorite : i.status === tb);
+  const inTab = (i, tb) => (tb === 'all' ? i.status || i.favorite : tb === 'fav' ? i.favorite : i.status === tb || (tb === 'backlog' && plannedPlatforms(i).length > 0));
   const q = libState.q.trim().toLowerCase();
   let shown = all.filter((i) => inTab(i, libState.tab)).filter((i) => !q || (s.games.get(i.gameId)?.name || '').toLowerCase().includes(q));
   const name = (i) => (s.games.get(i.gameId)?.name || '~').toLowerCase();
@@ -410,7 +410,7 @@ function Library() {
     ${!s.libraryLoaded && s.syncError ? html`<${ErrorBox} text=${s.syncError} retry=${sync} />`
       : !s.libraryLoaded ? html`<${Spinner} />`
       : !shown.length ? html`<${Empty} text=${q ? t('nothing') : t('lib_empty')} />`
-      : html`<div class="grid">${shown.map((i) => html`<${GameTile} key=${i.gameId} g=${s.games.get(i.gameId) || blank(i.gameId)} lib=${i} />`)}</div>`}
+      : html`<div class="grid">${shown.map((i) => html`<${GameTile} key=${i.gameId} g=${s.games.get(i.gameId) || blank(i.gameId)} lib=${libState.tab==='backlog' && plannedPlatforms(i).length ? {...i,status:'backlog'} : i} />`)}</div>`}
   </div>`;
 }
 
@@ -558,6 +558,8 @@ function Controls({ id, lib, sec, platforms = [] }) {
   const [busy, setBusy] = useState(false);
   const [hours, setHours] = useState(sec > 0 ? fmtHours(sec) : '');
   const [note, setNote] = useState(lib?.note || '');
+  const [showPlans,setShowPlans] = useState(false);
+  useEffect(()=>setShowPlans(false),[id]);
   useEffect(() => setHours(sec > 0 ? fmtHours(sec) : ''), [sec, id]);
   useEffect(() => setNote(lib?.note || ''), [lib?.note, id]);
   const send = async (f) => { setBusy(true); await setEntry(id, f); setBusy(false); };
@@ -572,6 +574,20 @@ function Controls({ id, lib, sec, platforms = [] }) {
         return html`<${Chip} key=${p} label=${p} on=${on} onClick=${()=>{const next=on?selected.filter(x=>x!==p):[...selected,p];if(!busy&&next.length<=12)send({completedOn:next});}} />`;
       })}
       ${completedPlatforms(lib).length>0&&html`<button class="btn sec small" disabled=${busy} onClick=${()=>send({completedOn:[]})}>${ru()?'Очистить':'Clear'}</button>`}</div>`}
+    ${lib?.status === 'completed' && completedPlatforms(lib).length > 0 && html`<div>
+      <p class="muted small">${ru()?'Будете проходить игру снова или на других платформах?':'Play again or on another platform?'}</p>
+      <div class="chips">
+        <${Chip} label=${ru()?'Да':'Yes'} on=${showPlans||plannedPlatforms(lib).length>0} onClick=${()=>setShowPlans(true)} />
+        <${Chip} label=${ru()?'Нет':'No'} on=${!showPlans&&!plannedPlatforms(lib).length} onClick=${()=>{if(!busy){setShowPlans(false);if(plannedPlatforms(lib).length)send({plannedOn:[]});}}} />
+      </div>
+      ${(showPlans||plannedPlatforms(lib).length>0)&&html`<p class="muted small">${ru()?'Буду играть':'Plan to play'}</p>
+        <div class="chips">${[...new Set([...platforms,...plannedPlatforms(lib),...completedPlatforms(lib)])].filter(p=>typeof p==='string'&&p.trim()&&p.length<=80).map(p=>{
+          const plans=plannedPlatforms(lib),on=plans.includes(p);
+          return html`<${Chip} key=${p} label=${p+(completedPlatforms(lib).includes(p)?(ru()?' · повторно':' · replay'):'')} on=${on} onClick=${()=>{const next=on?plans.filter(x=>x!==p):[...plans,p];if(!busy&&next.length<=12)send({plannedOn:next});}} />`;
+        })}</div>
+        ${plannedPlatforms(lib).map(p=>html`<div class="row gap" key=${p}><span class="grow small">${p}</span><button class="btn sec small" disabled=${busy||(!completedPlatforms(lib).includes(p)&&completedPlatforms(lib).length>=12)} onClick=${()=>send({completedOn:[...new Set([...completedPlatforms(lib),p])],plannedOn:plannedPlatforms(lib).filter(x=>x!==p)})}>${ru()?'Пройдено':'Completed'}</button></div>`)}
+      `}
+    </div>`}
     <p class="muted small">${t('my_rating')}</p>
     <div class="stars">
       ${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((r) => html`<button class=${`star${(lib?.rating || 0) >= r ? ' on' : ''}`}

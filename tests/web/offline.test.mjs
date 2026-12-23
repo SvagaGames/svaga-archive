@@ -236,3 +236,22 @@ test('completion platforms retain canonical array and clear when leaving complet
   await repo.enqueue('a',edit({status:'completed'},3));
   assert.deepEqual((await repo.pending('a'))[0].fields.completedOn,[]);
 });
+
+test('planned replays preserve completed platforms and survive an offline checkpoint', async () => {
+  const rows=new Map(), repo=memoryRepository(rows);
+  const item={gameId:1,status:'completed',rating:8,completedOnList:['PC'],plannedOn:[]};
+  await repo.saveSnapshot('a',{library:[item],games:[],playtime:[]});
+  await repo.enqueue('a',{kind:'library',gameId:1,fields:{plannedOn:['PS3','PC']}});
+  const optimistic=applyLibraryMutations(new Map([[1,item]]),await repo.pending('a')).get(1);
+  assert.equal(optimistic.status,'completed');
+  assert.deepEqual(optimistic.completedOnList,['PC']);
+  assert.deepEqual(optimistic.plannedOn,['PS3','PC']);
+  await repo.flush('a',{async updateLibrary(id,fields){return {...item,plannedOn:fields.plannedOn};}});
+  assert.deepEqual((await memoryRepository(rows).load('a')).snapshot.library[0].plannedOn,['PS3','PC']);
+  await repo.enqueue('a',{kind:'library',gameId:1,fields:{plannedOn:['PS3']}});
+  await repo.enqueue('a',{kind:'library',gameId:1,fields:{status:'playing'}});
+  await repo.enqueue('a',{kind:'library',gameId:1,fields:{status:'completed'}});
+  const pending=await repo.pending('a');
+  assert.deepEqual(pending[0].fields.plannedOn,[]);
+  assert.deepEqual(applyLibraryMutations(new Map([[1,optimistic]]),pending).get(1).plannedOn,[]);
+});

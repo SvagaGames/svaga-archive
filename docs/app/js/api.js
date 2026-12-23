@@ -326,7 +326,10 @@ export const api = {
       throw new ApiError('invalid_response', 0);
     return { items, conditionalWrites: o.conditionalWrites === true };
   }),
-  updateLibrary: (id, fields, revision) => call('PUT', `/v1/library/${id}` + (revision === undefined ? '' : '?ifRevision=' + encodeURIComponent(revision)), fields),
+  updateLibrary: (id, fields, revision) => call('PUT', (Object.hasOwn(fields,'plannedOn') ? `/v1/library/${id}/platform-plan` : `/v1/library/${id}`) + (revision === undefined ? '' : '?ifRevision=' + encodeURIComponent(revision)), fields).then(o => {
+    if (Object.hasOwn(fields,'plannedOn') && !Array.isArray(o?.plannedOn)) throw Object.assign(new Error('invalid_response'),{code:'invalid_response',http:0});
+    return o;
+  }),
   removeFromLibrary: (id, revision) => call('DELETE', `/v1/library/${id}` + (revision === undefined ? '' : '?ifRevision=' + encodeURIComponent(revision))),
   playtime: () => call('GET', '/v1/me/playtime').then(requiredItems),
   setHours: (id, hours) => call('PUT', `/v1/me/playtime/${id}/total`, { hours }),

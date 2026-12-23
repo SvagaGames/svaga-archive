@@ -145,7 +145,8 @@ class OfflineStore(
             val previous = list[previousIndex]
             val body = JSONObject(previous.fields.toString())
             fields.keys().forEach { body.put(it, fields.get(it)) }
-            if (fields.has("status") && fields.optString("status") != "completed") body.put("completedOn",JSONArray())
+            if (fields.has("status") && fields.optString("status") != "completed") { body.put("completedOn",JSONArray()); if (body.has("plannedOn")) body.put("plannedOn",JSONArray()) }
+            if (body.has("plannedOn") && fields.has("completedOn") && completedPlatforms(fields,"completedOn").isEmpty()) body.put("plannedOn",JSONArray())
             PendingLibraryChange(UUID.randomUUID().toString(), "update", gameId, body, at = System.currentTimeMillis(), baseRevision = previous.baseRevision)
                 .also { list[previousIndex] = it }
         } else {
@@ -230,11 +231,11 @@ class OfflineStore(
         .put("gameId", i.gameId).put("status", i.status ?: JSONObject.NULL)
         .put("rating", i.rating ?: JSONObject.NULL).put("note", i.note ?: JSONObject.NULL)
         .put("favorite", i.favorite).put("updatedAt", i.updatedAt)
-        .put("revision",i.revision ?: JSONObject.NULL).put("completedOnList",JSONArray(i.completedOn))
+        .put("revision",i.revision ?: JSONObject.NULL).put("completedOnList",JSONArray(i.completedOn)).put("plannedOn",JSONArray(i.plannedOn))
 
     private fun parseLibrary(o: JSONObject) = LibraryItem(
         o.getInt("gameId"), o.nullString("status"), o.nullInt("rating"), o.nullString("note"),
-        o.optBoolean("favorite"), o.optString("updatedAt"), o.nullString("revision"), completedPlatforms(o),
+        o.optBoolean("favorite"), o.optString("updatedAt"), o.nullString("revision"), completedPlatforms(o), completedPlatforms(o,"plannedOn"),
     )
 
     private fun gameJson(g: Game) = JSONObject()
@@ -267,8 +268,10 @@ internal fun applyLibraryEdit(base: LibraryItem?, gameId: Int, fields: JSONObjec
     val favorite = if (fields.has("favorite")) fields.optBoolean("favorite") else current.favorite
     val platforms = if (status != "completed") emptyList()
         else if (fields.has("completedOn")) completedPlatforms(fields,"completedOn") else current.completedOn
+    val plans = if (status != "completed" || platforms.isEmpty()) emptyList()
+        else if (fields.has("plannedOn")) completedPlatforms(fields,"plannedOn") else current.plannedOn
     val changed = current.copy(status = status, rating = rating, note = note, favorite = favorite,
-        updatedAt = Instant.ofEpochMilli(at).toString(), completedOn = platforms)
+        updatedAt = Instant.ofEpochMilli(at).toString(), completedOn = platforms, plannedOn = plans)
     return changed.takeIf { it.status != null || it.rating != null || !it.note.isNullOrBlank() || it.favorite }
 }
 

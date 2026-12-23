@@ -1602,4 +1602,9 @@
     <string name="catalog_editor_open">Редактировать карточку</string>
     <string name="catalog_editor_search_hint">Название или #ID</string>
     <string name="catalog_editor_search">Поиск</string>
+    <string name="platform_plan_question">Будете проходить игру снова или на других платформах?</string>
+    <string name="platform_plan_yes">Да</string>
+    <string name="platform_plan_no">Нет</string>
+    <string name="platform_plan_replay">%1$s · повторно</string>
+    <string name="platform_plan_finish">Пройдено</string>
 </resources>

@@ -1594,4 +1594,9 @@
     <string name="catalog_editor_open">Edit catalog card</string>
     <string name="catalog_editor_search_hint">Title or #ID</string>
     <string name="catalog_editor_search">Search</string>
+    <string name="platform_plan_question">Play again or on another platform?</string>
+    <string name="platform_plan_yes">Yes</string>
+    <string name="platform_plan_no">No</string>
+    <string name="platform_plan_replay">%1$s · replay</string>
+    <string name="platform_plan_finish">Completed</string>
 </resources>

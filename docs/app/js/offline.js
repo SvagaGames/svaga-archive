@@ -106,6 +106,9 @@ export function completedPlatforms(item) {
   const raw = Array.isArray(value) ? value : typeof value === 'string' ? value.split('\n') : [];
   return [...new Set(raw.filter(x=>typeof x==='string').map(x=>x.trim().replace(/\n/g,' ')).filter(Boolean))];
 }
+export function plannedPlatforms(item) {
+  return Array.isArray(item?.plannedOn) ? [...new Set(item.plannedOn.filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()))] : [];
+}
 export function applyLibraryMutations(library, mutations) {
   const next = new Map(library);
   for (const m of [...mutations].sort((a, b) => a.at - b.at)) {
@@ -119,6 +122,10 @@ export function applyLibraryMutations(library, mutations) {
         fields.completedOn !== undefined ? completedPlatforms({completedOn:fields.completedOn}) : completedPlatforms(current);
       item.completedOnList = platforms;
       item.completedOn = platforms.join(', ') || null;
+    }
+    if (Object.hasOwn(current,'plannedOn') || Object.hasOwn(fields,'plannedOn')) {
+      if (item.status !== 'completed' || !completedPlatforms(item).length) item.plannedOn = [];
+      else item.plannedOn = fields.plannedOn !== undefined ? plannedPlatforms(fields) : plannedPlatforms(current);
     }
     if (!item.status && item.rating == null && !item.note && !item.favorite) next.delete(m.gameId);
     else next.set(m.gameId, item);
@@ -168,7 +175,8 @@ export function createOfflineRepository(adapter) {
         for (let i = 0; i < pending.length; i++) if (pending[i].gameId === m.gameId) last = i;
         if (last >= 0 && pending[last].kind === 'library') {
           const fields = {...pending[last].fields,...m.fields};
-          if (Object.hasOwn(m.fields,'status') && m.fields.status !== 'completed') fields.completedOn = [];
+          if (Object.hasOwn(m.fields,'status') && m.fields.status !== 'completed') { fields.completedOn = []; if (Object.hasOwn(fields,'plannedOn')) fields.plannedOn = []; }
+          if (Object.hasOwn(fields,'plannedOn') && Object.hasOwn(m.fields,'completedOn') && !completedPlatforms(m.fields).length) fields.plannedOn = [];
           pending[last] = {...pending[last],fields,at:m.at,id:m.id};
         }
         else pending.push(m);
@@ -210,7 +218,7 @@ export function createOfflineRepository(adapter) {
         // A successful partial PUT returns the server's full editable fields.
         // Keep these and the returned revision together in the checkpoint.
         const row = { ...(confirmed.get(mutation.gameId) || {}), gameId: mutation.gameId };
-        for (const key of ['status','rating','note','favorite','completedOn','completedOnList','revision','updatedAt'])
+        for (const key of ['status','rating','note','favorite','completedOn','completedOnList','plannedOn','revision','updatedAt'])
           if (Object.hasOwn(response, key)) row[key] = copy(response[key]);
         if (row.status || row.rating != null || row.note || row.favorite) confirmed.set(mutation.gameId, row);
         else confirmed.delete(mutation.gameId);

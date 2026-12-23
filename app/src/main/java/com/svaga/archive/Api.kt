@@ -573,6 +573,7 @@ class TokenStore(context: Context) {
 internal fun JSONObject.str(name: String): String? = if (isNull(name)) null else optString(name)
 
 /** completedOnList from the server; older servers and caches send one platform as a string. */
+fun JSONObject.plannedOnOf(): List<String> = optJSONArray("plannedOn")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct() } ?: emptyList()
 fun JSONObject.completedOnOf(): List<String> =
     optJSONArray("completedOnList")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }
         ?: str("completedOn")?.split('\n')?.map { it.trim() }?.filter { it.isNotBlank() }.orEmpty()
@@ -1057,7 +1058,9 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
         updateLibraryConditional(gameId, fields, null)
 
     override suspend fun updateLibraryConditional(gameId: Int, fields: JSONObject, revision: String?): LibraryItem = io {
-        val o = call("PUT", "/v1/library/$gameId" + (revision?.let { "?ifRevision=$it" } ?: ""), fields)
+        val path = if (fields.has("plannedOn")) "/v1/library/$gameId/platform-plan" else "/v1/library/$gameId"
+        val o = call("PUT", path + (revision?.let { "?ifRevision=$it" } ?: ""), fields)
+        if (fields.has("plannedOn") && o.optJSONArray("plannedOn") == null) throw ApiException("invalid_response", 0)
         val item = LibraryItem(
             gameId = gameId,
             status = o.str("status"),
@@ -1066,6 +1069,7 @@ class ApiClient(private val store: TokenStore) : LibraryApi {
             favorite = o.optBoolean("favorite", false),
             updatedAt = java.time.Instant.now().toString(),
             completedOn = o.completedOnOf(),
+            plannedOn = o.plannedOnOf(),
             revision = o.str("revision"),
         )
         if (revision != null && !validLibraryRevision(item.revision)) throw ApiException("invalid_response", 0)

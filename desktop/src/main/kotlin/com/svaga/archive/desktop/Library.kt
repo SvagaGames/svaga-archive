@@ -31,7 +31,7 @@ fun LibraryScreen(app: AppState) {
     fun inTab(i: LibraryItem, t: String) = when (t) {
         "all" -> i.status != null || i.favorite
         "fav" -> i.favorite
-        else -> i.status == t
+        else -> i.status == t || (t == "backlog" && i.plannedOn.isNotEmpty())
     }
     val q = LibraryMemory.query.trim().lowercase()
     val shown = all.filter { inTab(it, LibraryMemory.tab) }

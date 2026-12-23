@@ -251,6 +251,8 @@ class OfflineStore(
         if (i >= 0) {
             val merged = JSONObject(list[i].fields.toString())
             fields.keys().forEach { merged.put(it, fields.get(it)) }
+            if (fields.has("status") && fields.optString("status") != "completed") { merged.put("completedOn", JSONArray()); if (merged.has("plannedOn")) merged.put("plannedOn", JSONArray()) }
+            if (merged.has("plannedOn") && fields.has("completedOn") && (fields.isNull("completedOn") || fields.optJSONArray("completedOn")?.length() == 0)) merged.put("plannedOn", JSONArray())
             list[i] = PendingEdit(gameId, merged, at, list[i].baseRevision)
         } else {
             val base = revisions()?.optString(gameId.toString(), "missing")
@@ -269,7 +271,8 @@ class OfflineStore(
 }
 
 /** Applies a queued change on top of a library entry. */
-fun LibraryItem.withEdit(fields: JSONObject): LibraryItem = copy(
+fun LibraryItem.withEdit(fields: JSONObject): LibraryItem {
+    val changed = copy(
     status = if (fields.has("status")) (if (fields.isNull("status")) null else fields.optString("status")) else status,
     rating = if (fields.has("rating")) (if (fields.isNull("rating")) null else fields.optInt("rating")) else rating,
     note = if (fields.has("note")) (if (fields.isNull("note")) null else fields.optString("note")) else note,
@@ -281,4 +284,7 @@ fun LibraryItem.withEdit(fields: JSONObject): LibraryItem = copy(
         else -> completedOn
     },
     updatedAt = java.time.Instant.now().toString(),
-)
+    plannedOn = if (fields.has("plannedOn")) fields.plannedOnOf() else plannedOn,
+    )
+    return if (changed.status != "completed" || changed.completedOn.isEmpty()) changed.copy(plannedOn = emptyList()) else changed
+}

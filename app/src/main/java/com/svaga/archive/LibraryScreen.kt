@@ -40,7 +40,7 @@ fun LibraryScreen(vm: AppViewModel, nav: Nav, status: String, onStatus: (String)
         when (key) {
             "all" -> all.size
             "fav" -> all.count { it.favorite }
-            else -> all.count { it.status == key }
+            else -> all.count { it.status == key || (key == "backlog" && it.plannedOn.isNotEmpty()) }
         }
     }
     val needle = query.trim()
@@ -49,7 +49,7 @@ fun LibraryScreen(vm: AppViewModel, nav: Nav, status: String, onStatus: (String)
             when (status) {
                 "all" -> true
                 "fav" -> it.favorite
-                else -> it.status == status
+                else -> it.status == status || (status == "backlog" && it.plannedOn.isNotEmpty())
             }
         }
         .filter { item -> !f.active || (vm.gamesCache[item.gameId]?.matches(f) ?: false) }

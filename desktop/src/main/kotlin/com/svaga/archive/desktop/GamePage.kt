@@ -161,6 +161,7 @@ private fun LibraryControls(app: AppState, id: Int) {
     val scope = rememberCoroutineScope()
     val item = app.library[id]
     var busy by remember { mutableStateOf(false) }
+    var showPlans by remember(id) { mutableStateOf(false) }
     fun send(f: JSONObject) {
         busy = true
         scope.launch { app.update(id, f); busy = false }
@@ -189,6 +190,34 @@ private fun LibraryControls(app: AppState, id: Int) {
         if(item.completedOn.isNotEmpty()) SvButton(if(L.ru)"Очистить платформы" else "Clear platforms",{
             if(!busy)send(JSONObject().put("completedOn",org.json.JSONArray()))
         },kind=BtnKind.Secondary,enabled=!busy)
+        if(item.completedOn.isNotEmpty()) {
+            Caption(if(L.ru) "Будете проходить игру снова или на других платформах?" else "Play again or on another platform?")
+            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                Chip(if(L.ru)"Да" else "Yes",showPlans||item.plannedOn.isNotEmpty(),{ showPlans=true })
+                Chip(if(L.ru)"Нет" else "No",!showPlans&&item.plannedOn.isEmpty(),{
+                    if(!busy){showPlans=false;if(item.plannedOn.isNotEmpty())send(JSONObject().put("plannedOn",org.json.JSONArray()))}
+                })
+            }
+            if(showPlans||item.plannedOn.isNotEmpty()) {
+                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    (options+item.plannedOn).distinct().forEach { p ->
+                        Chip(p+(if(p in item.completedOn) (if(L.ru)" · повторно" else " · replay") else ""),p in item.plannedOn,{
+                            val next=if(p in item.plannedOn)item.plannedOn-p else item.plannedOn+p
+                            if(!busy&&next.size<=12)send(JSONObject().put("plannedOn",org.json.JSONArray(next)))
+                        })
+                    }
+                }
+                item.plannedOn.forEach { p ->
+                    val done=(item.completedOn+p).distinct()
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text(p,Modifier.weight(1f))
+                        SvButton(if(L.ru)"Пройдено" else "Completed",{
+                            if(!busy&&done.size<=12)send(JSONObject().put("completedOn",org.json.JSONArray(done)).put("plannedOn",org.json.JSONArray(item.plannedOn-p)))
+                        },kind=BtnKind.Secondary,enabled=!busy&&done.size<=12)
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(8.dp))
     }
     Caption(L.t("my_rating"))

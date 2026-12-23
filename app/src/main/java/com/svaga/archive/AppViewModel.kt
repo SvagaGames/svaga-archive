@@ -2374,6 +2374,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setCompletedOn(gameId: Int, platforms: List<String>) = update(gameId) { put("completedOn", org.json.JSONArray(platforms.distinct())) }
 
+    fun setPlatformPlans(gameId: Int, planned: List<String>, completed: List<String>? = null) = update(gameId) {
+        put("plannedOn", org.json.JSONArray(planned.distinct()))
+        if (completed != null) put("completedOn", org.json.JSONArray(completed.distinct()))
+    }
+
     fun setRating(gameId: Int, rating: Int?) = update(gameId) { put("rating", rating ?: JSONObject.NULL) }
 
     fun setFavorite(gameId: Int, favorite: Boolean) = update(gameId) { put("favorite", favorite) }

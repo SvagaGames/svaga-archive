@@ -46,6 +46,7 @@ data class LibraryItem(
     val updatedAt: String,
     val revision: String? = null,
     val completedOn: List<String> = emptyList(),
+    val plannedOn: List<String> = emptyList(),
 )
 
 data class ActivityDay(val day: String, val count: Int, val library: Int, val friends: Int, val comments: Int, val likes: Int, val seconds: Long = 0)
@@ -185,7 +186,7 @@ internal fun completedPlatforms(o: JSONObject, field: String = "completedOnList"
 }
 
 private fun parseLib(o: JSONObject) = LibraryItem(
-    o.getInt("gameId"), o.str("status"), o.intOrNull("rating"), o.str("note"), o.optBoolean("favorite", false), o.str("updatedAt") ?: "", o.str("revision"), completedPlatforms(o),
+    o.getInt("gameId"), o.str("status"), o.intOrNull("rating"), o.str("note"), o.optBoolean("favorite", false), o.str("updatedAt") ?: "", o.str("revision"), completedPlatforms(o), completedPlatforms(o,"plannedOn"),
 )
 
 fun avatarUrl(userId: String, version: Int) = "$BASE_URL/v1/users/$userId/avatar?v=$version"
@@ -676,8 +677,10 @@ class Api : LibraryApi {
         updateLibraryConditional(gameId, fields, null)
 
     override suspend fun updateLibraryConditional(gameId: Int, fields: JSONObject, revision: String?): LibraryItem = io {
-        val o = call("PUT", "/v1/library/$gameId" + (revision?.let { "?ifRevision=$it" } ?: ""), fields)
-        val item = LibraryItem(gameId, o.str("status"), o.intOrNull("rating"), o.str("note"), o.optBoolean("favorite"), java.time.Instant.now().toString(), o.str("revision"))
+        val path = if (fields.has("plannedOn")) "/v1/library/$gameId/platform-plan" else "/v1/library/$gameId"
+        val o = call("PUT", path + (revision?.let { "?ifRevision=$it" } ?: ""), fields)
+        if (fields.has("plannedOn") && o.optJSONArray("plannedOn") == null) throw ApiException("invalid_response", 0)
+        val item = LibraryItem(gameId, o.str("status"), o.intOrNull("rating"), o.str("note"), o.optBoolean("favorite"), java.time.Instant.now().toString(), o.str("revision"), completedPlatforms(o), completedPlatforms(o,"plannedOn"))
         if (revision != null && !validLibraryRevision(item.revision)) throw ApiException("invalid_response", 0)
         item
     }

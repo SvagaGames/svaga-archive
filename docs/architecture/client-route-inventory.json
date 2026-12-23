@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceCommit": "154e49945827941d54eaccd3fda0eb1ca649070b",
-  "scope": "Static /v1 route literal inventory, without HTTP verbs. Not proof of screen or runtime support; shared Web transport serves Web, Telegram, MAX. Updated for stage 7.2 in the same commit. Updated for stage 7.3 in the same commit. Updated for stage 7.4.1 in the same commit. Updated for stage 7.5.1 in the same commit. Dedicated non-mutating merge preview route added.",
+  "scope": "Static /v1 route literal inventory, without HTTP verbs. Not proof of screen or runtime support; shared Web transport serves Web, Telegram, MAX. Updated for stage 7.2 in the same commit. Updated for stage 7.3 in the same commit. Updated for stage 7.4.1 in the same commit. Updated for stage 7.5.1 in the same commit. Dedicated non-mutating merge preview route added. Platform replay plans use an independent PUT route.",
   "sourcePaths": {
     "android": "app/src/main/java/com/svaga/archive/Api.kt",
     "windows": "desktop/src/main/kotlin/com/svaga/archive/desktop/Api.kt",
@@ -94,6 +94,7 @@
       "/v1/levels",
       "/v1/library",
       "/v1/library/:id",
+      "/v1/library/:id/platform-plan",
       "/v1/lists",
       "/v1/lists/:id",
       "/v1/lists/:id/items/:id",
@@ -234,6 +235,7 @@
       "/v1/import/steam",
       "/v1/library",
       "/v1/library/:id",
+      "/v1/library/:id/platform-plan",
       "/v1/lists",
       "/v1/lists/:id",
       "/v1/lists/:id/items/:id",
@@ -369,6 +371,7 @@
       "/v1/import/steam",
       "/v1/library",
       "/v1/library/:id",
+      "/v1/library/:id/platform-plan",
       "/v1/lists",
       "/v1/lists/:id",
       "/v1/lists/:id/items/:id",
