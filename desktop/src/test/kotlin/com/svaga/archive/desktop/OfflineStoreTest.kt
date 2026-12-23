@@ -150,3 +150,20 @@ fun completionPlatformsSurviveCheckpointAndResetWhenStatusChanges() {
     assertEquals(listOf("PC"),OfflineStore(dir){"a"}.load().library[1]?.completedOn)
     assertEquals(emptyList<String>(),applyLibraryEdit(base,1,JSONObject().put("status","playing"))?.completedOn)
 }
+
+@Test
+fun platformPlansSurviveCheckpointAndResetWithMainStatus() {
+    val dir=Files.createTempDirectory("svaga-plans").toFile()
+    val store=OfflineStore(dir){"a"}
+    val base=LibraryItem(1,"completed",8,"one note",false,"old",completedOn=listOf("PC"),plannedOn=listOf("PS3","PC"))
+    store.saveSnapshot(listOf(base),emptyList(),emptyMap())
+    val restored=OfflineStore(dir){"a"}.load().library[1]
+    assertEquals(base,restored)
+    val changed=applyLibraryEdit(restored,1,JSONObject().put("rating",9))
+    assertEquals(base.plannedOn,changed?.plannedOn)
+    assertEquals(base.completedOn,changed?.completedOn)
+    assertEquals(emptyList<String>(),applyLibraryEdit(base,1,JSONObject().put("status","playing"))?.plannedOn)
+    val edit=store.enqueueUpdate(1,JSONObject().put("plannedOn",org.json.JSONArray(listOf("PS3"))))
+    store.acknowledge(edit.id,base.copy(plannedOn=listOf("PS3")))
+    assertEquals(listOf("PS3"),OfflineStore(dir){"a"}.load().library[1]?.plannedOn)
+}

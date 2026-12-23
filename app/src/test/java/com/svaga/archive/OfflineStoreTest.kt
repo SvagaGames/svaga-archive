@@ -159,4 +159,22 @@ class OfflineStoreTest {
         assertEquals("second", tokenStore.access)
         tokenStore.clear()
     }
+
+    @org.junit.Test
+    fun platformPlansSurviveRecreationAndResetWithMainStatus() {
+        val store = store()
+        val base = LibraryItem(42, "completed", 8, "one note", false, "old",
+            completedOn = listOf("PC"), plannedOn = listOf("PS3", "PC"))
+        store.saveLibrary(listOf(base))
+        val restored = OfflineStore(RuntimeEnvironment.getApplication()).loadLibrary().single()
+        assertEquals(base, restored)
+        val updated = restored.withEdit(JSONObject().put("rating", 9))
+        assertEquals(base.plannedOn, updated.plannedOn)
+        assertEquals(base.completedOn, updated.completedOn)
+        assertTrue(updated.withEdit(JSONObject().put("status", "playing")).plannedOn.isEmpty())
+        store.enqueue(42, JSONObject().put("plannedOn", org.json.JSONArray(listOf("PS3"))), 1)
+        store.enqueue(42, JSONObject().put("status", "playing"), 2)
+        store.enqueue(42, JSONObject().put("status", "completed"), 3)
+        assertEquals(0, store.pending().single().fields.getJSONArray("plannedOn").length())
+    }
 }
