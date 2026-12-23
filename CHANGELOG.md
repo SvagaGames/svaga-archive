@@ -1,4 +1,12 @@
-## Unreleased
+## 1.0.6 (сборка 68)
+- Android / Windows / Web / Telegram / MAX: одна игра может быть пройдена на одной платформе и запланирована на другой; повторное прохождение на той же платформе тоже доступно.
+- Синхронизация и автономное хранение планов. Отдельные оценки, заметки и игровое время не создаются.
+- Создание и редактирование хронологий игровых миров, редактирование локальных карточек, журнал изменений и откат.
+- Безопасный предварительный просмотр объединения дубликатов, не изменяющий данные.
+- Сервер API 1.0.2: уникальный подсчёт завершённых игр, платформы в дневнике, прогноз очереди, сезонные XP по фактической дате оценки. Уже полученные награды сохраняются.
+- Для многоплатформенных планов требуется обновление серверной части API 1.0.2.
+- Обновлена иконка приложения и кэш веб-оболочки.
+
 - Windows / Web / Telegram / MAX: public profile lists, paginated player comments and privacy-aware library compatibility.
 - Windows / Web / Telegram / MAX: completion platforms in library and safer physical-copy editing (decimal prices, acquisition date, condition and edition platform/region).
 - Windows / Web / Telegram / MAX: edit list metadata and visibility, manually reorder lists with preflight and read-back verification.

@@ -4,7 +4,7 @@ const STORED_BASE = localStorage.getItem('svaga.api') || '';
 // Remove the pre-migration endpoint saved by older web/PWA/Mini App builds.
 if (/45\.151\.106\.142/.test(STORED_BASE)) localStorage.removeItem('svaga.api');
 export const BASE = (/45\.151\.106\.142/.test(STORED_BASE) ? DEFAULT_BASE : (STORED_BASE || DEFAULT_BASE)).replace(/\/$/, '');
-export const VERSION = '1.0.5';
+export const VERSION = '1.0.6';
 
 export class ApiError extends Error {
   constructor(code, http) { super(code); this.code = code; this.http = http; }
