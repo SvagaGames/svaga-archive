@@ -199,6 +199,7 @@ private fun LibraryControls(app: AppState, id: Int) {
                 })
             }
             if(showPlans||item.plannedOn.isNotEmpty()) {
+                Caption(if(L.ru) "Буду играть на" else "Plan to play on")
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     (options+item.plannedOn).distinct().forEach { p ->
                         Chip(p+(if(p in item.completedOn) (if(L.ru)" · повторно" else " · replay") else ""),p in item.plannedOn,{

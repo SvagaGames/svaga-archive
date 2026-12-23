@@ -67,10 +67,10 @@ fun LibraryScreen(app: AppState) {
             Caption((if (L.ru) "Конфликт синхронизации: " else "Sync conflict: ") + (app.games[edit.gameId]?.name ?: "#${edit.gameId}"), color = Red)
             if (edit.kind == "remove") Caption(if (L.ru) "Локально: удаление записи" else "Local: remove entry")
             if (remote == null) Caption(if (L.ru) "На сервере записи нет" else "No server entry")
-            val remoteFields = mapOf("status" to remote?.status, "rating" to remote?.rating, "note" to remote?.note, "favorite" to remote?.favorite, "completedOn" to remote?.completedOn)
+            val remoteFields = mapOf("status" to remote?.status, "rating" to remote?.rating, "note" to remote?.note, "favorite" to remote?.favorite, "completedOn" to remote?.completedOn, "plannedOn" to remote?.plannedOn)
             val keys = if (edit.kind == "remove") remoteFields.keys.toList() else edit.fields.keys().asSequence().toList()
             keys.forEach { key ->
-                Caption("$key · " + (if (L.ru) "Сервер: " else "Server: ") + show(remoteFields[key]) +
+                Caption((if(key=="plannedOn") (if(L.ru)"Буду играть на" else "Plan to play on") else key) + " · " + (if (L.ru) "Сервер: " else "Server: ") + show(remoteFields[key]) +
                     if (edit.kind == "remove") "" else (if (L.ru) " · Локально: " else " · Local: ") + show(edit.fields.opt(key)), maxLines = 3)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -104,7 +104,11 @@ fun LibraryScreen(app: AppState) {
                 ) {
                     items(shown, key = { it.gameId }) { item ->
                         val g = app.games[item.gameId] ?: Game(item.gameId, "#${item.gameId}", null, null, null, null, emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
-                        GameTile(g, item, { app.open(Screen.GamePage(item.gameId)) })
+                        Column {
+                            val planned = LibraryMemory.tab == "backlog" && item.plannedOn.isNotEmpty()
+                            GameTile(g, if (planned) item.copy(status="backlog") else item, { app.open(Screen.GamePage(item.gameId)) })
+                            if (planned) Caption(item.plannedOn.joinToString(", "), maxLines=2)
+                        }
                     }
                 }
             }

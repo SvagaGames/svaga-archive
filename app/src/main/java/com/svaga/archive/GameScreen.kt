@@ -175,6 +175,7 @@ fun GameScreen(vm: AppViewModel, id: Int, nav: Nav) {
                             })
                         }
                         if (showPlans || entry.plannedOn.isNotEmpty()) {
+                            Caption(stringResource(R.string.status_backlog))
                             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 (game.platforms + entry.completedOn + entry.plannedOn).distinct().filter { it.isNotBlank() && it.length <= 80 }.forEach { p ->
                                     val next = if (p in entry.plannedOn) entry.plannedOn - p else entry.plannedOn + p
