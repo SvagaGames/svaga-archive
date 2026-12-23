@@ -146,12 +146,12 @@ fun ReportScreen(vm: AppViewModel, nav: Nav, id: String) {
             }
         }
     }
-    pending?.let { a -> ReportActionDialog(a, { values -> pending = null; run(a, values) }, { pending = null }) }
+    pending?.let { a -> ReportActionDialog(vm, a, { values -> pending = null; run(a, values) }, { pending = null }) }
 }
 
 /** Asks what a button needs: a confirmation, text fields or one option from a list. */
 @Composable
-private fun ReportActionDialog(a: ReportAction, onDone: (Map<String, String>) -> Unit, onDismiss: () -> Unit) {
+private fun ReportActionDialog(vm: AppViewModel, a: ReportAction, onDone: (Map<String, String>) -> Unit, onDismiss: () -> Unit) {
     val values = remember(a) { mutableStateMapOf<String, String>().apply { a.fields.forEach { put(it.name, it.value) } } }
     if (a.options.isNotEmpty()) {
         AlertDialog(
@@ -178,6 +178,9 @@ private fun ReportActionDialog(a: ReportAction, onDone: (Map<String, String>) ->
                 a.confirm?.let { Body(it, color = Muted, size = 14.sp) }
                 a.fields.forEach { f ->
                     Spacer(Modifier.height(8.dp))
+                    if (a.path == "/v1/admin/story-orders" && f.name == "games") {
+                        StoryOrderPicker(values[f.name].orEmpty(), { values[f.name] = it }, { vm.api.search(it) }, { vm.api.gamesByIds(it) })
+                    }
                     SvField(values[f.name].orEmpty(), { values[f.name] = it }, f.label, singleLine = !f.multiline, minLines = if (f.multiline) 6 else 1)
                 }
             }
@@ -185,4 +188,62 @@ private fun ReportActionDialog(a: ReportAction, onDone: (Map<String, String>) ->
         confirmButton = { TextButton({ onDone(values.toMap()) }) { Text(stringResource(R.string.reports_go), color = Cyan) } },
         dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel), color = Muted) } },
     )
+}
+
+@Composable
+private fun StoryOrderPicker(value: String, change: (String) -> Unit, search: suspend (String) -> List<Game>,
+    resolve: suspend (List<Int>) -> List<Game>) {
+    var query by remember { mutableStateOf("") }
+    var submitted by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<Game>>(emptyList()) }
+    var names by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
+    val lines = value.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    val ids = lines.mapNotNull { if (it.startsWith("#")) it.drop(1).toIntOrNull()?.takeIf { n -> n > 0 } else null }
+    val legacy = ids.size != lines.size
+    val busy = false
+    LaunchedEffect(submitted) {
+        results = emptyList(); error = false
+        if (submitted.length >= 2) {
+            loading = true
+            try { results = search(submitted) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { error = true }
+            finally { loading = false }
+        }
+    }
+    LaunchedEffect(ids) {
+        try { names = names + ids.distinct().chunked(50).flatMap { resolve(it) }.associate { it.id to it.name } }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { }
+    }
+    fun move(i: Int, delta: Int) {
+        val next = lines.toMutableList()
+        val j = i + delta
+        if (j in next.indices) { val x = next[i]; next[i] = next[j]; next[j] = x; change(next.joinToString("\n")) }
+    }
+    Body("Добавьте минимум две карточки (до 80).", color = Muted, size = 14.sp)
+    if (legacy) {
+        Body("Старый формат: измените текст вручную или очистите список.", color = Amber, size = 14.sp)
+        return
+    }
+    SvField(query, { query = it }, "Название игры", singleLine = true)
+    TextButton({ submitted = query.trim() }, enabled = !busy && !loading && query.trim().length >= 2) { Text("Поиск", color = Cyan) }
+    if (loading) Body("Поиск…", color = Muted)
+    if (error) Body("Не удалось загрузить результаты", color = Red)
+    results.take(50).forEach { g ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Body("${g.name} · #${g.id}", Modifier.weight(1f), size = 14.sp)
+            TextButton({ names = names + (g.id to g.name); change((lines + "#${g.id}").joinToString("\n")) }, enabled = !busy && g.id !in ids && lines.size < 80) { Text("Добавить", color = Cyan) }
+        }
+    }
+    lines.forEachIndexed { i, line ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Body("${i + 1}. ${names[ids[i]] ?: line}", Modifier.weight(1f), size = 14.sp)
+            TextButton({ move(i, -1) }, enabled = !busy && i > 0) { Text("↑", color = Cyan) }
+            TextButton({ move(i, 1) }, enabled = !busy && i < lines.lastIndex) { Text("↓", color = Cyan) }
+            TextButton({ change(lines.filterIndexed { j, _ -> i != j }.joinToString("\n")) }, enabled = !busy) { Text("×", color = Red) }
+        }
+    }
 }

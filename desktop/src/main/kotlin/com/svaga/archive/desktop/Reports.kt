@@ -103,13 +103,13 @@ fun ReportsTab(app: AppState) {
             }
         }
     }
-    ask?.let { a -> ReportDialog(a, busy, { v -> run(a, v) }, { ask = null }) }
+    ask?.let { a -> ReportDialog(app, a, busy, { v -> run(a, v) }, { ask = null }) }
     }
 }
 
 /** What a report button needs: a confirmation, text fields or one option from a list. */
 @Composable
-private fun ReportDialog(a: ReportAction, busy: Boolean, onDone: (Map<String, String>) -> Unit, onClose: () -> Unit) {
+private fun ReportDialog(app: AppState, a: ReportAction, busy: Boolean, onDone: (Map<String, String>) -> Unit, onClose: () -> Unit) {
     val values = remember(a) { mutableStateMapOf<String, String>().apply { a.fields.forEach { put(it.name, it.value) } } }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
         Column(
@@ -120,6 +120,9 @@ private fun ReportDialog(a: ReportAction, busy: Boolean, onDone: (Map<String, St
             a.confirm?.let { Spacer(Modifier.height(8.dp)); Body(it, color = Muted) }
             a.fields.forEach { f ->
                 Spacer(Modifier.height(10.dp))
+                if (a.path == "/v1/admin/story-orders" && f.name == "games") {
+                    StoryOrderPicker(values[f.name].orEmpty(), { values[f.name] = it }, { app.api.search(it, null, 0).items }, { app.api.gamesByIds(it) }, busy)
+                }
                 Field(values[f.name].orEmpty(), { values[f.name] = it }, f.label, singleLine = !f.multiline, minLines = if (f.multiline) 8 else 1)
             }
             Spacer(Modifier.height(12.dp))
@@ -135,6 +138,64 @@ private fun ReportDialog(a: ReportAction, busy: Boolean, onDone: (Map<String, St
                     SvButton(L.t("rep_cancel"), onClose, kind = BtnKind.Secondary)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun StoryOrderPicker(value: String, change: (String) -> Unit, search: suspend (String) -> List<Game>,
+    resolve: suspend (List<Int>) -> List<Game>, busy: Boolean) {
+    var query by remember { mutableStateOf("") }
+    var submitted by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<Game>>(emptyList()) }
+    var names by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
+    val lines = value.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    val ids = lines.mapNotNull { if (it.startsWith("#")) it.drop(1).toIntOrNull()?.takeIf { n -> n > 0 } else null }
+    val legacy = ids.size != lines.size
+    
+    LaunchedEffect(submitted) {
+        results = emptyList(); error = false
+        if (submitted.length >= 2) {
+            loading = true
+            try { results = search(submitted) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { error = true }
+            finally { loading = false }
+        }
+    }
+    LaunchedEffect(ids) {
+        try { names = names + ids.distinct().chunked(50).flatMap { resolve(it) }.associate { it.id to it.name } }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { }
+    }
+    fun move(i: Int, delta: Int) {
+        val next = lines.toMutableList()
+        val j = i + delta
+        if (j in next.indices) { val x = next[i]; next[i] = next[j]; next[j] = x; change(next.joinToString("\n")) }
+    }
+    Body("Добавьте минимум две карточки (до 80).", color = Muted)
+    if (legacy) {
+        Body("Старый формат: измените текст вручную или очистите список.", color = Gold)
+        return
+    }
+    Field(query, { query = it }, "Название игры")
+    SvButton("Поиск", { submitted = query.trim() }, enabled = !busy && !loading && query.trim().length >= 2)
+    if (loading) Caption("Поиск…")
+    if (error) Caption("Не удалось загрузить результаты")
+    results.take(50).forEach { g ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Body("${g.name} · #${g.id}", Modifier.weight(1f), size = 14.sp)
+            SvButton("Добавить", { names = names + (g.id to g.name); change((lines + "#${g.id}").joinToString("\n")) }, enabled = !busy && g.id !in ids && lines.size < 80, kind = BtnKind.Secondary)
+        }
+    }
+    lines.forEachIndexed { i, line ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Body("${i + 1}. ${names[ids[i]] ?: line}", Modifier.weight(1f), size = 14.sp)
+            SvButton("↑", { move(i, -1) }, enabled = !busy && i > 0, kind = BtnKind.Secondary)
+            SvButton("↓", { move(i, 1) }, enabled = !busy && i < lines.lastIndex, kind = BtnKind.Secondary)
+            SvButton("×", { change(lines.filterIndexed { j, _ -> i != j }.joinToString("\n")) }, enabled = !busy, kind = BtnKind.Secondary)
         }
     }
 }
