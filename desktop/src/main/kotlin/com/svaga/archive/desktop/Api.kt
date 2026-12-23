@@ -1215,7 +1215,7 @@ class Api : LibraryApi {
     }
     suspend fun keepUserGame(id: Int) = io { call("POST", "/v1/admin/user-games/$id/keep"); Unit }
     suspend fun previewUserGameMerge(id: Int, into: Int): Pair<Boolean, String> = io {
-        val o = call("POST", "/v1/admin/user-games/$id/merge", JSONObject().put("intoId", into).put("preview", true))
+        val o = call("POST", "/v1/admin/user-games/$id/merge-preview", JSONObject().put("intoId", into))
         o.optBoolean("allowed") to o.optString("message")
     }
 

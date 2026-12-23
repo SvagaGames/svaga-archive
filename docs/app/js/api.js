@@ -533,7 +533,7 @@ export const api = {
   pulse: () => call('GET', '/v1/admin/pulse'),
   userGamesQueue: () => call('GET', '/v1/admin/user-games').then((o) => o.items || []),
   keepUserGame: (id) => call('POST', `/v1/admin/user-games/${id}/keep`),
-  previewUserGameMerge: (id, into) => call('POST', `/v1/admin/user-games/${id}/merge`, { intoId: into, preview: true }),
+  previewUserGameMerge: (id, into) => call('POST', `/v1/admin/user-games/${id}/merge-preview`, { intoId: into }),
   mergeUserGame: (id, into) => call('POST', `/v1/admin/user-games/${id}/merge`, { intoId: into }),
   deleteGame: (id) => call('DELETE', `/v1/admin/games/${id}`),
   hiddenGames: () => call('GET', '/v1/admin/hidden-games').then((o) => o.items || []),
