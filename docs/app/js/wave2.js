@@ -1,5 +1,6 @@
 import { html, useState, useEffect } from './preact.js';
-import { api } from './api.js';
+import { api, session } from './api.js';
+import { ProfileExtras } from './profile-extras.js';
 import {
   a, t, ru, store, useStore, toast, remember, errorText, go, back, STATUSES, statusName, STATUS_COLOR, levelName,
   mskDate, daysLeft, ago, seasonLabel, rewardName, isCreator,
@@ -337,7 +338,11 @@ function Feed() {
 }
 
 export function User({ id }) {
+  return html`<${UserContent} key=${id+':'+session.revision()} id=${id} />`;
+}
+function UserContent({ id }) {
   const s = useStore();
+  const [section,setSection]=useState('library');
   const [n, setN] = useState(0);
   const [p, err, retry] = useLoad(() => api.publicProfile(id), [id, n]);
   const [tab, setTab] = useState('all');
@@ -356,7 +361,8 @@ export function User({ id }) {
       ${p.person.id !== s.profile?.id && html`<div class="row gap wrap">${p.person.relation === 'friends' && html`<a class="btn small" href=${`#/messages/${p.person.id}`}>✉ ${t('write')}</a>`}
         <${RelationButtons} p=${p.person} changed=${() => setN(n + 1)} /></div>`}
     </div>
-    ${!lib ? html`<${Empty} text=${t('lib_closed')} />` : html`
+    <div class="chips">${[['library',ru()?'Библиотека':'Library'],['lists',ru()?'Списки':'Lists'],['comments',ru()?'Комментарии':'Comments'],...(p.person.id!==s.profile?.id?[['compat',ru()?'Совместимость':'Compatibility']]:[])].map(([key,label])=>html`<${Chip} label=${label} on=${section===key} onClick=${()=>setSection(key)} />`)}</div>
+    ${section!=='library'?html`<${ProfileExtras} key=${id+':'+section+':'+session.revision()} id=${id} mode=${section} />`:!lib ? html`<${Empty} text=${t('lib_closed')} />` : html`
       <div class="chips">${['all', ...STATUSES].map((st) => html`<${Chip} label=${`${st === 'all' ? t('all') : statusName(st)} ${st === 'all' ? lib.filter((x) => x.status).length : lib.filter((x) => x.status === st).length}`}
         on=${tab === st} color=${STATUS_COLOR[st]} onClick=${() => setTab(st)} />`)}</div>
       ${shown.length ? html`<div class="grid">${shown.map((x) => html`<${GameTile} key=${x.gameId} g=${s.games.get(x.gameId) || blank(x.gameId)} lib=${x} />`)}</div>` : html`<${Empty} text=${t('nothing')} />`}`}

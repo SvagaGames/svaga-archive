@@ -1,4 +1,5 @@
 import java.util.Properties
+import org.gradle.api.tasks.testing.Test
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -30,8 +31,8 @@ android {
         applicationId = "com.svaga.archive"
         minSdk = 26
         targetSdk = 36
-        versionCode = 67
-        versionName = "1.0.5"
+        versionCode = 68
+        versionName = "1.0.6"
     }
 
     // One code base, two builds: the GitHub APK updates itself, the RuStore build updates through RuStore.
@@ -79,6 +80,11 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+}
+
+// Use Maven Central's canonical endpoint for Robolectric's runtime SDK downloads.
+tasks.withType<Test>().configureEach {
+    systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
 }
 
 kotlin {

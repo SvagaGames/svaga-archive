@@ -89,6 +89,7 @@ class CatalogJsonTest {
             favorite = true,
             updatedAt = "2026-12-12T10:00:00Z",
             completedOn = listOf("PlayStation 2", "PC"),
+            plannedOn = listOf("PlayStation 3", "PC"),
         )
         val restored = parseLibraryItem(libraryItemToJson(original))
         assertEquals(original, restored)
@@ -99,5 +100,6 @@ class CatalogJsonTest {
             .put("completedOn", "PlayStation 2\nPC"))
         assertEquals(listOf("PlayStation 2", "PC"), legacy.completedOn)
         assertFalse(legacy.favorite)
+        assertTrue(legacy.plannedOn.isEmpty())
     }
 }

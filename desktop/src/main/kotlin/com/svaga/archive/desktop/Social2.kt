@@ -100,7 +100,7 @@ private fun Thread(app: AppState, userId: String, onSent: () -> Unit) {
     var t by remember { mutableStateOf<ChatThread?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(reload) {
-        try { t = app.api.thread(userId); error = null; app.api.readThread(userId) } catch (e: Exception) { if (t == null) error = errorText(e) }
+        try { t = app.api.thread(userId); error = null; app.api.readThread(userId) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = errorText(e) }
     }
     // new messages arrive while the thread is open
     LaunchedEffect(Unit) { while (true) { delay(15_000); reload++ } }
@@ -123,6 +123,17 @@ private fun Thread(app: AppState, userId: String, onSent: () -> Unit) {
                     Spacer(Modifier.width(10.dp))
                     Title(th.name, size = 20.sp)
                 }
+                th.blockedByMe?.let { blocked ->
+                    key(blocked) {
+                        ModerationAction(app,
+                            if (blocked) moderationText("Разблокировать", "Unblock") else moderationText("Заблокировать", "Block"),
+                            if (blocked) moderationText("Разрешить общение при наличии дружбы?", "Allow messages if you are friends?")
+                            else moderationText("Запретить личные сообщения в обе стороны?", "Block private messages in both directions?"),
+                            action = { app.api.setBlocked(userId, !blocked) },
+                            changed = { t = th.copy(blockedByMe = !blocked, canWrite = false); reload++; onSent() })
+                    }
+                }
+                error?.let { Caption(it, color = Red) }
                 Spacer(Modifier.height(10.dp))
                 // the server sends the newest first
                 val msgs = th.items.sortedBy { it.id }
@@ -145,12 +156,17 @@ private fun Thread(app: AppState, userId: String, onSent: () -> Unit) {
                                 }
                                 if (m.body.isNotBlank()) Body(m.body, size = 14.sp)
                                 Caption(ago(m.createdAt) + if (m.mine && m.read) " · " + L.a("chat_read") else "", maxLines = 1)
+                                if (m.mine) ModerationAction(app, moderationText("Скрыть у обоих", "Hide for both"),
+                                    moderationText("Скрыть своё сообщение у обоих участников? Отменить в интерфейсе нельзя.",
+                                        "Hide your message for both participants? This cannot be undone in the app."),
+                                    action = { app.api.hideMessage(m.id) }, changed = { reload++; onSent() })
+                                else ReportAction(app) { app.api.reportMessage(m.id) }
                             }
                         }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                if (!th.canWrite) Caption(L.a("chat_cant_write"))
+                if (!th.canWrite || th.blockedByMe == true) Caption(L.a("chat_cant_write"))
                 else Row(verticalAlignment = Alignment.CenterVertically) {
                     val send = {
                         if (text.isNotBlank() && !busy) {
@@ -313,6 +329,9 @@ private fun NewsComments(app: AppState, id: Long) {
                 Column(Modifier.weight(1f)) {
                     Row { Body(c.name, weight = FontWeight.Bold, size = 13.sp); Spacer(Modifier.width(6.dp)); Caption(ago(c.createdAt)) }
                     Body(c.body, size = 14.sp)
+                }
+                if (app.profile?.id != null && c.userId != app.profile?.id) {
+                    key(c.id) { ReportAction(app) { app.api.reportComment(c.id, true) } }
                 }
                 if (c.userId == app.profile?.id || app.isStaff) Caption(L.a("chat_delete"), Modifier.clickable {
                     scope.launch { try { app.api.deleteNewsComment(c.id); reload++ } catch (e: Exception) { app.toast = errorText(e) } }

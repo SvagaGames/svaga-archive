@@ -8,7 +8,7 @@ plugins {
 
 group = "com.svaga.archive"
 // the same version as the Android app (versionName)
-val appVersion = "1.0.5"
+val appVersion = "1.0.6"
 version = appVersion
 
 kotlin { jvmToolchain(17) }

@@ -26,6 +26,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -53,6 +54,10 @@ fun GameScreen(app: AppState, id: Int) {
         similar = app.api.similar(id).also { app.remember(it) }
     }
     val scroll = rememberScrollState()
+    var editor by remember(id) { mutableStateOf<ReportAction?>(null) }
+    var editorBusy by remember(id) { mutableStateOf(false) }
+    val editorScope = rememberCoroutineScope()
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             SvButton(L.t("back"), { app.back() }, kind = BtnKind.Secondary, icon = Icons.AutoMirrored.Filled.ArrowBack)
@@ -78,6 +83,8 @@ fun GameScreen(app: AppState, id: Int) {
                     }
                     Spacer(Modifier.height(16.dp))
                     LibraryControls(app, id)
+                    Spacer(Modifier.height(8.dp))
+                    ReleaseFollowButton(app,id)
                 }
             }
             val text = summaryRu ?: g.summary
@@ -109,8 +116,29 @@ fun GameScreen(app: AppState, id: Int) {
                 }
             }
             GameComments(app, id)
+            if (app.isCreator && g.id >= 900000000) {
+                SvButton(if (L.ru) "Редактировать карточку" else "Edit catalog card", {
+                    editorBusy = true
+                    editorScope.launch {
+                        try { editor = app.api.cardEditor(id) }
+                        catch (e: CancellationException) { throw e }
+                        catch (e: Exception) { app.toast = errorText(e) }
+                        finally { editorBusy = false }
+                    }
+                }, kind = BtnKind.Secondary, enabled = !editorBusy)
+            }
             DeleteGameButton(app, id)
         }
+    }
+    editor?.let { action -> ReportDialog(app, action, editorBusy, { values ->
+        editorBusy = true
+        editorScope.launch {
+            try { app.api.runReportAction(action, values); editor = null; summaryRu = null; reload++ }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { app.toast = errorText(e) }
+            finally { editorBusy = false }
+        }
+    }, { editor = null }) }
     }
 }
 
@@ -133,6 +161,7 @@ private fun LibraryControls(app: AppState, id: Int) {
     val scope = rememberCoroutineScope()
     val item = app.library[id]
     var busy by remember { mutableStateOf(false) }
+    var showPlans by remember(id) { mutableStateOf(false) }
     fun send(f: JSONObject) {
         busy = true
         scope.launch { app.update(id, f); busy = false }
@@ -145,6 +174,53 @@ private fun LibraryControls(app: AppState, id: Int) {
         }
     }
     Spacer(Modifier.height(16.dp))
+    if (item?.status == "completed") {
+        Caption(if(L.ru) "Платформы прохождения" else "Completed on")
+        val options = (app.games[id]?.platforms.orEmpty() + item.completedOn).distinct().filter { it.isNotBlank() && it.length <= 80 }
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            options.forEach { p ->
+                Chip(p,p in item.completedOn,{
+                    if(!busy) {
+                        val next=if(p in item.completedOn)item.completedOn-p else item.completedOn+p
+                        if(next.size<=12)send(JSONObject().put("completedOn",org.json.JSONArray(next)))
+                    }
+                })
+            }
+        }
+        if(item.completedOn.isNotEmpty()) SvButton(if(L.ru)"Очистить платформы" else "Clear platforms",{
+            if(!busy)send(JSONObject().put("completedOn",org.json.JSONArray()))
+        },kind=BtnKind.Secondary,enabled=!busy)
+        if(item.completedOn.isNotEmpty()) {
+            Caption(if(L.ru) "Будете проходить игру снова или на других платформах?" else "Play again or on another platform?")
+            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                Chip(if(L.ru)"Да" else "Yes",showPlans||item.plannedOn.isNotEmpty(),{ showPlans=true })
+                Chip(if(L.ru)"Нет" else "No",!showPlans&&item.plannedOn.isEmpty(),{
+                    if(!busy){showPlans=false;if(item.plannedOn.isNotEmpty())send(JSONObject().put("plannedOn",org.json.JSONArray()))}
+                })
+            }
+            if(showPlans||item.plannedOn.isNotEmpty()) {
+                Caption(if(L.ru) "Буду играть на" else "Plan to play on")
+                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    (options+item.plannedOn).distinct().forEach { p ->
+                        Chip(p+(if(p in item.completedOn) (if(L.ru)" · повторно" else " · replay") else ""),p in item.plannedOn,{
+                            val next=if(p in item.plannedOn)item.plannedOn-p else item.plannedOn+p
+                            if(!busy&&next.size<=12)send(JSONObject().put("plannedOn",org.json.JSONArray(next)))
+                        })
+                    }
+                }
+                item.plannedOn.forEach { p ->
+                    val done=(item.completedOn+p).distinct()
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text(p,Modifier.weight(1f))
+                        SvButton(if(L.ru)"Пройдено" else "Completed",{
+                            if(!busy&&done.size<=12)send(JSONObject().put("completedOn",org.json.JSONArray(done)).put("plannedOn",org.json.JSONArray(item.plannedOn-p)))
+                        },kind=BtnKind.Secondary,enabled=!busy&&done.size<=12)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
     Caption(L.t("my_rating"))
     Spacer(Modifier.height(6.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {

@@ -22,6 +22,21 @@ class LibrarySyncRepositoryTest {
         val playtimeUpdates = mutableListOf<Pair<Int, Double>>()
         var updateFailure: ((Int) -> Exception?)? = null
         var playtimeFailure: Exception? = null
+        var conditional = false
+        val revisions = mutableListOf<String?>()
+        private var nextRevision = 0
+        override suspend fun libraryState() = LibraryEnvelope(serverLibrary, conditional)
+        override suspend fun updateLibraryConditional(gameId: Int, fields: JSONObject, revision: String?): LibraryItem {
+            revisions += revision
+            val current = serverLibrary.firstOrNull { it.gameId == gameId }
+            if (conditional && revision != null && revision != (current?.revision ?: "missing"))
+                throw ApiException("library_conflict", 409)
+            if (!conditional) return updateLibrary(gameId, fields)
+            val changed = (current ?: LibraryItem(gameId, null, null, null, false, "")).withEdit(fields)
+                .copy(revision = (++nextRevision).toString(16).padStart(32, '0'))
+            serverLibrary = serverLibrary.filterNot { it.gameId == gameId } + changed
+            return changed
+        }
 
         override suspend fun library(): List<LibraryItem> = serverLibrary
 
@@ -118,5 +133,74 @@ class LibrarySyncRepositoryTest {
         assertEquals(0, result.pendingCount)
         assertTrue(result.sentAny)
         assertEquals("playing", result.library.getValue(8).status)
+    }
+
+    @Test
+    fun protectedEditSurvivesRestartAndCanKeepServerVersion() = runBlocking {
+        val store = store()
+        val api = FakeLibraryApi()
+        api.conditional = true
+        val a = "a".repeat(32)
+        val b = "b".repeat(32)
+        api.serverLibrary = listOf(LibraryItem(5, "playing", 3, null, false, "", revision = a))
+        val initial = LibrarySyncRepository(api, store).loadLibrary()
+        store.enqueue(5, JSONObject().put("rating", 9), 100L)
+        api.serverLibrary = listOf(api.serverLibrary.single().copy(rating = 8, revision = b))
+        val restarted = OfflineStore(RuntimeEnvironment.getApplication())
+        val repo = LibrarySyncRepository(api, restarted)
+        val result = repo.flushPending(initial, false)
+        val conflict = requireNotNull(result.conflict)
+        assertEquals(a, restarted.pending().single().baseRevision)
+        assertEquals(8, conflict.server?.rating)
+        assertEquals(9, result.library.getValue(5).rating)
+        assertEquals(8, repo.resolveConflict(conflict, false)?.get(5)?.rating)
+        assertTrue(restarted.pending().isEmpty())
+        assertEquals(listOf(a), api.revisions)
+    }
+
+    @Test
+    fun protectedEditWaitsWhenOldServerDoesNotAdvertiseCapability() = runBlocking {
+        val store = store()
+        val api = FakeLibraryApi()
+        api.conditional = true
+        val a = "a".repeat(32)
+        api.serverLibrary = listOf(LibraryItem(5, "playing", 3, null, false, "", revision = a))
+        val repo = LibrarySyncRepository(api, store)
+        val initial = repo.loadLibrary()
+        store.enqueue(5, JSONObject().put("rating", 9), 100L)
+        api.conditional = false
+        val blocked = repo.flushPending(initial, false)
+        assertEquals("conditional_writes_unavailable", blocked.blockedByError?.code)
+        assertTrue(api.revisions.isEmpty())
+        assertEquals(a, store.pending().single().baseRevision)
+        api.conditional = true
+        assertEquals(0, repo.flushPending(initial, false).pendingCount)
+        assertEquals(9, api.serverLibrary.single().rating)
+    }
+
+    @Test
+    fun applyingLocalChangeUsesReviewedRevisionAndConflictsAgainIfServerChanged() = runBlocking {
+        val store = store()
+        val api = FakeLibraryApi()
+        api.conditional = true
+        val a = "a".repeat(32)
+        val b = "b".repeat(32)
+        val c = "c".repeat(32)
+        api.serverLibrary = listOf(LibraryItem(5, "playing", 3, null, false, "", revision = a))
+        val repo = LibrarySyncRepository(api, store)
+        val initial = repo.loadLibrary()
+        store.enqueue(5, JSONObject().put("rating", 9), 100L)
+        api.serverLibrary = listOf(api.serverLibrary.single().copy(rating = 8, revision = b))
+        val first = requireNotNull(repo.flushPending(initial, false).conflict)
+        api.serverLibrary = listOf(api.serverLibrary.single().copy(rating = 6, revision = c))
+        val resolved = requireNotNull(repo.resolveConflict(first, true))
+        val second = requireNotNull(repo.flushPending(resolved, false).conflict)
+        assertEquals(b, second.edit.baseRevision)
+        assertEquals(6, second.server?.rating)
+        assertEquals(listOf(a, b), api.revisions)
+        val retry = requireNotNull(repo.resolveConflict(second, true))
+        assertEquals(0, repo.flushPending(retry, false).pendingCount)
+        assertEquals(9, api.serverLibrary.single().rating)
+        assertEquals(listOf(a, b, c), api.revisions)
     }
 }

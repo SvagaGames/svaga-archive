@@ -1,5 +1,6 @@
 import { html, useState, useEffect, useRef } from './preact.js';
-import { api, BASE } from './api.js';
+import { api, BASE, session } from './api.js';
+import { ModerationAction, ReportAction } from './moderation.js';
 import { a, t, ru, store, update, useStore, toast, remember, errorText, go, back, sync, ago, mskDate, isCreator, isStaff } from './core.js';
 import { Spinner, ErrorBox, Empty, Chip, Cover, Avatar, Progress } from './ui.js';
 import { useLoad } from './wave2.js';
@@ -41,15 +42,21 @@ function Thread({ uid }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const end = useRef(null);
+  const requestNo = useRef(0);
+  const identity = session.revision();
   const load = async () => {
+    const request = ++requestNo.current;
+    const active = () => request === requestNo.current && identity !== null && identity === session.revision();
     try {
       const o = await api.thread(uid);
+      if (!active()) return;
       await fillGames((o.items || []).map((m) => m.gameId));
+      if (!active()) return;
       setTh(o); setErr(null);
       api.readThread(uid);
-    } catch (e) { if (!th) setErr(errorText(e)); }
+    } catch (e) { if (active()) setErr(errorText(e)); }
   };
-  useEffect(() => { load(); const iv = setInterval(load, 15000); return () => clearInterval(iv); }, [uid]);
+  useEffect(() => { setTh(null); load(); const iv = setInterval(load, 15000); return () => { clearInterval(iv); requestNo.current++; }; }, [uid, identity]);
   const n = th?.items?.length || 0;
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [n]);
   const send = async (e) => {
@@ -64,19 +71,28 @@ function Thread({ uid }) {
   return html`<div class="chat-thread">
     <div class="row gap chat-head"><button class="btn sec small show-narrow pgback" onClick=${() => go('#/messages')}>←</button>
       <a class="row gap" href=${`#/user/${u.id}`}><${Avatar} id=${u.id} v=${u.avatarVersion} name=${u.name} size=${36} /><b>${u.name}</b></a></div>
+    ${err && html`<p role="alert" class="small">${err} <button class="link" onClick=${load}>${ru() ? 'Обновить' : 'Refresh'}</button></p>`}
+    ${typeof th.blockedByMe === 'boolean' && html`<${ModerationAction} key=${'block:' + th.blockedByMe}
+      label=${th.blockedByMe ? (ru() ? 'Разблокировать' : 'Unblock') : (ru() ? 'Заблокировать' : 'Block')}
+      question=${th.blockedByMe ? (ru() ? 'Разрешить общение при наличии дружбы?' : 'Allow messages if you are friends?') : (ru() ? 'Запретить личные сообщения в обе стороны?' : 'Block private messages in both directions?')}
+      action=${async () => { const on = !th.blockedByMe; await api.setBlocked(uid, on); if (identity !== session.revision()) return; requestNo.current++; setTh(old => old && ({ ...old, blockedByMe: on, canWrite: false })); }}
+      changed=${load} />`}
     <div class="msgs">
       ${!msgs.length && html`<p class="muted small">${a('chat_first')}</p>`}
       ${msgs.map((m) => {
         const g = m.gameId && store.games.get(m.gameId);
-        return html`<div class=${`msg${m.mine ? ' mine' : ''}`}>
+        return html`<div key=${m.id} class=${`msg${m.mine ? ' mine' : ''}`}>
           ${m.gameId && html`<a class="row gap" href=${`#/game/${m.gameId}`}><${Cover} src=${g?.cover} name=${g?.name || '?'} cls="mini" /><b>${g?.name || `#${m.gameId}`}</b></a>`}
           ${m.body && html`<p class="pre">${m.body}</p>`}
-          <span class="muted small">${ago(m.createdAt)}${m.mine && m.read ? ` · ${a('chat_read')}` : ''}</span></div>`;
+          <span class="muted small">${ago(m.createdAt)}${m.mine && m.read ? ` · ${a('chat_read')}` : ''}</span>
+          ${m.mine ? html`<${ModerationAction} label=${ru() ? 'Скрыть у обоих' : 'Hide for both'}
+            question=${ru() ? 'Скрыть своё сообщение у обоих участников? Отменить это в интерфейсе нельзя.' : 'Hide your message for both participants? This cannot be undone in the app.'}
+            action=${() => api.hideMessage(m.id)} changed=${load} />` : html`<${ReportAction} action=${() => api.reportMessage(m.id)} />`}</div>`;
       })}
       <div ref=${end}></div>
     </div>
-    ${th.canWrite === false ? html`<p class="muted small">${a('chat_cant_write')}</p>` : html`<form class="row gap send" onSubmit=${send}>
-      <input class="grow" placeholder=${a('chat_hint')} maxlength="2000" value=${text} onInput=${(e) => setText(e.target.value)} />
+    ${th.canWrite !== true || th.blockedByMe === true ? html`<p class="muted small">${a('chat_cant_write')}</p>` : html`<form class="row gap send" onSubmit=${send}>
+      <input class="grow" placeholder=${a('chat_hint')} maxlength="1000" value=${text} onInput=${(e) => setText(e.target.value)} />
       <button class="btn" disabled=${busy || !text.trim()}>${a('chat_send')}</button></form>`}
   </div>`;
 }
@@ -188,11 +204,19 @@ function NewsCard({ n, changed, openParts }) {
 
 function NewsComments({ id, me }) {
   const [n, setN] = useState(0);
-  const [list] = useLoad(() => api.newsComments(id), [id, n]);
+  const [list,err,retry,setList] = useLoad(() => api.newsComments(id), [id, n]);
+  const [busyLike,setBusyLike]=useState(null);
+  const toggleLike=async(c)=>{
+    if(busyLike!==null)return;
+    setBusyLike(c.id);
+    try{const result=await api.likeNewsComment(c.id,!c.liked);setList(list.map(x=>x.id===c.id?{...x,...result}:x));}
+    catch(e){toast(errorText(e));}finally{setBusyLike(null);}
+  };
   const [text, setText] = useState('');
   return html`<div class="col">
-    ${list && (list.length ? list.map((c) => html`<div class="row gap top"><${Avatar} id=${c.userId} v=${c.avatarVersion} name=${c.name} size=${30} />
-      <div class="grow"><b>${c.name}</b> <span class="muted small">${ago(c.createdAt)}</span><p class="pre">${c.body}</p></div>
+    ${list && (list.length ? list.map((c) => html`<div key=${c.id} class="row gap top"><${Avatar} id=${c.userId} v=${c.avatarVersion} name=${c.name} size=${30} />
+      <div class="grow"><b>${c.name}</b> <span class="muted small">${ago(c.createdAt)}</span><p class="pre">${c.body}</p><button class="link small" disabled=${!me||busyLike!==null} aria-pressed=${!!c.liked} onClick=${()=>toggleLike(c)}>${c.liked?'♥':'♡'} ${c.likes??0}</button></div>
+      ${me && c.userId !== me && html`<${ReportAction} key=${c.id} action=${() => api.reportComment(c.id, true)} />`}
       ${(c.userId === me || isStaff()) && html`<button class="link red small" onClick=${async () => { try { await api.deleteNewsComment(c.id); setN(n + 1); } catch (e) { toast(errorText(e)); } }}>${t('delete')}</button>`}</div>`)
       : html`<p class="muted small">${a('news_no_comments_hint')}</p>`)}
     <div class="row gap"><input class="grow" placeholder=${a('news_comment_hint')} maxlength="2000" value=${text} onInput=${(e) => setText(e.target.value)} />
@@ -372,11 +396,83 @@ export function Creator() {
 
 // ---------- the Creator's reports: the server sends one format, drawn here and in the apps the same way ----------
 const TONE = { red: 'red', amber: 'amber', green: 'green' };
+function CatalogPlatformPicker({value,onChange,busy}) {
+  const [all,setAll]=useState([]);
+  const [query,setQuery]=useState('');
+  const [attempt,setAttempt]=useState(0);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState('');
+  const ids=[...new Set(String(value||'').split('\n').map(s=>Number(s.trim())).filter(n=>Number.isInteger(n)&&n>0))];
+  useEffect(()=>{
+    let live=true;setLoading(true);setError('');
+    api.platforms().then(items=>{if(live)setAll(items);}).catch(e=>{if(live)setError(errorText(e));}).finally(()=>{if(live)setLoading(false);});
+    return ()=>{live=false;};
+  },[attempt]);
+  const change=next=>onChange(next.join('\n'));
+  const q=query.trim().toLowerCase();
+  return html`<div class="col gap">
+    <p class="muted small">${ru()?'Платформы выхода':'Release platforms'} · ${ids.length}/12</p>
+    ${ids.map(id=>html`<div class="row gap" key=${id}><span class="grow">${all.find(p=>p.id===id)?.name||'#'+id}</span><button class="btn sec small" disabled=${busy||ids.length<=1} onClick=${()=>change(ids.filter(x=>x!==id))}>×</button></div>`)}
+    <input class="wide" placeholder=${ru()?'Поиск платформы':'Find platform'} value=${query} disabled=${busy} onInput=${e=>setQuery(e.target.value)} />
+    ${loading&&html`<${Spinner}/>`}${error&&html`<p class="red small">${error}</p><button class="btn sec small" disabled=${busy} onClick=${()=>setAttempt(v=>v+1)}>${t('refresh')}</button>`}
+    ${all.filter(p=>!ids.includes(p.id)&&(String(p.name||'').toLowerCase().includes(q)||String(p.short||'').toLowerCase().includes(q)||String(p.id)===q)).slice(0,12).map(p=>html`<div class="row gap" key=${p.id}><span class="grow">${p.name}</span><button class="btn sec small" disabled=${busy||ids.length>=12} onClick=${()=>change([...ids,p.id])}>+</button></div>`)}
+  </div>`;
+}
+
+function StoryPicker({ value, onChange, busy }) {
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState([]);
+  const [cards, setCards] = useState({});
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const serial = useRef(0);
+  const lines = String(value || '').split('\n').map(x => x.trim()).filter(Boolean);
+  const ids = lines.filter(x => /^#[1-9]\d*$/.test(x)).map(x => Number(x.slice(1)));
+  const legacy = lines.some(x => !/^#[1-9]\d*$/.test(x));
+  useEffect(() => {
+    let live = true;
+    if (ids.length) Promise.all(Array.from({length: Math.ceil(ids.length / 50)}, (_, i) => api.gamesByIds(ids.slice(i*50,i*50+50))))
+      .then(groups => { if (live) setCards(old => ({...old, ...Object.fromEntries(groups.flat().map(g => [g.id,g]))})); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [value]);
+  useEffect(() => () => { serial.current++; }, []);
+  const search = async () => {
+    if (q.trim().length < 2) return;
+    const n = ++serial.current;
+    setLoading(true); setError(''); setResults([]);
+    try {
+      const data = await api.search(q.trim(), null, 0);
+      if (serial.current === n) setResults(data.items || []);
+    } catch (e) { if (serial.current === n) setError(errorText(e)); }
+    finally { if (serial.current === n) setLoading(false); }
+  };
+  const change = xs => onChange(xs.join('\n'));
+  const move = (i,d) => { const xs = [...lines]; [xs[i],xs[i+d]] = [xs[i+d],xs[i]]; change(xs); };
+  return html`<div class="col gap">
+    <p class="muted small">Добавляйте карточки из каталога и задавайте порядок. Минимум две игры, максимум 80. Старые текстовые порядки сохранены.</p>
+    ${legacy ? html`<p class="amber small">Старый формат: для перехода на ID замените текст вручную или очистите список. Смешивать форматы нельзя.</p>` : html`
+      <div class="row gap"><input class="grow" placeholder="Название игры" value=${q} disabled=${busy} onInput=${e=>{serial.current++;setQ(e.target.value);setResults([]);setLoading(false);}} />
+      <button class="btn sec" disabled=${busy || loading || q.trim().length<2} onClick=${search}>Поиск</button></div>
+      ${loading && html`<${Spinner} />`}${error && html`<p class="red small">${error}</p>`}
+      ${results.map(g=>html`<div class="row gap" key=${g.id}><${Cover} src=${g.cover} name=${g.name} cls="mini"/><span class="grow">${g.name} · ${g.year || ''} #${g.id}</span>
+        <button class="btn sec small" disabled=${busy || ids.includes(g.id) || lines.length>=80} onClick=${()=>{setCards(old=>({...old,[g.id]:g}));change([...lines,'#'+g.id]);}}>Добавить</button></div>`)}
+      ${lines.map((line,i)=>html`<div class="row gap" key=${line}><span class="grow">${i+1}. ${cards[Number(line.slice(1))]?.name || line}</span>
+        <button class="btn sec small" disabled=${busy || i===0} onClick=${()=>move(i,-1)}>↑</button>
+        <button class="btn sec small" disabled=${busy || i===lines.length-1} onClick=${()=>move(i,1)}>↓</button>
+        <button class="btn sec small" disabled=${busy} onClick=${()=>change(lines.filter((_,j)=>j!==i))}>×</button></div>`)}
+    `}
+    <textarea rows="5" class="wide" disabled=${busy} value=${value} onInput=${e=>onChange(e.target.value)}></textarea>
+  </div>`;
+}
 function ReportsTab() {
   const [id, setId] = useState('server');
   const [n, setN] = useState(0);
   const [list] = useLoad(() => api.reports(), []);
-  const [r, err, retry] = useLoad(() => api.report(id), [id, n]);
+  const [query, setQuery] = useState('');
+  const [submitted, setSubmitted] = useState('');
+  const [offset, setOffset] = useState(0);
+  const [r, err, retry] = useLoad(() => api.report(id, submitted, offset), [id, n, submitted, offset]);
   const [ask, setAsk] = useState(null);
   const [busy, setBusy] = useState(false);
   const run = async (act, values = {}) => {
@@ -390,6 +486,9 @@ function ReportsTab() {
   const btns = (acts, cls = 'sec') => (acts || []).map((x) => html`<button class=${`btn ${cls} small`} disabled=${busy} onClick=${() => start(x)}>${x.label}</button>`);
   return html`<div class="chips">${(list || []).map((x) => html`<${Chip} label=${`${x.icon} ${x.title}`} on=${id === x.id} onClick=${() => setId(x.id)} />`)}
       <button class="btn sec small" onClick=${() => setN(n + 1)}>${t('refresh')}</button></div>
+    ${id === 'catalog-search' && html`<div class="card col gap"><div class="row gap"><input class="grow" maxlength="120" placeholder=${ru()?'Название или #ID':'Title or #ID'} value=${query} onInput=${e=>setQuery(e.target.value)} />
+      <button class="btn sec" disabled=${busy} onClick=${()=>{setSubmitted(query.trim());setOffset(0);setN(v=>v+1);}}>${ru()?'Поиск':'Search'}</button></div>
+      <div class="row gap"><button class="btn sec small" disabled=${busy||!r||offset===0} onClick=${()=>setOffset(v=>Math.max(0,v-40))}>←</button><span>${offset/40+1}</span><button class="btn sec small" disabled=${busy||r?.sections?.[0]?.rows?.length!==40} onClick=${()=>setOffset(v=>v+40)}>→</button></div></div>`}
     ${!r ? (err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`) : html`
       <div class="card col">${(r.summary || []).map((l) => html`<div class="row gap"><span class="grow muted">${l.label}</span><b class=${TONE[l.tone] || ''}>${l.value}</b></div>`)}</div>
       ${(r.actions || []).length > 0 && html`<div class="row gap wrap">${btns(r.actions, '')}</div>`}
@@ -403,7 +502,7 @@ function ReportsTab() {
       <div class="card col" style="max-width:560px;width:92vw;max-height:86vh;overflow:auto">
         <h3>${ask.act.label}</h3>${ask.act.confirm && html`<p>${ask.act.confirm}</p>`}
         ${(ask.act.fields || []).map((f) => html`<label class="small muted">${f.label}</label>${f.multiline
-          ? html`<textarea rows="10" class="wide" value=${ask.values[f.name]} onInput=${(e) => setAsk({ ...ask, values: { ...ask.values, [f.name]: e.target.value } })}></textarea>`
+          ? (f.name === 'platformIds' && ask.act.path.endsWith('/edit') ? html`<${CatalogPlatformPicker} value=${ask.values[f.name]} busy=${busy} onChange=${v=>setAsk(old=>({...old,values:{...old.values,[f.name]:v}}))} />` : ask.act.path === '/v1/admin/story-orders' && f.name === 'games' ? html`<${StoryPicker} value=${ask.values[f.name]} busy=${busy} onChange=${v=>setAsk(old=>({...old,values:{...old.values,[f.name]:v}}))} />` : html`<textarea rows="10" class="wide" value=${ask.values[f.name]} onInput=${(e) => setAsk({ ...ask, values: { ...ask.values, [f.name]: e.target.value } })}></textarea>`)
           : html`<input class="wide" value=${ask.values[f.name]} onInput=${(e) => setAsk({ ...ask, values: { ...ask.values, [f.name]: e.target.value } })} />`}`)}
         ${ask.act.options ? html`<div class="col gap">${ask.act.options.items.map((o) => html`<button class="btn sec" style="justify-content:flex-start;text-align:left" disabled=${busy} onClick=${() => run(ask.act, { [ask.act.options.name]: o.value })}>${o.label}</button>`)}
             <button class="btn sec small" onClick=${() => setAsk(null)}>${t('cancel')}</button></div>`
@@ -513,19 +612,36 @@ function ModTab() {
 
 function DupsTab() {
   const [n, setN] = useState(0);
+  const [preview,setPreview]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const check=async(from,into)=>{
+    setBusy(true);
+    try { const info=await api.previewUserGameMerge(from,into);setPreview({from,into,...info}); }
+    catch(e){toast(errorText(e));} finally{setBusy(false);}
+  };
+  const merge=async()=>{
+    setBusy(true);
+    try{await api.mergeUserGame(preview.from,preview.into);setPreview(null);setN(v=>v+1);}
+    catch(e){toast(errorText(e));}finally{setBusy(false);}
+  };
   const [list, err, retry] = useLoad(() => api.userGamesQueue(), [n]);
   const act = async (f) => { try { await f(); setN(n + 1); } catch (e) { toast(errorText(e)); } };
   if (!list) return err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`;
   if (!list.length) return html`<${Empty} text=${t('cr_dups_empty')} />`;
-  return list.map((x) => html`<div class="card col" style=${x.suspect ? 'border-color:var(--amber)' : ''}>
+  return html`<div class="col gap">${list.map((x) => html`<div class="card col" style=${x.suspect ? 'border-color:var(--amber)' : ''}>
     <div class="row gap"><${Cover} src=${x.game.cover} name=${x.game.name} cls="mini" />
       <span class="grow"><b>${x.game.name}</b><br /><span class="muted small">${[x.game.releaseDate?.slice(0, 4), (x.game.platforms || []).join(', '), x.addedBy && `+ ${x.addedBy}`].filter(Boolean).join(' · ')}</span>
         <br /><span class="muted small">${t('cr_in_libs', x.inLibraries)}</span></span></div>
     <div class="row gap"><button class="btn sec small" onClick=${() => act(() => api.keepUserGame(x.game.id))}>${t('cr_keep')}</button>
       <button class="btn danger small" onClick=${() => act(() => api.deleteGame(x.game.id))}>${t('delete')}</button></div>
     ${(x.duplicates || []).map((d) => html`<div class="lrow"><span class="grow small"><b>${d.name}${d.year ? ` (${d.year})` : ''}</b><br /><span class="muted">${[...(d.platforms || []), ...(d.why || [])].join(' · ')}</span></span>
-      <button class="btn small" style="background:var(--amber)" onClick=${() => act(() => api.mergeUserGame(x.game.id, d.id))}>${t('cr_merge')}</button></div>`)}
-  </div>`);
+      <button class="btn small" style="background:var(--amber)" disabled=${busy} onClick=${() => check(x.game.id,d.id)}>${t('cr_merge')}</button></div>`)}
+  </div>`)}
+  ${preview&&html`<div class="lightbox"><div class="card col" style="max-width:560px;width:92vw;max-height:86vh;overflow:auto">
+    <h3>${t('cr_merge')}</h3><p class="pre">${preview.message}</p>
+    <div class="row gap"><button class="btn" disabled=${busy||!preview.allowed} onClick=${merge}>${t('cr_merge')}</button><button class="btn sec" disabled=${busy} onClick=${()=>setPreview(null)}>${t('cancel')}</button></div>
+  </div></div>`}
+  </div>`;
 }
 
 function HiddenTab() {
@@ -554,6 +670,44 @@ function UsersTab() {
         ${u.banned ? html`<button class="btn sec small" onClick=${() => act(() => api.unban(u.id))}>${a('admin_unban')}</button>`
           : html`<button class="btn danger small" onClick=${() => act(() => api.ban(u.id))}>${a('admin_ban')}</button>`}`}
     </div>`)}</div>`}`;
+}
+
+/** Creator-only editor loaded from the server; form stays open on errors. */
+export function CatalogCardEdit({ game, changed }) {
+  useStore();
+  const [act,setAct] = useState(null);
+  const [values,setValues] = useState({});
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+  const open = async () => {
+    setBusy(true); setError('');
+    try {
+      const action = await api.cardEditor(game.id);
+      setValues(Object.fromEntries((action.fields || []).map(f=>[f.name,f.value || ''])));
+      setAct(action);
+    } catch(e) { setError(errorText(e)); } finally { setBusy(false); }
+  };
+  const save = async () => {
+    setBusy(true);setError('');
+    try { await api.reportAction(act,values); setAct(null); changed(); toast(t('saved')); }
+    catch(e) { setError(errorText(e)); } finally { setBusy(false); }
+  };
+  if (!isCreator() || !game.custom) return null;
+  const change = (name,value)=>setValues(old=>({...old,[name]:value}));
+  return html`<div class="card col">
+    <button class="btn sec" disabled=${busy} onClick=${open}>${ru()?'Редактировать карточку':'Edit catalog card'}</button>
+    ${!act && error && html`<p class="red small">${error}</p>`}
+    ${act && html`<div class="lightbox" onClick=${e=>{if(!busy&&e.target===e.currentTarget)setAct(null);}}>
+      <div class="card col" style="max-width:560px;width:92vw;max-height:86vh;overflow:auto">
+        <h3>${act.label}</h3>${act.confirm && html`<p>${act.confirm}</p>`}
+        ${act.fields.map(f=>html`<label class="small muted">${f.label}</label>${f.name==='platformIds' ? html`<${CatalogPlatformPicker} value=${values[f.name]} busy=${busy} onChange=${v=>change(f.name,v)} />` : f.multiline
+          ? html`<textarea rows="4" class="wide" disabled=${busy} value=${values[f.name]} onInput=${e=>change(f.name,e.target.value)}></textarea>`
+          : html`<input class="wide" disabled=${busy} value=${values[f.name]} onInput=${e=>change(f.name,e.target.value)} />`}`)}
+        ${error && html`<p class="red small">${error}</p>`}
+        <div class="row gap"><button class="btn" disabled=${busy} onClick=${save}>${t('save')}</button>
+          <button class="btn sec" disabled=${busy} onClick=${()=>{setAct(null);setError('');}}>${t('cancel')}</button></div>
+      </div></div>`}
+  </div>`;
 }
 
 /** Game page: the Creator or a moderator removes the game (it can be restored from "Hidden games"). */

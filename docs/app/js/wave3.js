@@ -1,11 +1,13 @@
 import { html, useState, useEffect } from './preact.js';
-import { api, BASE } from './api.js';
+import { api, BASE, session } from './api.js';
+import { ListEditor, ListOrderEditor } from './list-editor.js';
 import {
   a, t, ru, store, update, useStore, toast, remember, errorText, go, back, statusName, STATUS_COLOR, levelName, achTitle,
   ago, plural,
 } from './core.js';
 import { Spinner, ErrorBox, Empty, Chip, Cover, Avatar, GameTile, Progress } from './ui.js';
 import { useLoad } from './wave2.js';
+import { ReportAction } from './moderation.js';
 
 const blank = (id, name) => ({ id, name: name || `#${id}`, platforms: [], genres: [] });
 async function fillGames(ids) {
@@ -162,13 +164,14 @@ export function Year() {
 
 function CopyDialog({ copy, platforms, close, saved }) {
   const [c, setC] = useState(copy);
-  const [price, setPrice] = useState(copy.price != null ? String(Math.round(copy.price)) : '');
+  const [price, setPrice] = useState(copy.price != null ? String(copy.price) : '');
   const [busy, setBusy] = useState(false);
   const set = (p) => setC({ ...c, ...p });
   const save = async () => {
     setBusy(true);
     try {
       const p = price ? Number(price.replace(',', '.')) : null;
+      if(p!=null&&(!Number.isFinite(p)||p<0||p>1e9))throw Error(ru()?'Некорректная цена':'Invalid price');
       await api.saveCopy({ ...c, price: p, currency: p != null ? (c.currency || 'RUB') : null });
       saved();
     } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
@@ -179,7 +182,12 @@ function CopyDialog({ copy, platforms, close, saved }) {
     <div class="chips">${['PAL', 'NTSC-U', 'NTSC-J', 'RU'].map((r) => html`<${Chip} label=${r} on=${c.region === r} color="var(--amber)" onClick=${() => set({ region: c.region === r ? null : r })} />`)}</div>
     <p class="muted small">${a('collection_kit')}</p>
     <div class="row gap wrap">${[['hasCart', '🎮'], ['hasBox', '📦'], ['hasManual', '📖'], ['sealed', '🔒']].map(([k, e]) => html`<label class="check"><input type="checkbox" checked=${c[k]} onChange=${(ev) => set({ [k]: ev.target.checked })} /> ${e}</label>`)}</div>
-    <input placeholder=${a('collection_condition')} maxlength="40" value=${c.condition || ''} onInput=${(e) => set({ condition: e.target.value || null })} />
+    <label>${a('collection_condition')}<select value=${c.condition||''} onChange=${e=>set({condition:e.target.value||null})}>
+      <option value="">—</option>${[['mint',ru()?'Отличное':'Mint'],['good',ru()?'Хорошее':'Good'],['fair',ru()?'Среднее':'Fair'],['poor',ru()?'Плохое':'Poor']].map(([v,l])=>html`<option value=${v}>${l}</option>`)}
+    </select></label>
+    <label>${ru()?'Дата покупки':'Acquired date'}<input type="date" value=${c.acquiredOn||''} onInput=${e=>set({acquiredOn:e.target.value||null})} /></label>
+    <input placeholder=${ru()?'Платформа издания':'Edition platform'} maxlength="60" value=${c.platform||''} onInput=${e=>set({platform:e.target.value||null})} />
+    <input placeholder=${ru()?'Регион издания':'Edition region'} maxlength="20" value=${c.region||''} onInput=${e=>set({region:e.target.value||null})} />
     <div class="row gap"><input class="grow" inputmode="decimal" placeholder=${a('collection_price')} value=${price} onInput=${(e) => setPrice(e.target.value.replace(/[^\d.,]/g, ''))} />
       <input style="width:90px" placeholder="RUB" maxlength="3" value=${c.currency || ''} onInput=${(e) => set({ currency: e.target.value.toUpperCase() || null })} /></div>
     <textarea placeholder=${a('collection_note')} maxlength="500" value=${c.note || ''} onInput=${(e) => set({ note: e.target.value || null })}></textarea>
@@ -264,7 +272,10 @@ async function shareList(d) {
 export function ListPage({ id }) {
   const s = useStore();
   const [n, setN] = useState(0);
-  const [d, err, retry] = useLoad(() => api.gameList(id), [id, n]);
+  const identity = session.revision();
+  const [editing, setEditing] = useState(null);
+  const [d, err, retry, setDetail] = useLoad(() => api.gameList(id), [id, n, identity]);
+  useEffect(() => setEditing(null), [id, identity]);
   const [, force] = useState(0);
   useEffect(() => { if (d) fillGames((d.items || []).map((x) => x.gameId)).then(() => force((x) => x + 1)); }, [d]);
   if (!d) return html`<div class="page"><button class="btn sec small pgback" onClick=${back}>← ${t('back')}</button>${err ? html`<${ErrorBox} text=${err} retry=${retry} />` : html`<${Spinner} />`}</div>`;
@@ -274,10 +285,14 @@ export function ListPage({ id }) {
       ${d.mine ? html`<button class="btn danger small" onClick=${async () => { try { await api.deleteList(d.id); back(); } catch (e) { toast(errorText(e)); } }}>${t('delete')}</button>`
         : html`<button class="btn sec small" onClick=${async () => { try { await api.likeList(d.id); setN(n + 1); } catch (e) { toast(errorText(e)); } }}>${d.liked ? '♥' : '♡'} ${d.likes}</button>`}
       ${d.public && html`<button class="btn sec small" onClick=${() => shareList(d)}>↗ ${t('share')}</button>`}</div>
-    ${!(d.items || []).length ? html`<${Empty} text=${a('list_no_games')} />` : html`<div class="grid">${d.items.map((x) => html`<div>
+    ${d.mine && html`<div class="row gap"><button class="btn sec" disabled=${!!editing} onClick=${()=>setEditing('meta')}>${ru()?'Настройки':'Settings'}</button>
+      <button class="btn sec" disabled=${!!editing||(d.items||[]).length<2} onClick=${()=>setEditing('order')}>${ru()?'Изменить порядок':'Reorder'}</button></div>`}
+    ${editing==='meta'&&d.mine&&html`<${ListEditor} key=${id+':'+identity} list=${d} close=${()=>setEditing(null)} saved=${()=>{setEditing(null);setN(x=>x+1);}} />`}
+    ${editing==='order'&&d.mine&&html`<${ListOrderEditor} key=${id+':'+identity} list=${d} gameName=${gid=>s.games.get(gid)?.name||'#'+gid} close=${()=>{setEditing(null);setN(x=>x+1);}} saved=${confirmed=>{setDetail(confirmed);setEditing(null);}} />`}
+    ${!(d.items || []).length ? html`<${Empty} text=${a('list_no_games')} />` : html`<div class="grid">${d.items.map((x) => html`<div key=${x.gameId}>
       <${GameTile} g=${s.games.get(x.gameId) || blank(x.gameId)} lib=${s.library.get(x.gameId)} />
       ${x.note && html`<p class="muted small">${x.note}</p>`}
-      ${d.mine && html`<button class="link red small" onClick=${async () => { try { await api.removeFromList(d.id, x.gameId); setN(n + 1); } catch (e) { toast(errorText(e)); } }}>${t('remove_short')}</button>`}
+      ${d.mine && html`<button class="link red small" disabled=${!!editing} onClick=${async () => { try { await api.removeFromList(d.id, x.gameId); setN(n + 1); } catch (e) { toast(errorText(e)); } }}>${t('remove_short')}</button>`}
     </div>`)}</div>`}
   </div>`;
 }
@@ -301,6 +316,7 @@ function CommentRow({ c, showGame, changed }) {
           try { await api.setLike(c.id, next); } catch (e) { setLiked(!next); setLikes(likes); toast(errorText(e)); }
         }}>${liked ? '♥' : '♡'} ${likes}</button>
         ${mine && html`<button class="link red small" onClick=${async () => { try { await api.deleteComment(c.id); changed(); } catch (e) { toast(errorText(e)); } }}>${a('comment_delete')}</button>`}
+        ${s.signedIn && s.profile?.id && !mine && html`<${ReportAction} action=${() => api.reportComment(c.id)} />`}
       </div>
     </div>
   </div>`;

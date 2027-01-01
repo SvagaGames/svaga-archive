@@ -88,7 +88,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Unread private messages (badge on the chat button). */
     var unreadMessages by mutableStateOf(0)
     private val settings = app.getSharedPreferences("svaga_settings", Context.MODE_PRIVATE)
-    internal val offlineStore = OfflineStore(app)
+    internal val offlineStore = OfflineStore(app, initialAccount = store.userId.takeIf { store.access != null }.orEmpty())
     private val librarySyncRepository = LibrarySyncRepository(api, offlineStore)
 
     var loggedIn by mutableStateOf(store.access != null)
@@ -201,6 +201,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var offline by mutableStateOf(false)
         private set
     var pendingCount by mutableStateOf(offlineStore.pending().size)
+        private set
+    var libraryConflict by mutableStateOf<AndroidLibraryConflict?>(null)
+        private set
+    var libraryConflictBusy by mutableStateOf(false)
         private set
 
     var toast by mutableStateOf<UiToast?>(null)
@@ -379,7 +383,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun loadPlaytime() {
         viewModelScope.launch {
             try {
+                if (!loggedIn || !offlineStore.ownsAccount(store.userId)) return@launch
+                val generation = offlineStore.generation
                 val r = api.playtime()
+                if (!loggedIn || generation != offlineStore.generation || !offlineStore.ownsAccount(store.userId)) return@launch
                 playSeconds = r.totalSeconds
                 playtimeByGame.clear()
                 r.items.forEach { playtimeByGame[it.gameId] = it.seconds }
@@ -529,18 +536,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         if (loggedIn) {
-            offlineStore.loadGames().forEach { gamesCache[it.id] = it }
-            library = offlineStore.loadLibrary().associateBy { it.gameId }
-            playtimeByGame.putAll(offlineStore.loadPlaytime())
-            offlineStore.pendingHours().forEach { (g, h) -> if (h > 0) playtimeByGame[g] = (h * 3600).toLong() else playtimeByGame.remove(g) }
-            offlineStore.playtimeTotal().takeIf { it > 0 }?.let { playSeconds = it }
-            applyPendingToLibrary()
+            restoreAccountCache()
             loadAll()
         } else if (guest) {
             loadPlatforms()
         }
         Drops.load(app)
         loadDrops()
+    }
+
+    private fun restoreAccountCache() {
+        if (!offlineStore.ownsAccount(store.userId)) return
+        gamesCache.clear()
+        playtimeByGame.clear()
+        offlineStore.loadGames().forEach { gamesCache[it.id] = it }
+        library = offlineStore.loadLibrary().associateBy { it.gameId }
+        playtimeByGame.putAll(offlineStore.loadPlaytime())
+        offlineStore.pendingHours().forEach { (g, h) -> if (h > 0) playtimeByGame[g] = (h * 3600).toLong() else playtimeByGame.remove(g) }
+        playSeconds = offlineStore.playtimeTotal().takeIf { it > 0 }
+        applyPendingToLibrary()
+        pendingCount = offlineStore.pending().size + offlineStore.pendingHours().size
     }
 
     // ---------- auth ----------
@@ -823,12 +838,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             bannedReason = null
             try {
                 action()
+                if (store.access == null || store.userId.isBlank()) throw ApiException("invalid_response", 0)
+                offlineStore.bindAccount(store.userId)
                 this@AppViewModel.email = store.email
                 displayName = store.displayName
                 userId = store.userId
                 role = store.role
                 loggedIn = true
                 if (guest) leaveGuest()
+                restoreAccountCache()
+                session = SessionTimer.current(getApplication())
+                SessionTimer.restore(getApplication())
                 loadAll()
                 usePendingInvite()
             } catch (e: CancellationException) {
@@ -888,15 +908,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun logout() {
         viewModelScope.launch {
             api.logout()
-            clearLocal()
+            if (store.access == null) clearLocal()
         }
     }
 
-    private fun clearLocal() {
+    private fun clearLocal(deleted: Boolean = false) {
         bgJob?.cancel()
+        if (deleted) {
+            offlineStore.clear()
+            SessionTimer.cancel(getApplication())
+        }
+        offlineStore.bindAccount("")
+        SessionTimer.hide(getApplication())
+        session = null
+        longSession = null
         store.clear()
-        offlineStore.clear()
         loggedIn = false
+        email = ""
+        displayName = ""
+        emailUnconfirmed = false
         browse = emptyList()
         browseLoaded = false
         searchResults = null
@@ -927,6 +957,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         createdAt = ""
         avatarVersion = 0
         pendingCount = 0
+        libraryConflict = null
+        libraryConflictBusy = false
         offline = false
         toast = null
         toastQueue.clear()
@@ -944,7 +976,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         extras.reset()
     }
 
-    internal fun forgetLocal() = clearLocal()
+    internal fun forgetLocal(deleted: Boolean = false) = clearLocal(deleted)
 
     internal fun handle(e: Exception) {
         if (e is IOException) offline = true
@@ -954,9 +986,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (e is ApiException) {
-            if (e.http == 401) {
+            if (e.http == 401 && store.access == null) {
                 clearLocal()
-            } else if (e.http == 403 && e.code == "banned") {
+            } else if (e.http == 403 && e.code == "banned" && store.access == null) {
                 bannedReason = e.body.optString("reason", "")
                 clearLocal()
                 authError = R.string.err_banned
@@ -966,6 +998,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     internal fun errorRes(e: Exception): Int = when (e) {
         is ApiException -> when (e.code) {
+            "conditional_writes_unavailable" -> R.string.library_conflict_unavailable
+            "library_conflict" -> R.string.library_conflict_title
             "invalid_credentials" -> R.string.err_invalid_credentials
             "email_taken" -> R.string.err_email_taken
             "invalid_email" -> R.string.err_invalid_email
@@ -1646,7 +1680,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun loadProfile() {
         viewModelScope.launch {
             try {
+                val expected = store.snapshot()
                 val p = api.me()
+                if (!store.sameSession(expected) || !loggedIn) return@launch
+                val needsBinding = !offlineStore.ownsAccount(p.id)
+                if (needsBinding && expected.userId.isNotBlank() && expected.userId != p.id) return@launch
                 emailUnconfirmed = !p.emailVerified && p.mailOn
                 store.userId = p.id
                 store.createdAt = p.createdAt
@@ -1664,6 +1702,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 notifyComeback = p.notifyComeback
                 sp = p.sp
                 level = p.level
+                if (needsBinding) {
+                    offlineStore.bindAccount(p.id)
+                    restoreAccountCache()
+                    loadLibrary()
+                    loadPlaytime()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -2185,13 +2229,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun loadLibrary() {
         viewModelScope.launch {
+            if (!loggedIn || !offlineStore.ownsAccount(store.userId)) return@launch
+            val generation = offlineStore.generation
             flushPending()
+            if (!loggedIn || generation != offlineStore.generation) return@launch
             try {
-                library = librarySyncRepository.loadLibrary()
+                val loaded = librarySyncRepository.loadLibrary()
+                if (!loggedIn || generation != offlineStore.generation) return@launch
+                library = loaded
                 offline = false
                 val missing = library.keys.filter { !gamesCache.containsKey(it) }
                 missing.chunked(50).forEach { chunk ->
-                    api.gamesByIds(chunk).forEach { gamesCache[it.id] = it }
+                    val cards = api.gamesByIds(chunk)
+                    if (!loggedIn || generation != offlineStore.generation) return@launch
+                    cards.forEach { gamesCache[it.id] = it }
                 }
                 saveGamesCache()
                 extras.refreshWidget()
@@ -2210,16 +2261,41 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun flushPending() {
+        if (!loggedIn || !offlineStore.ownsAccount(store.userId)) return
+        val generation = offlineStore.generation
         val result = librarySyncRepository.flushPending(library, offline)
+        if (!loggedIn || generation != offlineStore.generation) return
         library = result.library
         offline = result.offline
         pendingCount = result.pendingCount
+        libraryConflict = result.conflict
         if (result.playtimeChanged) loadPlaytime()
         result.blockedByError?.let {
+            if (it.code != "library_conflict" || result.conflict == null) notice = errorRes(it)
             handle(it)
             return
         }
         if (result.sentAny) pollNotifications()
+    }
+
+    fun resolveLibraryConflict(reviewed: AndroidLibraryConflict, keepLocal: Boolean) {
+        if (!loggedIn || libraryConflictBusy || libraryConflict?.edit?.id != reviewed.edit.id) return
+        libraryConflictBusy = true
+        viewModelScope.launch {
+            try {
+                val resolved = librarySyncRepository.resolveConflict(reviewed, keepLocal)
+                if (!loggedIn) return@launch
+                libraryConflict = null
+                if (resolved != null) {
+                    library = resolved
+                    pendingCount = offlineStore.pending().size + offlineStore.pendingHours().size
+                }
+                flushPending()
+                loadLibrary()
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { notice = errorRes(e); handle(e) }
+            finally { libraryConflictBusy = false }
+        }
     }
 
     /** Hours for a game: saved at once on the phone, sent to the server now or when the connection is back. */
@@ -2228,8 +2304,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             askAccount = true
             return
         }
+        if (!offlineStore.ownsAccount(store.userId)) return
+        try {
+            offlineStore.setPendingHours(offlineStore.pendingHours() + (gameId to hours))
+        } catch (e: Exception) { notice = errorRes(e); return }
         if (hours > 0) playtimeByGame[gameId] = (hours * 3600).toLong() else playtimeByGame.remove(gameId)
-        offlineStore.setPendingHours(offlineStore.pendingHours() + (gameId to hours))
         offlineStore.savePlaytime(playtimeByGame.toMap(), playSeconds ?: 0L)
         pendingCount = offlineStore.pending().size + offlineStore.pendingHours().size
         viewModelScope.launch { flushPending(); pendingCount = offlineStore.pending().size + offlineStore.pendingHours().size }
@@ -2241,12 +2320,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             askAccount = true
             return
         }
+        if (!offlineStore.ownsAccount(store.userId)) return
         val wasCompleted = library[gameId]?.status == "completed"
         val fields = JSONObject().apply(build)
         val cur = library[gameId] ?: LibraryItem(gameId, null, null, null, false, "")
+        try {
+            pendingCount = offlineStore.enqueue(gameId, fields, System.currentTimeMillis()).size
+        } catch (e: Exception) {
+            notice = errorRes(e)
+            return
+        }
         library = library + (gameId to cur.withEdit(fields))
-        offlineStore.saveLibrary(library.values)
-        pendingCount = offlineStore.enqueue(gameId, fields, System.currentTimeMillis()).size
         viewModelScope.launch { flushPending() }
         if (fields.has("status")) extras.refreshWidget()
         if (!wasCompleted && fields.optString("status") == "completed") suggestNextInSeries(gameId)
@@ -2289,6 +2373,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setCompletedOn(gameId: Int, platforms: List<String>) = update(gameId) { put("completedOn", org.json.JSONArray(platforms.distinct())) }
+
+    fun setPlatformPlans(gameId: Int, planned: List<String>, completed: List<String>? = null) = update(gameId) {
+        put("plannedOn", org.json.JSONArray(planned.distinct()))
+        if (completed != null) put("completedOn", org.json.JSONArray(completed.distinct()))
+    }
 
     fun setRating(gameId: Int, rating: Int?) = update(gameId) { put("rating", rating ?: JSONObject.NULL) }
 

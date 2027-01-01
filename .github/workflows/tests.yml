@@ -12,6 +12,7 @@ jobs:
   web-tests:
     name: Web unit, contract and integration tests
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,7 +22,15 @@ jobs:
         run: |
           for f in docs/app/js/*.js; do node --check "$f"; done
       - name: Run web and API-contract tests
-        run: node --test tests/web/*.test.mjs tests/contracts/*.test.mjs tests/integration/*.test.mjs
+        run: |
+          # Isolate files so a stalled fixture cannot hide the remaining results.
+          failed=0
+          for file in tests/web/*.test.mjs tests/contracts/*.test.mjs tests/integration/*.test.mjs; do
+            echo "::group::$file"
+            timeout 90s node --test --test-timeout=45000 "$file" || failed=1
+            echo "::endgroup::"
+          done
+          exit "$failed"
 
   windows-tests:
     name: Windows offline repository unit tests

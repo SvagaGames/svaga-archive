@@ -1,4 +1,28 @@
-## Unreleased
+## 1.0.6 (сборка 68)
+- Android / Windows / Web / Telegram / MAX: одна игра может быть пройдена на одной платформе и запланирована на другой; повторное прохождение на той же платформе тоже доступно.
+- Синхронизация и автономное хранение планов. Отдельные оценки, заметки и игровое время не создаются.
+- Создание и редактирование хронологий игровых миров, редактирование локальных карточек, журнал изменений и откат.
+- Безопасный предварительный просмотр объединения дубликатов, не изменяющий данные.
+- Сервер API 1.0.2: уникальный подсчёт завершённых игр, платформы в дневнике, прогноз очереди, сезонные XP по фактической дате оценки. Уже полученные награды сохраняются.
+- Для многоплатформенных планов требуется обновление серверной части API 1.0.2.
+- Обновлена иконка приложения и кэш веб-оболочки.
+
+- Windows / Web / Telegram / MAX: public profile lists, paginated player comments and privacy-aware library compatibility.
+- Windows / Web / Telegram / MAX: completion platforms in library and safer physical-copy editing (decimal prices, acquisition date, condition and edition platform/region).
+- Windows / Web / Telegram / MAX: edit list metadata and visibility, manually reorder lists with preflight and read-back verification.
+- Windows / Web / Telegram / MAX: catalog release calendar, release subscriptions, game and console anniversaries, and server recommendations.
+- Windows / Web / Telegram / MAX: confirmed chat blocking, reports for received messages and others' comments, and hiding own messages for both participants.
+- Web: bind queued edits to the displayed revision, commit confirmed library/revisions together, preserve checkpoints during capability rollback, and bound CI test execution.
+- Svaga ID: active-session list and confirmed remote sign-out in Web / Telegram / MAX / Android / Windows security settings.
+- Windows Svaga ID: atomic session persistence, session-bound offline replay, guarded refresh/logout and preservation of unreadable offline records.
+- Android: preserve account-scoped queues across sign-out, guard Svaga ID token rotation, and isolate play timer preferences.
+- Web / Telegram / MAX: persistent login identity, cross-tab refresh/logout coordination, and private-state reset on session replacement while retaining offline account queues.
+- Web / Telegram / MAX: origin-scoped per-account Web Locks for replay, cross-tab checkpoint notifications, and catalog-only cache updates; retain single-tab fallback on unsupported browsers.
+- Android: revision-aware queued library edits, atomic acknowledgement, and manual conflict review in the library; retain protected edits if server capability disappears.
+- Windows: opt-in revision-aware library replay and manual conflict review; preserve queued edits on server capability rollback.
+- Web / Telegram / MAX: opt-in conditional library edits and manual conflict review when the server advertises revision support; preserve the queue if protected writes are unavailable.
+- Web / Telegram / MAX: atomically checkpoint acknowledged offline mutations, retain unsent writes after interrupted sync, and avoid overwriting corrupted fallback storage.
+- Web / Telegram / MAX: send merged offline edits through one ordered replay path; preserve blocked library and playtime edits and prevent independent writes from overtaking an active sync.
 - Web / Telegram / MAX: restore the cached library without waiting for the profile, and retry on reconnect. Preserve pending playtime and library edits on failed or invalid API responses.
 - Bound request and response-body waits; prevent late refresh responses and queue replays from crossing an account switch.
 - Refresh the PWA shell cache, protect other apps’ caches and keep the correct Mini App shell for offline deep links. Add regression coverage and MAX parity tracking.

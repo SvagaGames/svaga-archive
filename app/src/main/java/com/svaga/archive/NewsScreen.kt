@@ -10,6 +10,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -273,11 +275,22 @@ fun UserGamesQueueScreen(vm: AppViewModel, nav: Nav) {
         }
     }
     merge?.let { (e, d) ->
-        ConfirmDialog(
-            stringResource(R.string.ugq_merge_title),
-            stringResource(R.string.ugq_merge_text, e.game.name, d.name),
-            { act { vm.api.mergeUserGame(e.game.id, d.id) }; merge = null }, { merge = null }, danger = false,
-        )
+        var preview by remember(e.game.id, d.id) { mutableStateOf<Pair<Boolean, String>?>(null) }
+        var failed by remember(e.game.id, d.id) { mutableStateOf<Int?>(null) }
+        LaunchedEffect(e.game.id, d.id) {
+            try { preview = vm.api.previewUserGameMerge(e.game.id, d.id) }
+            catch (ex: CancellationException) { throw ex }
+            catch (ex: Exception) { failed = vm.errorRes(ex) }
+        }
+        AlertDialog(onDismissRequest = { merge = null }, containerColor = Panel,
+            title = { Text(stringResource(R.string.ugq_merge_title), color = Ink) },
+            text = { Text(preview?.second ?: failed?.let { stringResource(it) } ?: "Проверка…", color = Ink) },
+            confirmButton = {
+                TextButton({ act { vm.api.mergeUserGame(e.game.id, d.id) }; merge = null }, enabled = preview?.first == true) {
+                    Text(stringResource(R.string.ugq_merge))
+                }
+            },
+            dismissButton = { TextButton({ merge = null }) { Text(stringResource(R.string.cancel)) } })
     }
     reject?.let { e ->
         ConfirmDialog(stringResource(R.string.ugq_reject_title), stringResource(R.string.ugq_reject_text, e.game.name),

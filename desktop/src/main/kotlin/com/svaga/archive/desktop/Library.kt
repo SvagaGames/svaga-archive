@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import org.json.JSONObject
 
 private val TABS = listOf("all", "playing", "backlog", "completed", "dropped", "wont_play", "fav")
 private val SORTS = listOf("recent", "name", "rating", "year")
@@ -30,7 +31,7 @@ fun LibraryScreen(app: AppState) {
     fun inTab(i: LibraryItem, t: String) = when (t) {
         "all" -> i.status != null || i.favorite
         "fav" -> i.favorite
-        else -> i.status == t
+        else -> i.status == t || (t == "backlog" && i.plannedOn.isNotEmpty())
     }
     val q = LibraryMemory.query.trim().lowercase()
     val shown = all.filter { inTab(it, LibraryMemory.tab) }
@@ -59,6 +60,24 @@ fun LibraryScreen(app: AppState) {
             Spacer(Modifier.weight(1f))
             SvButton(L.t("sync"), { app.sync() }, kind = BtnKind.Secondary, icon = Icons.Filled.Refresh, busy = app.syncing)
         }
+        app.libraryConflict?.let { conflict ->
+            val edit = conflict.edit
+            val remote = conflict.server
+            fun show(value: Any?) = if (value == null || value == JSONObject.NULL) "—" else value.toString()
+            Caption((if (L.ru) "Конфликт синхронизации: " else "Sync conflict: ") + (app.games[edit.gameId]?.name ?: "#${edit.gameId}"), color = Red)
+            if (edit.kind == "remove") Caption(if (L.ru) "Локально: удаление записи" else "Local: remove entry")
+            if (remote == null) Caption(if (L.ru) "На сервере записи нет" else "No server entry")
+            val remoteFields = mapOf("status" to remote?.status, "rating" to remote?.rating, "note" to remote?.note, "favorite" to remote?.favorite, "completedOn" to remote?.completedOn, "plannedOn" to remote?.plannedOn)
+            val keys = if (edit.kind == "remove") remoteFields.keys.toList() else edit.fields.keys().asSequence().toList()
+            keys.forEach { key ->
+                Caption((if(key=="plannedOn") (if(L.ru)"Буду играть на" else "Plan to play on") else key) + " · " + (if (L.ru) "Сервер: " else "Server: ") + show(remoteFields[key]) +
+                    if (edit.kind == "remove") "" else (if (L.ru) " · Локально: " else " · Local: ") + show(edit.fields.opt(key)), maxLines = 3)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SvButton(if (L.ru) "Оставить серверную" else "Keep server version", { app.resolveLibraryConflict(conflict, false) }, kind = BtnKind.Secondary, busy = app.syncing)
+                SvButton(if (L.ru) "Применить моё изменение" else "Apply my change", { app.resolveLibraryConflict(conflict, true) }, busy = app.syncing)
+            }
+        }
         Row(Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TABS.forEach { t ->
                 val n = all.count { inTab(it, t) }
@@ -85,7 +104,11 @@ fun LibraryScreen(app: AppState) {
                 ) {
                     items(shown, key = { it.gameId }) { item ->
                         val g = app.games[item.gameId] ?: Game(item.gameId, "#${item.gameId}", null, null, null, null, emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
-                        GameTile(g, item, { app.open(Screen.GamePage(item.gameId)) })
+                        Column {
+                            val planned = LibraryMemory.tab == "backlog" && item.plannedOn.isNotEmpty()
+                            GameTile(g, if (planned) item.copy(status="backlog") else item, { app.open(Screen.GamePage(item.gameId)) })
+                            if (planned) Caption(item.plannedOn.joinToString(", "), maxLines=2)
+                        }
                     }
                 }
             }

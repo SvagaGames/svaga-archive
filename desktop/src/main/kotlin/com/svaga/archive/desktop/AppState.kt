@@ -51,8 +51,12 @@ sealed class Screen {
 /** Everything the window shows; the library is kept in sync with the server (and so with the phone). */
 class AppState {
     val api = Api()
-    private val offlineStore = OfflineStore()
-    private val libraryRepository = LibraryRepository(api, offlineStore)
+    private var boundSession = Store.snapshot()
+    private fun accountStore(session: DesktopSession) = OfflineStore(accountId = { session.userId })
+    private fun repository(session: DesktopSession, offline: OfflineStore) = LibraryRepository(api, offline) { Store.same(session) && session.access != null }
+    private var offlineStore = accountStore(boundSession)
+    private var libraryRepository = repository(boundSession, offlineStore)
+    private fun active(session: DesktopSession) = signedIn && boundSession.identity == session.identity && Store.same(session)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     var signedIn by mutableStateOf(Store.access != null)
@@ -76,6 +80,8 @@ class AppState {
         private set
     var pendingSyncCount by mutableStateOf(0)
         private set
+    var libraryConflict by mutableStateOf<DesktopLibraryConflict?>(null)
+        private set
 
     // navigation: a main section plus a stack of opened games
     var section by mutableStateOf<Screen>(Screen.Library)
@@ -90,9 +96,10 @@ class AppState {
     val isStaff: Boolean get() = profile?.role == "creator" || profile?.role == "moderator"
 
     fun checkUnread() = scope.launch {
-        if (signedIn) {
-            runCatching { unread = api.unreadCount() }
-            runCatching { unreadMessages = api.unreadMessages() }
+        val expected = boundSession
+        if (active(expected)) {
+            runCatching { val count = api.unreadCount(); if (active(expected)) unread = count }
+            if (active(expected)) runCatching { val count = api.unreadMessages(); if (active(expected)) unreadMessages = count }
         }
     }
 
@@ -105,8 +112,8 @@ class AppState {
     private val syncLock = Mutex()
 
     init {
-        api.onSignedOut = { scope.launch { signedOutLocally() } }
-        if (signedIn) restoreOffline()
+        api.onSignedOut = { scope.launch { if (Store.access == null) signedOutLocally() } }
+        if (signedIn) runCatching { restoreOffline() }.onFailure { syncError = errorText(it as? Exception ?: java.io.IOException(it)) }
     }
 
     private fun restoreOffline() {
@@ -144,12 +151,16 @@ class AppState {
 
     fun remember(list: List<Game>) {
         list.forEach { games[it.id] = it }
-        if (signedIn) offlineStore.saveSnapshot(library.values, games.values, playtime.toMap())
+        if (active(boundSession)) runCatching { offlineStore.saveSnapshot(library.values, games.values, playtime.toMap()) }
     }
 
     fun onSignedIn() {
-        signedIn = true
-        restoreOffline()
+        signedOutLocally()
+        boundSession = Store.snapshot()
+        offlineStore = accountStore(boundSession)
+        libraryRepository = repository(boundSession, offlineStore)
+        signedIn = boundSession.access != null
+        if (signedIn) runCatching { restoreOffline() }.onFailure { syncError = errorText(it as? Exception ?: java.io.IOException(it)) }
         go(Screen.Library)
     }
 
@@ -157,38 +168,52 @@ class AppState {
         signedIn = false
         profile = null
         library.clear()
+        games.clear()
         playtime.clear()
+        zoomImage = null
+        unread = 0
+        unreadMessages = 0
+        syncError = null
+        syncedAt = null
+        syncing = false
+        toast = null
         libraryLoaded = false
         pendingSyncCount = 0
+        libraryConflict = null
         stack.clear()
     }
 
     internal fun accountSecurityHasPending() = syncing || offlineStore.pending().isNotEmpty()
 
     internal fun accountSecuritySignOut(deleted: Boolean) {
+        if (!active(boundSession)) return
         if (deleted) offlineStore.clearAccountCache()
-        Store.clearSession()
-        games.clear()
-        signedOutLocally()
+        if (Store.clearIfCurrent(boundSession)) signedOutLocally()
     }
 
     fun logout() = scope.launch {
         api.logout()
-        signedOutLocally()
+        if (Store.access == null) signedOutLocally()
     }
 
     fun refreshAll() {
-        scope.launch { runCatching { profile = api.me() } }
+        val expected = boundSession
+        scope.launch { runCatching { val p = api.me(); if (active(expected)) profile = p } }
         sync()
     }
 
     /** Reconciles the durable local queue with the shared server library. */
-    fun sync() = scope.launch {
-        if (!signedIn) return@launch
+    fun sync(): kotlinx.coroutines.Job {
+        val expected = boundSession
+        val repo = libraryRepository
+        return scope.launch {
+        if (!active(expected)) return@launch
         syncLock.withLock {
+            if (!active(expected)) return@withLock
             syncing = true
             try {
-                val result = libraryRepository.sync(games.toMap())
+                val result = repo.sync(games.toMap())
+                if (!active(expected)) return@withLock
                 library.clear()
                 library.putAll(result.library)
                 games.putAll(result.games)
@@ -196,55 +221,92 @@ class AppState {
                 playtime.putAll(result.playtime)
                 pendingSyncCount = result.pendingCount
                 libraryLoaded = true
-                syncError = null
-                syncedAt = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+                libraryConflict = result.conflict
+                syncError = result.error?.let { errorText(it) }
+                if (result.error == null && result.pendingCount == 0)
+                    syncedAt = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
             } catch (e: Exception) {
-                if (!libraryLoaded) restoreOffline()
-                pendingSyncCount = offlineStore.pending().size
-                syncError = errorText(e)
+                if (active(expected)) {
+                    libraryConflict = null
+                    if (!libraryLoaded) runCatching { restoreOffline() }
+                    pendingSyncCount = runCatching { offlineStore.pending().size }.getOrDefault(pendingSyncCount)
+                    syncError = errorText(e)
+                }
             } finally {
-                syncing = false
+                if (active(expected)) syncing = false
             }
         }
+        }
+    }
+
+    fun resolveLibraryConflict(reviewed: DesktopLibraryConflict, keepLocal: Boolean) = scope.launch {
+        syncLock.withLock {
+            if (!active(boundSession) || libraryConflict?.edit?.id != reviewed.edit.id) return@withLock
+            try {
+                if (libraryRepository.resolveConflict(reviewed, keepLocal)) {
+                    libraryConflict = null
+                    restoreOffline()
+                }
+            } catch (e: Exception) { toast = errorText(e) }
+        }
+        if (signedIn) sync()
     }
 
     /** The local copy is saved before a request; network failures are queued instead of losing edits. */
-    suspend fun update(gameId: Int, fields: JSONObject): Boolean = try {
+    suspend fun update(gameId: Int, fields: JSONObject): Boolean {
+        val expected = boundSession
+        val repo = libraryRepository
+        return try {
         syncLock.withLock {
-            val result = libraryRepository.update(gameId, fields, library.toMap(), games.toMap(), playtime.toMap())
+            if (!active(expected)) return false
+            val result = repo.update(gameId, fields, library.toMap(), games.toMap(), playtime.toMap())
+            if (!active(expected)) return false
             if (result.item == null) library.remove(gameId) else library[gameId] = result.item
             pendingSyncCount = result.pendingCount
-            if (result.queued) toast = L.a("offline_banner")
+            if (result.queued) { toast = L.a("offline_banner"); sync() }
         }
         true
     } catch (e: Exception) {
-        toast = errorText(e)
+        if (active(expected)) toast = errorText(e)
         false
     }
+    }
 
-    suspend fun remove(gameId: Int): Boolean = try {
+    suspend fun remove(gameId: Int): Boolean {
+        val expected = boundSession
+        val repo = libraryRepository
+        return try {
         syncLock.withLock {
-            val result = libraryRepository.remove(gameId, library.toMap(), games.toMap(), playtime.toMap())
+            if (!active(expected)) return false
+            val result = repo.remove(gameId, library.toMap(), games.toMap(), playtime.toMap())
+            if (!active(expected)) return false
             library.remove(gameId)
             pendingSyncCount = result.pendingCount
-            if (result.queued) toast = L.a("offline_banner")
+            if (result.queued) { toast = L.a("offline_banner"); sync() }
         }
         true
     } catch (e: Exception) {
-        toast = errorText(e)
+        if (active(expected)) toast = errorText(e)
         false
     }
+    }
 
-    suspend fun setHours(gameId: Int, hours: Double): Boolean = try {
+    suspend fun setHours(gameId: Int, hours: Double): Boolean {
+        val expected = boundSession
+        val repo = libraryRepository
+        return try {
         syncLock.withLock {
-            val result = libraryRepository.setHours(gameId, hours, library.toMap(), games.toMap(), playtime.toMap())
+            if (!active(expected)) return false
+            val result = repo.setHours(gameId, hours, library.toMap(), games.toMap(), playtime.toMap())
+            if (!active(expected)) return false
             if (hours > 0) playtime[gameId] = (hours * 3600).toLong() else playtime.remove(gameId)
             pendingSyncCount = result.pendingCount
-            if (result.queued) toast = L.a("offline_banner")
+            if (result.queued) { toast = L.a("offline_banner"); sync() }
         }
         true
     } catch (e: Exception) {
-        toast = errorText(e)
+        if (active(expected)) toast = errorText(e)
         false
+    }
     }
 }

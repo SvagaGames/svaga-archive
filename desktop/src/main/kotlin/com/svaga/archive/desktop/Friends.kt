@@ -278,6 +278,12 @@ private fun FeedRow(app: AppState, e: FeedEvent) {
 
 @Composable
 fun UserScreen(app: AppState, id: String) {
+    key(id,app.api.sessionIdentity()){UserContent(app,id)}
+}
+
+@Composable
+private fun UserContent(app: AppState,id:String) {
+    var section by remember { mutableStateOf("library") }
     var reload by remember { mutableIntStateOf(0) }
     val (p, error, retry) = rememberLoad(id, reload) { app.api.publicProfile(id) }
     LaunchedEffect(p) {
@@ -318,8 +324,16 @@ fun UserScreen(app: AppState, id: String) {
                     }
                 }
                 Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    val sections=mutableListOf("library" to (if(L.ru)"Библиотека" else "Library"),"lists" to (if(L.ru)"Списки" else "Lists"),"comments" to (if(L.ru)"Комментарии" else "Comments"))
+                    if(p.person.id!=app.profile?.id)sections.add("compat" to (if(L.ru)"Совместимость" else "Compatibility"))
+                    sections.forEach{(value,label)->Chip(label,section==value,{section=value})}
+                }
+                Spacer(Modifier.height(10.dp))
                 val lib = p.library
-                if (lib == null) {
+                if(section!="library") {
+                    key(section,id,app.api.sessionIdentity()){ProfileExtras(app,id,section)}
+                } else if (lib == null) {
                     Empty(L.t("library_closed"))
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

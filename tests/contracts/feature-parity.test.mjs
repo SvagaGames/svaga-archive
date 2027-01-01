@@ -24,7 +24,11 @@ test('hide-added catalog filter is available and persisted in all clients', () =
 });
 
 test('Web and Telegram share the durable offline repository and cached shell', () => {
-  assert.match(core, /import \{ offlineRepository, applyLibraryMutations \} from '\.\/offline\.js'/);
+  const offlineImport = core.match(/import\s*\{([^}]+)\}\s*from '\.\/offline\.js'/);
+  assert.ok(offlineImport, 'shared offline repository import missing');
+  const names = offlineImport[1].split(',').map(name => name.trim());
+  assert.ok(names.includes('offlineRepository'));
+  assert.ok(names.includes('applyLibraryMutations'));
   assert.match(web, /navigator\.serviceWorker\.register\('sw\.js'\)/);
   assert.match(serviceWorker, /'tg\.html'/);
   assert.match(serviceWorker, /'js\/offline\.js'/);
@@ -54,4 +58,17 @@ test('offline feature matrix is kept under version control', async () => {
   assert.match(matrix, /Web/);
   assert.match(matrix, /Telegram Mini App/);
   assert.match(matrix, /Офлайн-хранение/);
+});
+
+
+test('all client families expose session management in Svaga ID security', async () => {
+  for (const path of ['docs/app/js/account-security.js',
+    'app/src/main/java/com/svaga/archive/AccountSecurity.kt',
+    'desktop/src/main/kotlin/com/svaga/archive/desktop/AccountSecurity.kt']) {
+    const source = await readFile(path, 'utf8');
+    assert.match(source, /ActiveSessionsCard/);
+    assert.match(source, /activeSessions\(/);
+    assert.match(source, /revokeSession\(/);
+    assert.match(source, /current/);
+  }
 });

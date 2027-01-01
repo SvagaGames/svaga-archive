@@ -13,6 +13,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -36,7 +40,7 @@ fun LibraryScreen(vm: AppViewModel, nav: Nav, status: String, onStatus: (String)
         when (key) {
             "all" -> all.size
             "fav" -> all.count { it.favorite }
-            else -> all.count { it.status == key }
+            else -> all.count { it.status == key || (key == "backlog" && it.plannedOn.isNotEmpty()) }
         }
     }
     val needle = query.trim()
@@ -45,7 +49,7 @@ fun LibraryScreen(vm: AppViewModel, nav: Nav, status: String, onStatus: (String)
             when (status) {
                 "all" -> true
                 "fav" -> it.favorite
-                else -> it.status == status
+                else -> it.status == status || (status == "backlog" && it.plannedOn.isNotEmpty())
             }
         }
         .filter { item -> !f.active || (vm.gamesCache[item.gameId]?.matches(f) ?: false) }
@@ -75,6 +79,37 @@ fun LibraryScreen(vm: AppViewModel, nav: Nav, status: String, onStatus: (String)
             })
         }
         EmailConfirmCard(vm)
+        vm.libraryConflict?.let { conflict ->
+            val fields = conflict.edit.fields
+            val remote = conflict.server
+            val serverValues = mapOf("status" to remote?.status, "rating" to remote?.rating,
+                "note" to remote?.note, "favorite" to remote?.favorite, "completedOn" to remote?.completedOn?.joinToString(", "), "plannedOn" to remote?.plannedOn?.joinToString(", "))
+            val labels = mapOf("status" to R.string.library_conflict_status, "rating" to R.string.library_conflict_rating,
+                "note" to R.string.library_conflict_note, "favorite" to R.string.library_conflict_favorite,
+                "completedOn" to R.string.library_conflict_platforms, "plannedOn" to R.string.status_backlog)
+            fun show(value: Any?): String = if (value == null || value == org.json.JSONObject.NULL) "—" else value.toString()
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text(stringResource(R.string.library_conflict_title)) },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(vm.gamesCache[conflict.edit.gameId]?.name ?: "#${conflict.edit.gameId}")
+                        if (remote == null) Text(stringResource(R.string.library_conflict_missing))
+                        fields.keys().asSequence().filter { it in labels }.forEach { key ->
+                            Text(stringResource(labels.getValue(key)), fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.library_conflict_server_value, show(serverValues[key])))
+                            Text(stringResource(R.string.library_conflict_local_value, show(fields.opt(key))))
+                        }
+                    }
+                },
+                confirmButton = { TextButton(enabled = !vm.libraryConflictBusy, onClick = { vm.resolveLibraryConflict(conflict, true) }) {
+                    Text(stringResource(R.string.library_conflict_keep_local))
+                } },
+                dismissButton = { TextButton(enabled = !vm.libraryConflictBusy, onClick = { vm.resolveLibraryConflict(conflict, false) }) {
+                    Text(stringResource(R.string.library_conflict_keep_server))
+                } },
+            )
+        }
         Spacer(Modifier.height(8.dp))
         ChipRow {
             LIB_KEYS.forEach { key ->
@@ -121,7 +156,7 @@ fun LibraryScreen(vm: AppViewModel, nav: Nav, status: String, onStatus: (String)
                 items(entries, key = { it.gameId }) { item ->
                     val g = vm.gamesCache[item.gameId]
                     if (g != null) {
-                        PosterCard(g, { nav.game(item.gameId) }, status = if (status == "all" || status == "fav") item.status else null, myRating = item.rating)
+                        PosterCard(g, { nav.game(item.gameId) }, status = if (status == "backlog" && item.plannedOn.isNotEmpty()) "backlog" else if (status == "all" || status == "fav") item.status else null, myRating = item.rating)
                     } else {
                         Box(Modifier.fillMaxWidth().aspectRatio(0.75f)) { LoadingBox() }
                     }
@@ -136,10 +171,10 @@ fun LibraryScreen(vm: AppViewModel, nav: Nav, status: String, onStatus: (String)
                         g, "#${item.gameId}", { nav.game(item.gameId) },
                         subtitle = listOfNotNull(
                             g?.year?.toString(),
-                            g?.platforms?.firstOrNull(),
+                            if (status == "backlog" && item.plannedOn.isNotEmpty()) item.plannedOn.joinToString(", ") else g?.platforms?.firstOrNull(),
                             play?.let { stringResource(R.string.hours_short, hours(it)) },
                         ).joinToString(" · "),
-                        status = item.status,
+                        status = if (status == "backlog" && item.plannedOn.isNotEmpty()) "backlog" else item.status,
                         trailing = { item.rating?.let { StarBadge(it.toString(), color = Cyan) } },
                     )
                 }

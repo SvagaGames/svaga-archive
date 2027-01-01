@@ -8,6 +8,65 @@ import { inTg } from './tg.js';
 const tr = (r, e) => ru() ? r : e;
 export const validPassword = (p) => p.length >= 8 && new TextEncoder().encode(p).length <= 72;
 
+export function ActiveSessionsCard() {
+  const s = useStore();
+  const identity = session.revision();
+  const [items, setItems] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [selected, setSelected] = useState(null);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  useEffect(() => { setItems(null); setSelected(null); setError(''); setMessage(''); setBusy(false); }, [identity]);
+  const active = () => identity != null && session.revision() === identity;
+  const run = async fn => {
+    if (busy || !active()) return;
+    setBusy(true); setError(''); setMessage('');
+    try { await fn(); }
+    catch(e) {
+      if (active()) {
+        setSelected(null);
+        setItems(null);
+        setError(e.http === 404 ? tr('Список недоступен или сессия уже завершена. Обновите список.', 'List unavailable or session already ended. Refresh the list.')
+          : tr('Не удалось получить подтверждение сервера. Обновите список.', 'Server confirmation unavailable. Refresh the list.'));
+      }
+    } finally { if (active()) setBusy(false); }
+  };
+  const reload = async () => {
+    const rows = await api.activeSessions();
+    if (active()) { setItems(rows); setSelected(null); }
+  };
+  const canRevoke = items?.some(x => x.current);
+  const date = value => new Date(value).toLocaleString(ru() ? 'ru-RU' : 'en-US');
+  if (!s.signedIn || !identity) return null;
+  return html`<h3>${tr('Активные сессии Svaga ID', 'Active Svaga ID sessions')}</h3>
+    <div class="card col">
+      <p class="small muted">${tr('Общие сессии Svaga ID. Завершение входа не удаляет библиотеку и прогресс. Названия устройств пока недоступны.', 'Shared Svaga ID sessions. Ending a session does not delete library or progress. Device names are not available yet.')}</p>
+      ${error && html`<p role="alert">${error}</p>`}
+      ${message && html`<p role="status">${message}</p>`}
+      <button class="btn sec" disabled=${busy} onClick=${() => run(reload)}>${items === null ? tr('Показать сессии', 'Show sessions') : tr('Обновить список', 'Refresh list')}</button>
+      ${items?.length === 0 && html`<p>${tr('Активных сессий нет.', 'No active sessions.')}</p>`}
+      ${items && !canRevoke && html`<p class="small muted">${tr('Текущий вход не определён. Войдите заново, чтобы управлять другими сессиями.', 'Current session is unknown. Sign in again to manage other sessions.')}</p>`}
+      ${items?.map(row => html`<div class="col" key=${row.id}>
+        <strong>${row.current ? tr('Текущая сессия', 'Current session') : tr('Сессия', 'Session')} · ${row.id.slice(-8)}${row.legacy ? tr(' · старый формат', ' · legacy') : ''}</strong>
+        <span class="small">${tr('Вход: ', 'Signed in: ')}${date(row.startedAt)}</span>
+        <span class="small">${tr('Обновление токена: ', 'Token refreshed: ')}${date(row.refreshedAt)}</span>
+        <span class="small">${tr('Истекает: ', 'Expires: ')}${date(row.expiresAt)}</span>
+        ${!row.current && canRevoke && (selected === row.id ? html`
+          <p role="alert">${tr('Завершить эту сессию? На другом устройстве потребуется повторный вход.', 'End this session? The other device will need to sign in again.')}</p>
+          <button class="btn danger" disabled=${busy} onClick=${() => run(async () => {
+            if (!active() || !items.some(x => x.current) || !items.some(x => x.id === selected && !x.current)) return;
+            await api.revokeSession(selected);
+            if (!active()) return;
+            setItems(null); setSelected(null);
+            setMessage(tr('Сессия завершена.', 'Session ended.'));
+            await reload();
+          })}>${tr('Подтвердить завершение', 'Confirm sign-out')}</button>
+          <button class="btn sec" disabled=${busy} onClick=${() => setSelected(null)}>${tr('Отмена', 'Cancel')}</button>
+        ` : html`<button class="btn sec" disabled=${busy} onClick=${() => setSelected(row.id)}>${tr('Завершить сессию', 'End session')}</button>`)}
+      </div>`)}
+    </div>`;
+}
+
 export function AccountSecurityCard() {
   const s = useStore();
   const [status, setStatus] = useState(null);
@@ -118,5 +177,5 @@ export function AccountSecurityCard() {
           <button class="btn danger" disabled=${busy || confirmation !== 'DELETE' || (status.hasPassword && !current)} onClick=${() => run(async (revision) => finish(await api.deleteAccount(current), true, revision))}>${tr('Удалить навсегда', 'Delete permanently')}</button>`}
         ${mode && html`<button class="btn sec" disabled=${busy} onClick=${() => reset()}>${tr('Отмена', 'Cancel')}</button>`}
       `}
-    </div>`;
+    </div><${ActiveSessionsCard} key=${session.revision()} />`;
 }

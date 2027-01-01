@@ -1,7 +1,7 @@
 import { useEffect, useState } from './preact.js';
 import { STR, PLURALS, LOOKS } from './strings.js';
-import { api, session, setSignedOutHandler } from './api.js';
-import { offlineRepository, applyLibraryMutations } from './offline.js';
+import { api, session, SESSION_KEY, setSignedOutHandler } from './api.js';
+import { offlineRepository, applyLibraryMutations, withAccountSync, offlineChangeKey, announceOfflineChange } from './offline.js';
 
 // ---------- language ----------
 export const lang = { code: localStorage.getItem('svaga.lang') || ((navigator.language || 'ru').startsWith('ru') ? 'ru' : 'en') };
@@ -266,6 +266,8 @@ export function errorText(e) {
   switch (e?.code) {
     case 'network': return t('err_network');
     case 'invalid_response': return ru() ? 'Некорректный ответ сервера. Попробуй позже.' : 'Invalid server response. Try again later.';
+    case 'library_conflict': return ru() ? 'Конфликт изменений библиотеки. Выбери версию.' : 'Library changes conflict. Choose a version.';
+    case 'conditional_writes_unavailable': return ru() ? 'Сервер не подтвердил поддержку защищённой синхронизации. Изменения сохранены.' : 'Protected sync is unavailable. Your changes are saved.';
     case 'session_changed': return ru() ? 'Учётная запись изменилась.' : 'The account has changed.';
     case 'invalid_credentials': return t('err_login');
     case 'email_taken': return t('err_taken');
@@ -285,8 +287,10 @@ export function errorText(e) {
 const subs = new Set();
 export const store = {
   signedIn: Boolean(session.get().access),
+  sessionEpoch: session.revision(),
   profile: null,
   library: new Map(),
+  libraryRevisions: null,
   games: new Map(),
   playtime: new Map(),
   libraryLoaded: false,
@@ -297,20 +301,22 @@ export const store = {
   unread: 0,
   unreadMessages: 0,
   pendingSync: 0,
+  libraryConflict: null,
 };
 export const isCreator = () => store.profile?.role === 'creator';
 export const isStaff = () => ['creator', 'moderator'].includes(store.profile?.role);
 export function update(patch) {
-  if (patch.signedIn === false) {
+  if (patch.signedIn === false || (patch.signedIn === true && store.sessionEpoch !== session.revision())) {
     // Keep durable per-account records, but never display the previous account's
     // private library, hours or counters while another account is signing in.
     Object.assign(store, {
-      profile: null, library: new Map(), games: new Map(), playtime: new Map(),
+      profile: null, library: new Map(), libraryRevisions: null, games: new Map(), playtime: new Map(),
       libraryLoaded: false, pendingSync: 0, syncing: false, syncedAt: null,
-      syncError: null, unread: 0, unreadMessages: 0,
+      syncError: null, libraryConflict: null, unread: 0, unreadMessages: 0, toast: null,
     });
   }
   Object.assign(store, patch);
+  if (patch.signedIn !== undefined) store.sessionEpoch = session.revision();
   subs.forEach((f) => f());
 }
 export function useStore() {
@@ -336,13 +342,18 @@ export function setLang(code) {
 
 export function remember(list) {
   list.forEach((g) => store.games.set(g.id, g));
-  persistOfflineSnapshot();
+  const userId = currentUserId();
+  if (userId && store.signedIn && store.libraryLoaded)
+    offlineRepository.rememberGames(userId, list).catch(() => {});
 }
-function currentUserId() { return session.get().userId || store.profile?.id || ''; }
+function currentUserId() {
+  if (store.sessionEpoch !== session.revision()) return '';
+  return session.get().userId || store.profile?.id || '';
+}
 function sessionGuard() {
   const { userId } = session.get();
   const revision = session.revision();
-  return () => store.signedIn && !!session.get().access
+  return () => store.signedIn && !!session.get().access && store.sessionEpoch === revision
     && session.revision() === revision && session.get().userId === userId;
 }
 function applyPendingHours(playtime, pending) {
@@ -354,10 +365,10 @@ function applyPendingHours(playtime, pending) {
   }
   return next;
 }
-async function restoreOfflineSnapshot(userId, active) {
-  if (!userId || store.libraryLoaded) return;
+async function restoreOfflineSnapshot(userId, active, force = false) {
+  if (!userId || (!force && store.libraryLoaded)) return;
   const cached = await offlineRepository.load(userId);
-  if (!active() || store.libraryLoaded) return;
+  if (!active() || (!force && store.libraryLoaded)) return;
   const pending = cached.pending || [];
   const snapshot = cached.snapshot;
   if (!snapshot && !pending.length) return;
@@ -366,35 +377,22 @@ async function restoreOfflineSnapshot(userId, active) {
   update({
     games: new Map([...store.games, ...games]),
     library: applyLibraryMutations(base, pending),
+    libraryRevisions: Array.isArray(cached.revisions) ? new Map(cached.revisions) : null,
     playtime: applyPendingHours(new Map(snapshot?.playtime || []), pending),
     libraryLoaded: true,
     pendingSync: pending.length,
+    libraryConflict: pending[0]?.id === store.libraryConflict?.mutation.id ? store.libraryConflict : null,
   });
 }
-async function persistOfflineSnapshot() {
-  const userId = currentUserId();
-  const active = sessionGuard();
-  // Catalog/card requests can finish before the account library is restored.
-  // Do not overwrite a good snapshot with the initial empty store.
-  if (!userId || !active() || !store.libraryLoaded) return;
-  try {
-    await offlineRepository.saveSnapshot(userId, {
-      library: [...store.library.values()], games: [...store.games.values()], playtime: [...store.playtime.entries()],
-    });
-    const pending = await offlineRepository.pending(userId);
-    if (active()) update({ pendingSync: pending.length });
-  } catch { /* The in-memory app remains usable when local storage is unavailable. */ }
-}
-function isRetryableSyncError(error) {
-  return error?.code === 'network' || error?.http === 0 || error?.http === 401
-    || error?.http === 429 || error?.http >= 500 || (error?.http === 403 && error?.code === 'banned');
+function displayedRevision(id) {
+  return store.libraryRevisions === null ? null : (store.libraryRevisions.get(id) || 'missing');
 }
 
 setSignedOutHandler(() => update({ signedIn: false }));
 
-let syncing = null;
+let syncing = null, resolvingConflict = false;
 export function sync() {
-  if (!store.signedIn) return Promise.resolve();
+  if (resolvingConflict || !store.signedIn || store.sessionEpoch !== session.revision()) return Promise.resolve();
   const userId = currentUserId();
   if (!userId) return refreshAll(); // legacy sessions may need /me to recover the id
   const signedIn = sessionGuard();
@@ -406,23 +404,38 @@ export function sync() {
   update({ syncing: true });
   job.promise = (async () => {
     try {
-      // A storage error must not prevent loading the online library.
-      await restoreOfflineSnapshot(userId, active).catch(() => {});
+      await withAccountSync(userId, async () => {
+      if (!active()) return;
+      // Reload the shared checkpoint AFTER acquiring the cross-tab lock.
+      // A waiting tab must not reuse a queue captured before another tab flushed it.
+      await restoreOfflineSnapshot(userId, active, true).catch(() => {});
       if (!active()) return;
       const guard = (fn) => (...args) => {
         if (!active()) throw Object.assign(new Error('session_changed'), { code: 'session_changed', http: 0 });
         return fn(...args);
       };
+      // Re-negotiate support before sending any conditional write, including
+      // after an API rollback. Old servers must never silently ignore a guard.
+      const initial = await offlineRepository.pending(userId);
+      if (!active()) return;
+      const capability = initial.some(m => m.baseRevision !== undefined)
+        ? (await api.libraryState()).conditionalWrites : false;
+      if (!active()) return;
       const result = await offlineRepository.flush(userId, {
         updateLibrary: guard(api.updateLibrary),
         removeFromLibrary: guard(api.removeFromLibrary),
         setHours: guard(api.setHours),
-      });
+      }, capability);
       if (!active()) return;
       update({ pendingSync: result.pending.length });
-      const items = await api.library();
+      const state = await api.libraryState();
       if (!active()) return;
-      const base = new Map(items.map((i) => [i.gameId, i]));
+      // Never attach old revisions to a newly fetched, unversioned snapshot.
+      // A rollback is a temporary sync failure for a previously protected account.
+      if (!state.conditionalWrites && store.libraryRevisions !== null)
+        throw Object.assign(new Error('conditional_writes_unavailable'), { code: 'conditional_writes_unavailable' });
+      const revisions = state.conditionalWrites ? state.items.map(i => [i.gameId, i.revision]) : undefined;
+      const base = new Map(state.items.map((i) => [i.gameId, i]));
       const queued = await offlineRepository.pending(userId);
       if (!active()) return;
       const missing = [...applyLibraryMutations(base, queued).keys()].filter((id) => !store.games.has(id));
@@ -434,32 +447,81 @@ export function sync() {
       let playtimeError = null;
       const pt = await api.playtime().catch((error) => { playtimeError = error; return null; });
       if (!active()) return;
+      // Commit confirmed library and matching revisions atomically before publishing.
+      // Edits during the await still carry the previous displayed revision.
+      const games = new Map([...store.games, ...cards.map(g => [g.id, g])]);
+      const baseHours = pt ? new Map(pt.map(x => [x.gameId, x.seconds])) : store.playtime;
+      const beforeCommit = await offlineRepository.pending(userId);
+      if (!active()) return;
+      try {
+        await offlineRepository.saveSnapshot(userId, {
+          library: [...base.values()], games: [...games.values()],
+          playtime: [...applyPendingHours(baseHours, beforeCommit)],
+        }, revisions);
+      } catch (e) {
+        // On an unavailable local disk the online view can still be displayed.
+        // Do not misrepresent a failed checkpoint as a successful sync.
+        playtimeError ||= e;
+      }
+      if (!active()) return;
       const pending = await offlineRepository.pending(userId);
       if (!active()) return;
       const error = result.error || playtimeError;
+      const failed = result.failedMutation;
+      const conflict = state.conditionalWrites && result.error?.code === 'library_conflict'
+        && failed?.baseRevision !== undefined && pending[0]?.id === failed.id
+        ? { mutation: failed, server: base.get(failed.gameId) || null } : null;
       const lib = applyLibraryMutations(base, pending);
       const now = new Date();
       update({
-        games: new Map([...store.games, ...cards.map((g) => [g.id, g])]),
-        playtime: applyPendingHours(pt ? new Map(pt.map((x) => [x.gameId, x.seconds])) : store.playtime, pending),
-        library: lib, libraryLoaded: true, syncError: error ? errorText(error) : null,
+        games: new Map([...store.games, ...games]),
+        playtime: applyPendingHours(baseHours, pending),
+        library: lib, libraryRevisions: revisions ? new Map(revisions) : null,
+        libraryLoaded: true, syncError: error ? errorText(error) : null,
         syncedAt: error || pending.length ? store.syncedAt : now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        pendingSync: pending.length,
+        pendingSync: pending.length, libraryConflict: conflict,
       });
-      await persistOfflineSnapshot();
+      });
     } catch (e) {
       if (!active()) return;
-      update({ syncError: errorText(e) });
-      const pending = await offlineRepository.pending(userId).catch(() => []);
-      if (active()) update({ pendingSync: pending.length });
+      update({ syncError: errorText(e), libraryConflict: null });
+      const pending = await offlineRepository.pending(userId).catch(() => null);
+      if (active() && pending) update({ pendingSync: pending.length });
     } finally {
       if (syncing === job) {
         syncing = null;
-        if (active()) update({ syncing: false });
+        if (active()) {
+          update({ syncing: false });
+          announceOfflineChange(userId);
+        }
       }
     }
   })();
   return job.promise;
+}
+
+/** Resolve only the exact reviewed queue head; a changed server row conflicts again. */
+export async function resolveLibraryConflict(choice, reviewedId) {
+  const userId = currentUserId(), active = sessionGuard();
+  const conflict = store.libraryConflict;
+  if (!userId || !active() || syncing || resolvingConflict || !conflict || conflict.mutation.id !== reviewedId) return false;
+  resolvingConflict = true;
+  try {
+    const ok = await withAccountSync(userId, () => active()
+      ? offlineRepository.resolveConflict(userId, reviewedId, conflict.server, choice) : false);
+    if (!active()) return false;
+    if (!ok) { update({ libraryConflict: null }); return false; }
+    await restoreOfflineSnapshot(userId, active, true);
+    if (!active()) return false;
+    update({ libraryConflict: null });
+    announceOfflineChange(userId);
+  } catch (e) {
+    if (active()) toast(errorText(e));
+    return false;
+  } finally { resolvingConflict = false; }
+  if (!active()) return false;
+  await sync();
+  return true;
 }
 
 /** Refresh the profile, library and notification counters after sign-in. */
@@ -485,50 +547,49 @@ export async function refreshAll() {
   ]);
 }
 
-/** Persist the optimistic edit before sending it to the API. */
+// All durable edits use the same ordered replay path as reconnect.
+async function syncQueuedEdit(userId, active) {
+  // If an earlier replay already captured its queue, wait for that job before
+  // requesting another pass. No independent PUT/DELETE may overtake it.
+  const previous = syncing;
+  if (previous?.active()) await previous.promise;
+  if (!active() || currentUserId() !== userId) return false;
+  await sync();
+  if (!active() || currentUserId() !== userId) return false;
+  const remaining = await offlineRepository.pending(userId).catch(() => null);
+  if (!active()) return false;
+  if (remaining?.length) {
+    update({ pendingSync: remaining.length });
+    toast(store.syncError || (ru() ? 'Сохранено на устройстве. Изменения ожидают синхронизации.' : 'Saved on this device. Changes are awaiting sync.'));
+  }
+  return true; // The edit is durable even when the server has not accepted it yet.
+}
+
+/** Persist the optimistic edit before sending it through the ordered queue. */
 export async function setEntry(id, fields) {
   const userId = currentUserId();
   const active = sessionGuard();
   if (!active()) return false;
-  const before = new Map(store.library);
-  let mutation = null;
   try {
-    if (userId) mutation = await offlineRepository.enqueue(userId, { kind: 'library', gameId: id, fields, at: Date.now() });
-    const pendingSync = userId ? (await offlineRepository.pending(userId)).length : store.pendingSync;
-    if (!active()) return false;
-    update({
-      library: applyLibraryMutations(before, [{ kind: 'library', gameId: id, fields, at: Date.now() }]),
-      pendingSync,
-    });
-    await persistOfflineSnapshot();
-    if (!active()) return false;
+    if (userId) {
+      await restoreOfflineSnapshot(userId, active).catch(() => {});
+      if (!active()) return false;
+      await offlineRepository.enqueue(userId, { kind: 'library', gameId: id, fields, at: Date.now() }, displayedRevision(id));
+      const pending = await offlineRepository.pending(userId);
+      if (!active()) return false;
+      update({ library: applyLibraryMutations(store.library, pending), pendingSync: pending.length });
+      return await syncQueuedEdit(userId, active);
+    }
+    // Legacy session without a known account id: do not store anonymous data.
     const result = await api.updateLibrary(id, fields);
-    if (!active()) return false;
-    if (mutation) await offlineRepository.acknowledge(userId, mutation.id);
-    const remaining = userId ? await offlineRepository.pending(userId) : [];
     if (!active()) return false;
     const lib = new Map(store.library);
     if (!result.status && result.rating == null && !result.note && !result.favorite) lib.delete(id);
     else lib.set(id, { ...(lib.get(id) || {}), ...result, gameId: id, updatedAt: result.updatedAt || new Date().toISOString() });
-    update({ library: applyLibraryMutations(lib, remaining), pendingSync: remaining.length });
-    await persistOfflineSnapshot();
+    update({ library: lib });
     return true;
   } catch (e) {
-    if (!active()) return false;
-    if (mutation && isRetryableSyncError(e)) {
-      const pending = await offlineRepository.pending(userId).catch(() => []);
-      if (!active()) return false;
-      update({ pendingSync: pending.length });
-      await persistOfflineSnapshot();
-      if (!active()) return false;
-      toast(ru() ? 'Сохранено на устройстве. Изменение отправится после восстановления связи.' : 'Saved on this device. The change will sync when connection returns.');
-      return true;
-    }
-    if (mutation) await offlineRepository.acknowledge(userId, mutation.id).catch(() => {});
-    const remaining = userId ? await offlineRepository.pending(userId).catch(() => []) : [];
-    if (!active()) return false;
-    update({ library: applyLibraryMutations(before, remaining), pendingSync: remaining.length });
-    toast(errorText(e));
+    if (active()) toast(errorText(e));
     return false;
   }
 }
@@ -537,39 +598,24 @@ export async function removeEntry(id) {
   const userId = currentUserId();
   const active = sessionGuard();
   if (!active()) return false;
-  const before = new Map(store.library);
-  let mutation = null;
   try {
-    if (userId) mutation = await offlineRepository.enqueue(userId, { kind: 'remove', gameId: id, at: Date.now() });
-    const pendingSync = userId ? (await offlineRepository.pending(userId)).length : store.pendingSync;
-    if (!active()) return false;
-    const optimistic = new Map(before);
-    optimistic.delete(id);
-    update({ library: optimistic, pendingSync });
-    await persistOfflineSnapshot();
-    if (!active()) return false;
+    if (userId) {
+      await restoreOfflineSnapshot(userId, active).catch(() => {});
+      if (!active()) return false;
+      await offlineRepository.enqueue(userId, { kind: 'remove', gameId: id, at: Date.now() }, displayedRevision(id));
+      const pending = await offlineRepository.pending(userId);
+      if (!active()) return false;
+      update({ library: applyLibraryMutations(store.library, pending), pendingSync: pending.length });
+      return await syncQueuedEdit(userId, active);
+    }
     await api.removeFromLibrary(id);
     if (!active()) return false;
-    if (mutation) await offlineRepository.acknowledge(userId, mutation.id);
-    const remaining = userId ? await offlineRepository.pending(userId) : [];
-    if (!active()) return false;
-    update({ library: applyLibraryMutations(new Map(store.library), remaining), pendingSync: remaining.length });
-    await persistOfflineSnapshot();
+    const library = new Map(store.library);
+    library.delete(id);
+    update({ library });
     return true;
   } catch (e) {
-    if (!active()) return false;
-    if (mutation && isRetryableSyncError(e)) {
-      const pending = await offlineRepository.pending(userId).catch(() => []);
-      if (!active()) return false;
-      update({ pendingSync: pending.length });
-      toast(ru() ? 'Удаление сохранено и будет синхронизировано позже.' : 'Removal saved and will sync later.');
-      return true;
-    }
-    if (mutation) await offlineRepository.acknowledge(userId, mutation.id).catch(() => {});
-    const remaining = userId ? await offlineRepository.pending(userId).catch(() => []) : [];
-    if (!active()) return false;
-    update({ library: applyLibraryMutations(before, remaining), pendingSync: remaining.length });
-    toast(errorText(e));
+    if (active()) toast(errorText(e));
     return false;
   }
 }
@@ -578,29 +624,39 @@ export async function setHoursOffline(id, hours) {
   const userId = currentUserId();
   const active = sessionGuard();
   if (!userId || !active()) return false;
-  let mutation;
   try {
-    mutation = await offlineRepository.enqueue(userId, { kind: 'hours', gameId: id, hours, at: Date.now() });
+    await restoreOfflineSnapshot(userId, active).catch(() => {});
+    if (!active()) return false;
+    await offlineRepository.enqueue(userId, { kind: 'hours', gameId: id, hours, at: Date.now() });
     const pending = await offlineRepository.pending(userId);
     if (!active()) return false;
     update({ playtime: applyPendingHours(store.playtime, pending), pendingSync: pending.length });
-    await persistOfflineSnapshot();
-    if (!active()) return false;
-    await api.setHours(id, hours);
-    if (!active()) return false;
-    await offlineRepository.acknowledge(userId, mutation.id);
-    const remaining = await offlineRepository.pending(userId);
-    if (!active()) return false;
-    update({ pendingSync: remaining.length });
-    await persistOfflineSnapshot();
+    return await syncQueuedEdit(userId, active);
   } catch (e) {
-    if (!active()) return false;
-    if (!mutation) { toast(errorText(e)); return false; }
-    if (!isRetryableSyncError(e)) toast(errorText(e));
-    else toast(ru() ? 'Время сохранено на устройстве и отправится позже.' : 'Play time saved locally and will sync later.');
+    if (active()) toast(errorText(e));
+    return false;
   }
-  return true;
 }
+
+// A sibling tab only announces a durable change. Receivers reread their own
+// account's checkpoint; they do not start another network replay or echo events.
+globalThis.addEventListener?.('storage', event => {
+  if (event.key === SESSION_KEY || event.key === null) {
+    // Ignore token rotation, but erase private UI state on a different login
+    // (including a new login to the same account) or logout in another tab.
+    if (store.sessionEpoch !== session.revision()) {
+      update({ signedIn: false });
+      if (session.get().access) {
+        update({ signedIn: true });
+        refreshAll().catch(() => {});
+      }
+    }
+    return;
+  }
+  const userId = currentUserId(), active = sessionGuard();
+  if (!userId || !active() || event.key !== offlineChangeKey(userId) || syncing || resolvingConflict) return;
+  restoreOfflineSnapshot(userId, () => active() && !syncing && !resolvingConflict, true).catch(() => {});
+});
 
 // ---------- routing: #/library, #/catalog, #/game/123 ... ----------
 export function useRoute() {

@@ -217,7 +217,7 @@ private fun CheckItem(label: String, v: Boolean, set: (Boolean) -> Unit) {
 fun CopyDialog(app: AppState, start: Copy, platforms: List<String>, onClose: () -> Unit, onSaved: () -> Unit) {
     val scope = rememberCoroutineScope()
     var c by remember { mutableStateOf(start) }
-    var price by remember { mutableStateOf(start.price?.let { String.format(Locale.US, "%.0f", it) } ?: "") }
+    var price by remember { mutableStateOf(start.price?.let { java.math.BigDecimal.valueOf(it).stripTrailingZeros().toPlainString() } ?: "") }
     var busy by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onClose,
@@ -225,9 +225,9 @@ fun CopyDialog(app: AppState, start: Copy, platforms: List<String>, onClose: () 
         title = { Text(L.a(if (start.id > 0) "collection_edit" else "collection_add"), color = Ink, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.width(460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (platforms.isNotEmpty()) {
+                if ((platforms + listOfNotNull(c.platform)).isNotEmpty()) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        platforms.forEach { p -> Chip(p, c.platform == p, { c = c.copy(platform = if (c.platform == p) null else p) }, accent = Purple) }
+                        (platforms+listOfNotNull(c.platform)).distinct().forEach { p -> Chip(p, c.platform == p, { c = c.copy(platform = if (c.platform == p) null else p) }, accent = Purple) }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -240,11 +240,17 @@ fun CopyDialog(app: AppState, start: Copy, platforms: List<String>, onClose: () 
                     CheckItem("📖", c.hasManual) { c = c.copy(hasManual = it) }
                     CheckItem("🔒", c.sealed) { c = c.copy(sealed = it) }
                 }
-                Field(c.condition ?: "", { c = c.copy(condition = it.take(40).ifBlank { null }) }, L.a("collection_condition"))
+                Caption(L.a("collection_condition"))
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    listOf("mint" to (if(L.ru)"Отличное" else "Mint"),"good" to (if(L.ru)"Хорошее" else "Good"),"fair" to (if(L.ru)"Среднее" else "Fair"),"poor" to (if(L.ru)"Плохое" else "Poor")).forEach{(v,label)->Chip(label,c.condition==v,{c=c.copy(condition=if(c.condition==v)null else v)})}
+                }
+                Field(c.acquiredOn.orEmpty(),{c=c.copy(acquiredOn=it.take(10).ifBlank{null})},if(L.ru)"Дата покупки (ГГГГ-ММ-ДД)" else "Acquired (YYYY-MM-DD)")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Field(price, { v -> price = v.filter { it.isDigit() || it == '.' }.take(9) }, L.a("collection_price"), Modifier.weight(1f))
                     Field(c.currency ?: "", { c = c.copy(currency = it.uppercase().take(3).ifBlank { null }) }, "RUB / USD", Modifier.width(120.dp))
                 }
+                Field(c.platform.orEmpty(),{c=c.copy(platform=it.take(60).ifBlank{null})},if(L.ru)"Платформа издания" else "Edition platform")
+                Field(c.region.orEmpty(),{c=c.copy(region=it.take(20).ifBlank{null})},if(L.ru)"Регион издания" else "Edition region")
                 Field(c.note ?: "", { c = c.copy(note = it.take(500).ifBlank { null }) }, L.a("collection_note"), singleLine = false)
             }
         },
@@ -253,7 +259,9 @@ fun CopyDialog(app: AppState, start: Copy, platforms: List<String>, onClose: () 
                 busy = true
                 scope.launch {
                     try {
-                        app.api.saveCopy(c.copy(price = price.toDoubleOrNull(), currency = if (price.isBlank()) null else c.currency ?: "RUB"))
+                        val amount=price.toDoubleOrNull()
+                        if(price.isNotBlank() && (amount==null||!amount.isFinite()||amount<0||amount>1e9))throw ApiException("invalid_price",0)
+                        app.api.saveCopy(c.copy(price = amount, currency = if (price.isBlank()) null else c.currency ?: "RUB"))
                         onSaved()
                     } catch (e: Exception) { app.toast = errorText(e) } finally { busy = false }
                 }
@@ -356,7 +364,9 @@ fun NewListDialog(app: AppState, gameId: Int?, onClose: () -> Unit, onCreated: (
 @Composable
 fun ListPage(app: AppState, id: Long) {
     var reload by remember { mutableIntStateOf(0) }
-    val (d, error, retry) = rememberLoad(id, reload) { app.api.gameList(id) }
+    val identity = app.api.sessionIdentity()
+    var editing by remember(id,identity) { mutableStateOf<String?>(null) }
+    val (d, error, retry) = rememberLoad(id, reload, identity) { app.api.gameList(id) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(d) {
         val missing = d?.items?.map { it.first }?.filter { it !in app.games } ?: emptyList()
@@ -391,6 +401,14 @@ fun ListPage(app: AppState, id: Long) {
                             app.toast = L.t("link_copied")
                         }, kind = BtnKind.Secondary, icon = Icons.Filled.Share)
                     }
+                }
+                if (l.mine) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SvButton(if(L.ru)"Настройки" else "Settings",{editing="meta"},kind=BtnKind.Secondary,enabled=editing==null)
+                        SvButton(if(L.ru)"Изменить порядок" else "Reorder",{editing="order"},kind=BtnKind.Secondary,enabled=editing==null&&d.items.size>1)
+                    }
+                    if(editing=="meta") EditListDialog(app,l,{editing=null},{editing=null;reload++})
+                    if(editing=="order") ReorderListDialog(app,d,{editing=null;reload++},{editing=null;reload++})
                 }
                 Spacer(Modifier.height(12.dp))
                 if (d.items.isEmpty()) Empty(L.a("list_no_games"))
@@ -533,6 +551,7 @@ fun CommentRow(app: AppState, c: Comment, showGame: Boolean, onChanged: () -> Un
                     Spacer(Modifier.width(4.dp))
                     Caption("$likes")
                 }
+                if (!mine && app.profile?.id != null) ReportAction(app) { app.api.reportComment(c.id) }
                 if (mine) {
                     Spacer(Modifier.width(12.dp))
                     Caption(L.a("comment_delete"), Modifier.clickable {

@@ -16,6 +16,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -255,6 +257,7 @@ private fun ModQueueTab(app: AppState) {
 
 @Composable
 private fun DupsTab(app: AppState) {
+    var merge by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     val (q, error, retry) = rememberLoad(reload) { app.api.userGamesQueue() }
     val scope = rememberCoroutineScope()
@@ -284,12 +287,26 @@ private fun DupsTab(app: AppState) {
                                 Body(d.name + (d.year?.let { " ($it)" } ?: ""), size = 14.sp, maxLines = 1)
                                 Caption((d.platforms + d.why).joinToString(" · "), maxLines = 1)
                             }
-                            SvButton(L.t("cr_merge"), { act { app.api.mergeUserGame(e.game.id, d.id) } }, accent = Amber)
+                            SvButton(L.t("cr_merge"), { merge = e.game.id to d.id }, accent = Amber)
                         }
                     }
                 }
             }
         }
+    }
+    merge?.let { (from, into) ->
+        var preview by remember(from, into) { mutableStateOf<Pair<Boolean, String>?>(null) }
+        var failed by remember(from, into) { mutableStateOf<String?>(null) }
+        LaunchedEffect(from, into) {
+            try { preview = app.api.previewUserGameMerge(from, into) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { failed = errorText(e) }
+        }
+        AlertDialog(onDismissRequest = { merge = null },
+            title = { Text(L.t("cr_merge")) },
+            text = { Text(preview?.second ?: failed ?: if (L.ru) "Проверка…" else "Checking…") },
+            confirmButton = { TextButton({ act { app.api.mergeUserGame(from, into) }; merge = null }, enabled = preview?.first == true) { Text(L.t("cr_merge")) } },
+            dismissButton = { TextButton({ merge = null }) { Text(L.t("rep_cancel")) } })
     }
 }
 
